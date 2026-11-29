@@ -7,44 +7,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
-### Changed
+## [0.1.0] - 2026-11-29
 
-- Dependencies: `go-redis` v9.24.1, `puddle` v2.2.4, `segmentio/asm` v1.2.1 and
-  `golang.org/x/{oauth2,sync,sys,text,time}` to their latest releases. No new modules, and
-  `govulncheck` reports nothing before or after.
-
-### Added
-
-- `--oidc-public-client` (Helm: `oidc.publicClient`): register the gateway at the identity provider
-  without a client secret, PKCE only. A leftover `GAMEWARDEN_OIDC_CLIENT_SECRET` stops the start.
-- `scripts/oidc-keycloak-check.sh`: the full OIDC sign-in against Keycloak, for a confidential
-  and (with `PUBLIC_CLIENT=1`) a public client.
-- `AUDIT_QUEUE=1 scripts/soak.sh`: soak with the batching audit writer, checking that no event is
-  dropped. A 15 minute run is recorded in the runbook and on the soak history page of the site.
-- Tutorials for the Helm chart on a local cluster: 9 (kind) and 11 (Docker Desktop's Kubernetes).
-  Tutorial 11 has been run against a real cluster, twice. Tutorial 9 has its own make target and
-  has not run yet. Tutorial 10 connects a Unity game through the relay,
-  verified with the console sample, not inside Unity.
-- Design note for partitioning the audit table (a proposal, nothing built).
-- `scripts/bench-overhead.sh` and `test/load --direct-url --warmup --json`: measure what the
-  gateway adds to a call by sending the same signed request directly to the backend and through
-  the gateway. The homepage shows the result.
-- The fake city backend takes `BACKEND_STOCK` to start with more stock (used by the benchmark).
-
-### Fixed
-
-- Several replicas starting together could crash one of them with `duplicate key ... pg_type_typname_nsp_index`:
-  the schema migrations (`CREATE TABLE IF NOT EXISTS`) raced. They now run under a Postgres advisory
-  lock, so a rollout or autoscale event no longer restarts a pod. Found by installing the Helm
-  chart on a real cluster.
-- The connector now keeps up to 100 idle connections to the backend (`MaxIdleConnsPerHost`, which
-  defaulted to 2). Above 2 concurrent calls it closed connections after every call, filled
-  TIME_WAIT and ended in `backend_unavailable` at high load. Found by the overhead benchmark.
-- `test/load` no longer counts a call cut off by the end of the run as an error.
-
-## [0.1.0] - unreleased
-
-First public release. The date is set when the tag is cut.
+First public release.
 
 ### Gateway and policy
 
@@ -66,8 +31,9 @@ First public release. The date is set when the tag is cut.
 
 - OAuth 2.1 resource server with an embedded authorization server: PKCE, dynamic client
   registration, link tickets, consent with coach or operator scope, rotating refresh tokens.
-- Optional OIDC sign-in at consent (`--oidc-issuer`), verified with go-oidc and go-jose, tried
-  against Dex.
+- Optional OIDC sign-in at consent (`--oidc-issuer`), verified with go-oidc and go-jose, tested
+  against Dex and Keycloak (`scripts/oidc-keycloak-check.sh`). `--oidc-public-client` (Helm:
+  `oidc.publicClient`) registers the gateway without a client secret, PKCE only.
 - Player confirmations for tools marked `confirm`.
 - Studio APIs signed with `agentsig`: grants, confirmations, activity feed (player and admin),
   manifest upload, list and rollback, kill switches (`/v1/studio/switches`), relay tickets.
@@ -86,15 +52,24 @@ First public release. The date is set when the tag is cut.
 - Metrics, `/healthz` and `/readyz` on a separate ops listener (`--ops-addr`), including pgx and
   Redis pool and Go runtime metrics.
 - Helm chart, Grafana dashboard, Prometheus alert rules and a runbook.
-- Optional batched audit writes (`--audit-queue`), off by default.
+- Optional batched audit writes (`--audit-queue`), off by default. A 15 minute soak with it
+  (`AUDIT_QUEUE=1 scripts/soak.sh`) dropped no event.
 - Load tool and a repeatable soak script. A one hour run at 100 calls per second held p99 at
   6.5 ms with flat memory (see the runbook).
+- `scripts/bench-overhead.sh` measures what the gateway adds to a call by sending the same signed
+  request to the backend directly and through the gateway. The homepage shows the result.
+- Schema migrations run under a Postgres advisory lock, so replicas that start together (a
+  rollout or autoscale event) do not race.
+- The connector keeps up to 100 idle connections to the backend, so high load does not exhaust
+  ports.
 - Signed multi-arch images on GHCR, binaries for six platforms, SBOMs and build provenance.
 
 ### Docs and examples
 
 - A project site with a landing page, concepts, generated reference (manifest, flags, error codes,
-  audit events, OpenAPI for the studio API), and eight tutorials whose scripts CI runs.
+  audit events, OpenAPI for the studio API), and eleven tutorials. CI runs the scripts of the
+  ones that need no Kubernetes cluster. Tutorials 9 (kind) and 11 (Docker Desktop) install the
+  Helm chart on a local cluster, and tutorial 10 connects a Unity game through the relay.
 - Best practices, a cookbook, troubleshooting by result code and an FAQ.
 - Signing examples in Go, Python, TypeScript and C#, and two pet-shop backends.
 
@@ -104,7 +79,10 @@ First public release. The date is set when the tag is cut.
   a minor release. Every change has an entry in `docs/DECISIONS.md`.
 - The Unity package has not been run inside Unity. The relay was tried with the C# reference
   client and a Go client.
-- Audit retention prunes with an hourly `DELETE`. Partitioning is a follow-up.
+- Tutorial 11 has been run on a real cluster. Tutorial 9 (kind) has not been run yet.
+- OIDC has not been tried against a hosted identity provider.
+- Audit retention prunes with an hourly `DELETE`. Partitioning is a design note
+  (`docs/design/audit-partitioning.md`), not built.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
