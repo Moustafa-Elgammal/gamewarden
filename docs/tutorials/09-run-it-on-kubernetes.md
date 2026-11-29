@@ -3,8 +3,7 @@
 Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
 The script [`09-run-it-on-kubernetes.sh`](09-run-it-on-kubernetes.sh) runs every command below
 against a local cluster. Unlike the other tutorials it needs a Kubernetes cluster, so it is not part
-of `make guides-check`. It runs with `make k8s-tutorial-check`, and a weekly workflow runs it in a
-kind cluster.
+of `make guides-check`. It runs with `make k8s-tutorial-check`.
 
 [Tutorial 6](06-go-live.md) ran the gateway with Postgres and Redis in Docker Compose. Here you
 install the Helm chart in `deploy/helm/agentgw` on a local Kubernetes cluster, with two gateway

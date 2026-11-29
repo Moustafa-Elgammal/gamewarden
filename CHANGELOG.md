@@ -17,7 +17,7 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   dropped. A 15 minute run is recorded in the runbook and on the soak history page of the site.
 - Tutorials for the Helm chart on a local cluster: 9 (kind) and 11 (Docker Desktop's Kubernetes).
   Tutorial 11 has been run against a real cluster, twice. Tutorial 9 has its own make target and
-  weekly workflow and has not run yet. Tutorial 10 connects a Unity game through the relay,
+  has not run yet. Tutorial 10 connects a Unity game through the relay,
   verified with the console sample, not inside Unity.
 - Design note for partitioning the audit table (a proposal, nothing built).
 - `scripts/bench-overhead.sh` and `test/load --direct-url --warmup --json`: measure what the
