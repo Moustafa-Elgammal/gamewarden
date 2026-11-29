@@ -189,8 +189,18 @@ X-AG-Signature: 9b1e...hex HMAC-SHA256 of the request...
   <TabItem label="Agent tool call">
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
- "params": {"name": "sell_resource", "arguments": {"resource": "food", "quantity": 50}}}
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "sell_resource",
+    "arguments": {
+      "resource": "food",
+      "quantity": 50
+    }
+  }
+}
 ```
 
   </TabItem>
