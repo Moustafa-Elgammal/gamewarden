@@ -1,0 +1,199 @@
+---
+title: gamewarden
+description: An open-source gateway that lets a player's own AI agent act safely inside a game. Tools from a manifest, policy, signed backend calls, player confirmations and an audit log.
+template: splash
+editUrl: false
+hero:
+  title: Let a player's AI agent play your game, safely.
+  tagline: gamewarden turns a manifest of game actions into MCP tools, applies your safety policy, calls your backend with a signed request, and records every attempt.
+  actions:
+    - text: Get started
+      link: /gamewarden/get-started/overview/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/Moustafa-Elgammal/gamewarden
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
+import HowItWorks from '../../components/HowItWorks.astro';
+import Performance from '../../components/Performance.astro';
+import Overhead from '../../components/Overhead.astro';
+
+<div class="gw-section">
+
+## See it work
+
+<p class="gw-lede">
+  An agent reads a player's state, sells some food, and is stopped by a daily cap and a cooldown.
+  Every command is real. Run it yourself with `scripts/demo.sh`.
+</p>
+
+<img src="/gamewarden/demo.gif" alt="Terminal recording: an agent calls tools through gamewarden, a sale succeeds, then a daily cap and a cooldown refuse further calls" width="600" height="400" style="max-width:100%;height:auto;border-radius:8px" />
+
+</div>
+
+<div class="gw-section">
+
+## How it works
+
+<p class="gw-lede">
+  The agent never talks to your backend. It calls a tool on the gateway, and the gateway decides
+  whether that call may happen, in a fixed order, before anything reaches the game.
+</p>
+
+<HowItWorks />
+
+</div>
+
+<div class="gw-section">
+
+## How much does it add?
+
+<p class="gw-lede">
+  A one hour soak test at a steady rate, with real Redis and Postgres behind the gateway. Flat lines
+  mean the gateway does not leak memory, connections or policy state while it runs.
+</p>
+
+<Performance />
+
+</div>
+
+<div class="gw-section">
+
+## What does the gateway cost per call?
+
+<p class="gw-lede">
+  The same signed request, sent straight to the backend and then through the gateway, at the same load.
+  The difference is the gateway's own work.
+</p>
+
+<Overhead />
+
+</div>
+
+<div class="gw-section">
+
+## What you get
+
+<CardGrid>
+  <Card title="Tools from a manifest" icon="document">
+    Describe actions once, in JSON or YAML. Strict validation reports every problem at once.
+  </Card>
+  <Card title="Policy per tier" icon="setting">
+    Read, safe, medium and sensitive tiers. Sensitive tools stay hidden from agents.
+  </Card>
+  <Card title="Caps and cooldowns" icon="seti:clock">
+    Daily call and amount caps, cooldowns and rate limits. Caps reserve first, so concurrent calls cannot overspend.
+  </Card>
+  <Card title="Signed backend calls" icon="approve-check">
+    HMAC-SHA256 with a timestamp and an idempotency key. Any language can verify it in a few lines.
+  </Card>
+  <Card title="Player confirmations" icon="pencil">
+    Mark a tool `confirm` and the player approves each call in your own UI before it runs.
+  </Card>
+  <Card title="OAuth linking" icon="puzzle">
+    An embedded OAuth 2.1 server links a player's agent with PKCE. Players list and revoke agents.
+  </Card>
+  <Card title="Kill switches" icon="warning">
+    Turn off a tool, a player or everything, and the next call is refused.
+  </Card>
+  <Card title="Audit with hashed arguments" icon="open-book">
+    Every attempt is recorded, allowed or denied. The log keeps hashes, not game data.
+  </Card>
+  <Card title="Live manifest and keys" icon="random">
+    Upload and roll back manifests, and rotate signing keys, without a restart.
+  </Card>
+  <Card title="MCP over streamable HTTP" icon="rocket">
+    Works with any MCP client. A stdio bridge covers desktop clients.
+  </Card>
+</CardGrid>
+
+</div>
+
+<div class="gw-section">
+
+## Safe by design
+
+<p class="gw-lede">Six rules the gateway is built around, in plain words.</p>
+
+<ol class="gw-rules">
+  <li><div><strong>The agent plays by the human's rules.</strong> No side door around game logic.</div></li>
+  <li><div><strong>Every attempt counts.</strong> A call that fails validation still uses up the rate limit.</div></li>
+  <li><div><strong>Limits are reserved before the call.</strong> Two calls at once cannot both spend the last of a cap.</div></li>
+  <li><div><strong>If policy is down, actions stop.</strong> The gateway refuses rather than guesses.</div></li>
+  <li><div><strong>Backend replies are data, not orders.</strong> Nothing a backend returns is treated as an instruction.</div></li>
+  <li><div><strong>The audit log keeps hashes, not game data.</strong> You can prove what happened without storing what it was.</div></li>
+</ol>
+
+</div>
+
+<div class="gw-section">
+
+## Three ways to connect your game
+
+<div class="gw-levels">
+  <div class="gw-level">
+    <span class="tag">Level 0</span>
+    <h3>Manifest only</h3>
+    <p>Map each tool onto a REST endpoint you already have. No backend code.</p>
+  </div>
+  <div class="gw-level">
+    <span class="tag">Level 1</span>
+    <h3>One signed endpoint</h3>
+    <p>Your backend verifies the signature and handles tool calls, in any language.</p>
+  </div>
+  <div class="gw-level">
+    <span class="tag">Built</span>
+    <h3>Relay</h3>
+    <p>For games whose logic runs in the client. The game opens a WebSocket and the gateway sends calls down it.</p>
+  </div>
+</div>
+
+</div>
+
+<div class="gw-section">
+
+## The three pieces you write
+
+<Tabs>
+  <TabItem label="Manifest">
+
+```yaml manifest
+version: 1
+tools:
+  - name: sell_resource
+    description: Sell food, water or materials at the current sell price.
+    tier: medium
+    caps: {per_day_amount: 300, amount_param: quantity}
+    http: {method: POST, url: /api/v1/market/sell}
+    params:
+      resource: {type: string, enum: [food, water, materials]}
+      quantity: {type: integer, min: 1, max: 1000}
+```
+
+  </TabItem>
+  <TabItem label="Signed request">
+
+```http
+POST /api/v1/market/sell
+X-AG-Key-Id: studio-1
+X-AG-Timestamp: 1767268800
+X-AG-Player: player-7
+X-AG-Idempotency-Key: 3f2c9a1e-7b44-4c0e-9d41-0a6f1b2c8d55
+X-AG-Signature: 9b1e...hex HMAC-SHA256 of the request...
+```
+
+  </TabItem>
+  <TabItem label="Agent tool call">
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+ "params": {"name": "sell_resource", "arguments": {"resource": "food", "quantity": 50}}}
+```
+
+  </TabItem>
+</Tabs>
+
+</div>
