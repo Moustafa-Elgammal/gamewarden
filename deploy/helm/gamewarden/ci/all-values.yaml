@@ -1,6 +1,6 @@
 replicaCount: 3
-existingSecret: agentgw-credentials
-keyFilesSecret: agentgw-keys
+existingSecret: gamewarden-credentials
+keyFilesSecret: gamewarden-keys
 # Inline JSON on purpose: this file covers the all-options render, and manifestFile selects JSON.
 manifestFile: manifest.json
 manifest: |
@@ -14,7 +14,7 @@ config:
   extraArgs: ["--max-clients=500"]
 oidc:
   issuer: https://login.example.com
-  clientId: agentgw
+  clientId: gamewarden
   playerClaim: game_id
   scopes: openid profile
   algs: ES256
@@ -23,7 +23,7 @@ ingress:
   enabled: true
   className: nginx
   annotations: {nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"}
-  tls: [{secretName: agentgw-tls, hosts: [agentgw.example.com]}]
+  tls: [{secretName: gamewarden-tls, hosts: [gamewarden.example.com]}]
 autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 8, targetCPUUtilizationPercentage: 60}
 serviceMonitor: {enabled: true, labels: {release: prom}}
 networkPolicy:
@@ -33,4 +33,4 @@ networkPolicy:
   egressTo: [{namespaceSelector: {}}]
 podAnnotations: {team: games}
 topologySpreadConstraints:
-  - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: ScheduleAnyway, labelSelector: {matchLabels: {app.kubernetes.io/name: agentgw}}}
+  - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: ScheduleAnyway, labelSelector: {matchLabels: {app.kubernetes.io/name: gamewarden}}}

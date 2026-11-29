@@ -8,7 +8,8 @@ import (
 )
 
 // migrationLockKey is the Postgres advisory lock key that serializes schema migrations. The value
-// is arbitrary but fixed, and spells "agentgw" in ASCII.
+// is arbitrary but fixed. It spells "agentgw", the project's former name, in ASCII, and stays
+// unchanged so replicas from before and after the rename share one lock during a rolling upgrade.
 const migrationLockKey int64 = 0x61_67_65_6e_74_67_77
 
 // withMigrationLock runs fn while holding a session level advisory lock on one pooled connection.

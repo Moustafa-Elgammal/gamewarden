@@ -16,14 +16,14 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
-	"github.com/Moustafa-Elgammal/agentgw/internal/connector"
-	"github.com/Moustafa-Elgammal/agentgw/internal/gateway"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/mcpserver"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/mcpserver"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 // This file is the M3 exit criterion: a scripted PKCE client completes the OAuth

@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 )
 
 var auditText = map[string]fieldDoc{

@@ -9,7 +9,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" v
   <rect x="64" y="64" width="96" height="96" rx="22" fill="#0f766e"/>
   <path d="M88 112h16m24 0h16" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
   <rect x="104" y="84" width="24" height="56" rx="8" fill="none" stroke="#fff" stroke-width="8"/>
-  <text x="188" y="134" font-family="DejaVu Sans, Arial, sans-serif" font-size="56" font-weight="700" fill="#e6fffb">agentgw</text>
+  <text x="188" y="134" font-family="DejaVu Sans, Arial, sans-serif" font-size="56" font-weight="700" fill="#e6fffb">gamewarden</text>
   <text x="64" y="340" font-family="DejaVu Sans, Arial, sans-serif" font-size="68" font-weight="700" fill="#ffffff">Let a player's AI agent</text>
   <text x="64" y="424" font-family="DejaVu Sans, Arial, sans-serif" font-size="68" font-weight="700" fill="#2dd4bf">play your game, safely.</text>
   <text x="64" y="540" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#9ccfc9">Manifest to MCP tools. Policy, signed calls, confirmations, audit.</text>

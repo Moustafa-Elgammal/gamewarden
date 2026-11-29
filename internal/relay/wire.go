@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // Wire protocol v1.1 between the gateway and a game client. Every frame is one WebSocket

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifeststore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
 )
 
 // Factory builds a fresh, empty store that reads time from now.

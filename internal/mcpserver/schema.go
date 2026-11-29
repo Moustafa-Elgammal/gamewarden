@@ -3,7 +3,7 @@ package mcpserver
 import (
 	"sort"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // InputSchema compiles a tool's params into a JSON Schema object for MCP's

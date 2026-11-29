@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/activity"
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/activity"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 var (

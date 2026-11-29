@@ -175,9 +175,9 @@ the confirmation after 10 minutes.
 A studio uploads and rolls back its tool manifest with these endpoints, so onboarding needs no
 backend code and no restart. They are signed exactly like the other studio calls (same five
 headers, same replay rule) but with the **admin key** (`--admin-key-id`, secret
-`AGENTGW_ADMIN_SECRET`), never the key that signs player calls. `X-AG-Player` names the acting
+`GAMEWARDEN_ADMIN_SECRET`), never the key that signs player calls. `X-AG-Player` names the acting
 admin (for example a CI job or a person) and is recorded as the version's `actor`. Without
-`AGENTGW_ADMIN_SECRET` the endpoints are not mounted. Bodies up to 1 MiB are accepted
+`GAMEWARDEN_ADMIN_SECRET` the endpoints are not mounted. Bodies up to 1 MiB are accepted
 (`413 {"error":"too_large"}` above that). A bad signature gives `401 {"error":"invalid_client"}`
 and a store failure gives `503 {"error":"temporarily_unavailable"}`.
 
@@ -358,7 +358,7 @@ Studio and admin requests name their key in `X-AG-Key-Id`. The gateway accepts e
 current set, so rotate without downtime: add the new key (key file plus SIGHUP), switch your
 backend to sign with it, then remove the old key. A request signed with a removed key gets
 `401 {"error":"invalid_client"}`. The key from `--studio-key-id` and
-`AGENTGW_SIGNING_SECRET` is retired the same way with `--studio-keys-only` (see the runbook).
+`GAMEWARDEN_SIGNING_SECRET` is retired the same way with `--studio-keys-only` (see the runbook).
 
 The key on the gateway's own calls to your backend rotates in the other order: your backend must
 accept the new `X-AG-Key-Id` before the gateway switches to it (`--backend-key-file` plus SIGHUP),

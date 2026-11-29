@@ -23,7 +23,7 @@ try {
     const html = await fs.readFile(file, 'utf8');
     for (const m of html.matchAll(/\bhref="(https?:\/\/[^"#]+)/g)) {
       const u = m[1].replace(/&amp;/g, '&');
-      if (u.startsWith('https://moustafa-elgammal.github.io/agentgw')) continue; // this site: canonical and social URLs, live only after deploy
+      if (u.startsWith('https://moustafa-elgammal.github.io/gamewarden')) continue; // this site: canonical and social URLs, live only after deploy
       if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0|example\.)/.test(u)) continue;
       if (!urls.has(u)) urls.set(u, path.relative(DIST, file));
     }
@@ -36,7 +36,7 @@ try {
 async function probe(url) {
   for (const method of ['HEAD', 'GET']) {
     try {
-      const r = await fetch(url, { method, redirect: 'follow', signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'agentgw-site-linkcheck' } });
+      const r = await fetch(url, { method, redirect: 'follow', signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'gamewarden-site-linkcheck' } });
       if (method === 'HEAD' && (r.status === 405 || r.status === 403 || r.status === 501)) continue;
       return { status: r.status };
     } catch (e) {

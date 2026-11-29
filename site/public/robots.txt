@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://moustafa-elgammal.github.io/agentgw/sitemap-index.xml
+Sitemap: https://moustafa-elgammal.github.io/gamewarden/sitemap-index.xml

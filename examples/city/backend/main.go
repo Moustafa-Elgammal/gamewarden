@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 type city struct {
@@ -25,13 +25,13 @@ type city struct {
 }
 
 func main() {
-	secret := os.Getenv("AGENTGW_SIGNING_SECRET")
-	// AGENTGW_SIGNING_KEYS_FILE is a JSON file {"key-id":"secret"} that is re-read when it changes.
+	secret := os.Getenv("GAMEWARDEN_SIGNING_SECRET")
+	// GAMEWARDEN_SIGNING_KEYS_FILE is a JSON file {"key-id":"secret"} that is re-read when it changes.
 	// It lets the studio rotate the key the gateway signs with: list both keys, switch the gateway,
 	// then remove the old one. See docs/tutorials/06-go-live.md.
-	keysFile := os.Getenv("AGENTGW_SIGNING_KEYS_FILE")
+	keysFile := os.Getenv("GAMEWARDEN_SIGNING_KEYS_FILE")
 	if secret == "" && keysFile == "" {
-		log.Fatal("set AGENTGW_SIGNING_SECRET or AGENTGW_SIGNING_KEYS_FILE")
+		log.Fatal("set GAMEWARDEN_SIGNING_SECRET or GAMEWARDEN_SIGNING_KEYS_FILE")
 	}
 	keys := newKeyset("dev-1", secret, keysFile)
 	// BACKEND_STOCK sets the starting stock of each resource (default 60). Benchmarks raise it so

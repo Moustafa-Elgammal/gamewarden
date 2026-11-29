@@ -25,12 +25,12 @@ var flagTypes = map[string]string{
 }
 
 var envText = map[string]string{ //nolint:gosec // names of secrets, not secrets
-	"AGENTGW_SIGNING_SECRET": "Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`).",
-	"AGENTGW_ADMIN_SECRET":   "Secret of the admin key (`--admin-key-id`) that signs manifest and admin activity calls. Without it, and without `--admin-keys-file`, those endpoints are not mounted. Must differ from the signing secret.",
-	"AGENTGW_RELAY_SECRET":   "Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`.",
-	"AGENTGW_POSTGRES_URL":   "Default of `--postgres-url`.",
-	"AGENTGW_REDIS_ADDR":     "Default of `--redis-addr`.",
-	"AGENTGW_MAX_SCOPE":      "Default of `--max-scope`.",
+	"GAMEWARDEN_SIGNING_SECRET": "Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`).",
+	"GAMEWARDEN_ADMIN_SECRET":   "Secret of the admin key (`--admin-key-id`) that signs manifest and admin activity calls. Without it, and without `--admin-keys-file`, those endpoints are not mounted. Must differ from the signing secret.",
+	"GAMEWARDEN_RELAY_SECRET":   "Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`.",
+	"GAMEWARDEN_POSTGRES_URL":   "Default of `--postgres-url`.",
+	"GAMEWARDEN_REDIS_ADDR":     "Default of `--redis-addr`.",
+	"GAMEWARDEN_MAX_SCOPE":      "Default of `--max-scope`.",
 }
 
 var ctlText = map[string]string{
@@ -95,7 +95,7 @@ func flagsDoc(root string) (string, error) {
 	return b.String(), nil
 }
 
-// parseCommand reads one main.go and returns its flags (sorted by name), the AGENTGW_*
+// parseCommand reads one main.go and returns its flags (sorted by name), the GAMEWARDEN_*
 // environment variables it reads (sorted) and the string cases of its command switch.
 func parseCommand(path string) (flags []flagInfo, envs []string, cmds []string, err error) {
 	fset := token.NewFileSet()
@@ -125,7 +125,7 @@ func parseCommand(path string) (flags []flagInfo, envs []string, cmds []string, 
 				}
 				flags = append(flags, fi)
 			case pkg.Name == "os" && sel.Sel.Name == "Getenv" && len(n.Args) == 1:
-				if s, ok := strLit(n.Args[0]); ok && strings.HasPrefix(s, "AGENTGW_") {
+				if s, ok := strLit(n.Args[0]); ok && strings.HasPrefix(s, "GAMEWARDEN_") {
 					seenEnv[s] = true
 				}
 			}

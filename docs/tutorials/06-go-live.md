@@ -1,6 +1,6 @@
 # Tutorial 6: Go live
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`06-go-live.sh`](06-go-live.sh) runs every command below against a throwaway Docker
 project, and CI runs that script.
 
@@ -15,7 +15,7 @@ end.
 - Docker with Compose v2, and the repository checked out.
 - Tutorials [4](04-link-a-player.md) and [5](05-ask-before-big-actions.md), or at least a feel for
   signed studio calls. The helpers are the same.
-- Stop any other agentgw stack first (this one uses `127.0.0.1:8080` and `127.0.0.1:9091`).
+- Stop any other gamewarden stack first (this one uses `127.0.0.1:8080` and `127.0.0.1:9091`).
 
 ## What "live" needs
 
@@ -38,7 +38,7 @@ no restart. This tutorial uses two files and two flags:
 
 - `studio-keys.json`, `{"key id": "secret"}`, holds the keys your studio backend signs with
   (`--studio-keys-file`). With `--studio-keys-only` the key from `--studio-key-id` and
-  `AGENTGW_SIGNING_SECRET` is retired, so these are the only studio keys the gateway accepts.
+  `GAMEWARDEN_SIGNING_SECRET` is retired, so these are the only studio keys the gateway accepts.
 - `backend-key.json`, `{"id": "...", "secret": "..."}`, holds the key the gateway signs its calls to
   your backend with (`--backend-key-file`). The fake city backend reads `backend-keys.json`, the keys
   it will verify, and re-reads it when it changes.
@@ -69,7 +69,7 @@ dc build --quiet dev
 dc run --rm -T dev go build -o bin/ ./examples/studiocall ./examples/oauthclient
 studio_a() { dc run --rm -T dev bin/studiocall --key-id studio-a --secret-env STUDIO_A_SECRET "$@"; }
 studio_b() { dc run --rm -T dev bin/studiocall --key-id studio-b --secret-env STUDIO_B_SECRET "$@"; }
-admin()    { dc run --rm -T dev bin/studiocall --key-id admin-1 --secret-env AGENTGW_ADMIN_SECRET "$@"; }
+admin()    { dc run --rm -T dev bin/studiocall --key-id admin-1 --secret-env GAMEWARDEN_ADMIN_SECRET "$@"; }
 oauth()    { dc run --rm -T dev bin/oauthclient "$@"; }
 mcp() {
   curl -s -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' \
@@ -89,13 +89,13 @@ public listener. Keep that port on your private network.
 ```bash
 curl -s http://127.0.0.1:9091/healthz
 curl -s http://127.0.0.1:9091/readyz
-curl -s http://127.0.0.1:9091/metrics | grep -E '^agentgw_build_info'
+curl -s http://127.0.0.1:9091/metrics | grep -E '^gamewarden_build_info'
 ```
 
 ```text
 {"status":"ok"}
 {"status":"ready"}
-agentgw_build_info{version="dev"} 1
+gamewarden_build_info{version="dev"} 1
 ```
 
 `/healthz` says the process is up. `/readyz` says it can do its job: the manifest is loaded and
@@ -227,7 +227,7 @@ dc logs gateway 2>&1 | grep 'studio keys loaded' | grep studio-keys.json | tail 
 ```
 
 ```text
-{"time":"...","level":"INFO","msg":"studio keys loaded","file":"/etc/agentgw-keys/studio-keys.json","count":2,"added":["studio-b"],"removed":null,"primary_retired":true}
+{"time":"...","level":"INFO","msg":"studio keys loaded","file":"/etc/gamewarden-keys/studio-keys.json","count":2,"added":["studio-b"],"removed":null,"primary_retired":true}
 ```
 
 The log shows the key ids that were added and removed and never a secret. The count is 2 because
@@ -266,7 +266,7 @@ dc logs gateway 2>&1 | grep 'key reload failed' | tail -n 1
 ```
 
 ```text
-{"time":"...","level":"ERROR","msg":"key reload failed, keeping current keys","file":"/etc/agentgw-keys/studio-keys.json","err":"studiosig: key file ..."}
+{"time":"...","level":"ERROR","msg":"key reload failed, keeping current keys","file":"/etc/gamewarden-keys/studio-keys.json","err":"studiosig: key file ..."}
 ```
 
 Put the file back so the rest of the tutorial keeps working:
@@ -278,13 +278,13 @@ dc kill -s HUP gateway
 
 ### The key from the environment can be retired too
 
-Without `--studio-keys-only` the key named by `--studio-key-id` with `AGENTGW_SIGNING_SECRET` is
+Without `--studio-keys-only` the key named by `--studio-key-id` with `GAMEWARDEN_SIGNING_SECRET` is
 read at start and stays valid for as long as the process lives. With the flag it is not accepted at
 all, so you can move to file keys once and never restart to rotate again. The tutorial started
 with the flag, so the old environment key is already refused:
 
 ```bash
-dc run --rm -T dev bin/studiocall --key-id dev-1 --secret-env AGENTGW_SIGNING_SECRET \
+dc run --rm -T dev bin/studiocall --key-id dev-1 --secret-env GAMEWARDEN_SIGNING_SECRET \
   --player alice --expect 401 GET /v1/studio/grants
 ```
 
@@ -294,9 +294,9 @@ HTTP 401
 ```
 
 The admin key works the same way with `--admin-keys-file`, `--admin-keys-only` and
-`AGENTGW_ADMIN_SECRET`. Every reload counts in `agentgw_key_reloads_total{kind,result}`, with `kind`
+`GAMEWARDEN_ADMIN_SECRET`. Every reload counts in `gamewarden_key_reloads_total{kind,result}`, with `kind`
 one of `studio`, `admin` or `backend` and `result` `ok` or `error`, so you can alert on a rotation
-that did not take. The relay secret (`AGENTGW_RELAY_SECRET`) is read at start only, so rotating it
+that did not take. The relay secret (`GAMEWARDEN_RELAY_SECRET`) is read at start only, so rotating it
 needs a restart of every replica.
 
 ## 7b. Rotate the key that signs calls to your backend
@@ -318,7 +318,7 @@ dc logs gateway 2>&1 | grep 'backend signing key loaded' | tail -n 1
 ```
 
 ```text
-{"time":"...","level":"INFO","msg":"backend signing key loaded","file":"/etc/agentgw-keys/backend-key.json","key_id":"backend-b","previous_key_id":"backend-a"}
+{"time":"...","level":"INFO","msg":"backend signing key loaded","file":"/etc/gamewarden-keys/backend-key.json","key_id":"backend-b","previous_key_id":"backend-a"}
 ```
 
 Calls keep working. A call already in flight finishes with the key it started with, and the next
@@ -337,7 +337,7 @@ for a moment. The call is refused, and works again when you put `backend-b` back
 
 A backend key file that does not parse, or has an empty id or secret, is ignored: the gateway logs
 `backend key reload failed, keeping current key` and keeps signing with the key it has. Your own
-backend needs the same overlap. The example backend re-reads `AGENTGW_SIGNING_KEYS_FILE` when it
+backend needs the same overlap. The example backend re-reads `GAMEWARDEN_SIGNING_KEYS_FILE` when it
 changes. In your own code, look the secret up by the `X-AG-Key-Id` header, as in tutorial 3.
 
 ## 8. The activity feed
@@ -485,7 +485,7 @@ gateway_calls_total{tool="sell_resource",outcome="invalid_arguments"} 1
 
 `outcome` is `ok` or the denial code. A rise in `rate_limited`, `backend_unavailable` or
 `policy_unavailable` is your early warning. The repository ships a Grafana dashboard
-(`deploy/grafana/agentgw.json`) and Prometheus alert rules (`deploy/prometheus/alerts.yaml`).
+(`deploy/grafana/gamewarden.json`) and Prometheus alert rules (`deploy/prometheus/alerts.yaml`).
 
 ## Other ways to cut access
 
@@ -509,7 +509,7 @@ rm -rf .tutorial-keys
 
 ## Kubernetes
 
-The repository has a Helm chart in `deploy/helm/agentgw`. It never takes secrets inline: you
+The repository has a Helm chart in `deploy/helm/gamewarden`. It never takes secrets inline: you
 create a Secret and name it with `existingSecret`. It sets non-root, a read-only filesystem,
 probes on the ops port, a disruption budget, and optional ingress, autoscaling, `ServiceMonitor`
 and `NetworkPolicy`. [Tutorial 9](09-run-it-on-kubernetes.md) installs it on a local cluster. The

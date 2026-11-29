@@ -4,9 +4,8 @@ Thanks for helping. Small, focused pull requests are easiest to review.
 
 ## Ground rules
 
-- **Sign off every commit** (Developer Certificate of Origin): `git commit -s`.
-  By signing off you confirm you wrote the change or have the right to submit it
-  under Apache-2.0. See <https://developercertificate.org>.
+- **Contributions are accepted under Apache-2.0.** By opening a pull request you confirm you
+  wrote the change or have the right to submit it under that license.
 - **Do not contribute code, data, API details or documents that belong to someone else.**
   That includes anything from an employer or from a game you work on. If you are unsure,
   ask first or leave it out.

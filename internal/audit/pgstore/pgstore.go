@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 )
 
 // Schema is idempotent, so Migrate can run on every start.

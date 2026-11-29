@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 func TestDirectRequestIsSignedLikeTheGateway(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"sort"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // Switch is a kill switch. Empty fields are wildcards, so a Switch matches a

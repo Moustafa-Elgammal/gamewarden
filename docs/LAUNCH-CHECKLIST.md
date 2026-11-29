@@ -22,7 +22,7 @@ git log --format='%ae%n%ce' | sort -u      # only your noreply, Dependabot's and
 
 Follow [REPO-SETTINGS.md](REPO-SETTINGS.md): About box, topics, branch protection, secret
 scanning, private vulnerability reporting, labels, Actions policy. Required checks are the job
-names `test`, `lint`, `govulncheck` and `signoff`. Check them against a real run of the workflows
+names `test`, `lint` and `govulncheck`. Check them against a real run of the workflows
 on a pull request before you make them required, or a check that never reports blocks every merge.
 
 ## 3. Confirm the workflows are green
@@ -43,14 +43,14 @@ multi-arch image build, cosign keyless signing of the images, build provenance. 
 the cosign flags in `.goreleaser.yaml` (newer cosign prefers a `--bundle` file), and whether the
 syft installer leaves `syft` on the PATH. Then verify the result with the commands in
 [RELEASING.md](RELEASING.md): `sha256sum -c`, `cosign verify-blob`, `cosign verify`,
-`gh attestation verify`, and run `docker run --rm ghcr.io/moustafa-elgammal/agentgw:0.1.0-rc.1 --version`.
+`gh attestation verify`, and run `docker run --rm ghcr.io/moustafa-elgammal/gamewarden:0.1.0-rc.1 --version`.
 
 If it fails: delete the GitHub release and the tag (`git push origin :refs/tags/v0.1.0-rc.1`),
 delete the package versions on GHCR, fix, and tag `rc.2`.
 
 ## 5. The real release
 
-Set the date in `CHANGELOG.md` (replace "unreleased" in the 0.1.0 heading), commit it signed off,
+Set the date in `CHANGELOG.md` (replace "unreleased" in the 0.1.0 heading), commit it,
 push, then:
 
 ```bash

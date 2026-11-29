@@ -29,7 +29,7 @@ services:
     depends_on:
       dex: { condition: service_started }
     command:
-      - --manifest=/etc/agentgw/manifest.yaml
+      - --manifest=/etc/gamewarden/manifest.yaml
       - --backend-url=http://city-backend:9090
       - --backend-allow-private
       - --addr=0.0.0.0:8080
@@ -39,9 +39,9 @@ services:
       - --tenant=city
       - --oidc-issuer=http://127.0.0.1:15556/dex
       - --oidc-allow-insecure-http
-      - --oidc-client-id=agentgw
+      - --oidc-client-id=gamewarden
       - --oidc-player-claim=name
       - --oidc-scopes=openid profile
     environment:
-      - AGENTGW_OIDC_CLIENT_SECRET=dev-oidc-client-secret
-      - AGENTGW_OIDC_SESSION_SECRET=dev-only-session-secret-0123456789abcdef-0123456789
+      - GAMEWARDEN_OIDC_CLIENT_SECRET=dev-oidc-client-secret
+      - GAMEWARDEN_OIDC_SESSION_SECRET=dev-only-session-secret-0123456789abcdef-0123456789

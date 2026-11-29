@@ -10,13 +10,13 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/relay/bustest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/relay/bustest"
 )
 
 func TestRedisBus(t *testing.T) {
-	addr := os.Getenv("AGENTGW_TEST_REDIS_ADDR")
+	addr := os.Getenv("GAMEWARDEN_TEST_REDIS_ADDR")
 	if addr == "" {
-		t.Skip("AGENTGW_TEST_REDIS_ADDR not set; run through docker compose run --rm dev")
+		t.Skip("GAMEWARDEN_TEST_REDIS_ADDR not set; run through docker compose run --rm dev")
 	}
 	c := redis.NewClient(&redis.Options{Addr: addr})
 	t.Cleanup(func() { _ = c.Close() })

@@ -11,21 +11,21 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/gateway"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy/policytest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/policytest"
 )
 
 // These tests need a real Redis: docker compose run --rm dev make test starts one
-// and sets AGENTGW_TEST_REDIS_ADDR. Without it they skip.
+// and sets GAMEWARDEN_TEST_REDIS_ADDR. Without it they skip.
 func testClient(t *testing.T) *redis.Client {
 	t.Helper()
-	addr := os.Getenv("AGENTGW_TEST_REDIS_ADDR")
+	addr := os.Getenv("GAMEWARDEN_TEST_REDIS_ADDR")
 	if addr == "" {
-		t.Skip("AGENTGW_TEST_REDIS_ADDR not set; run through docker compose run --rm dev")
+		t.Skip("GAMEWARDEN_TEST_REDIS_ADDR not set; run through docker compose run --rm dev")
 	}
 	c := redis.NewClient(&redis.Options{Addr: addr})
 	t.Cleanup(func() { _ = c.Close() })

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifeststore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 var adminSecret = []byte("admin-secret")

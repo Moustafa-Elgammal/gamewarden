@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AgentGw.Relay
+namespace GameWarden.Relay
 {
     /// <summary>
     /// Runs one tool for the game. It may run on a thread pool thread: in Unity, hand the

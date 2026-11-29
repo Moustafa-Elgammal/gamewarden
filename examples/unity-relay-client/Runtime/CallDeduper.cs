@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace AgentGw.Relay
+namespace GameWarden.Relay
 {
     /// <summary>
     /// Remembers the last N call ids of one socket. The gateway never resends a call, so this

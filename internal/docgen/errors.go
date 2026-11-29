@@ -3,7 +3,7 @@ package docgen
 import (
 	"strings"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 func errorsDoc() string {

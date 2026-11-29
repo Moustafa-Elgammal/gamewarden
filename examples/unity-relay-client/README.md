@@ -1,6 +1,6 @@
-# agentgw relay client for Unity (C#)
+# gamewarden relay client for Unity (C#)
 
-A small reference client for the [agentgw](../../README.md) relay. Use it when your game's
+A small reference client for the [gamewarden](../../README.md) relay. Use it when your game's
 logic runs in the client (a Unity game, for example) and has no backend endpoint the gateway can
 call. The game opens an outbound WebSocket to the gateway, and the gateway sends it the tool calls
 an AI agent makes for the player. The game runs them and answers.
@@ -26,12 +26,12 @@ in your project.
 
 | Path | What |
 |---|---|
-| `Runtime/` | the library (`AgentGw.Relay` asmdef): `RelayClient`, `IRelayHandler`, `CallRequest`, `CallResult`, `Backoff`, `CallDeduper`, `RelayJson` |
+| `Runtime/` | the library (`GameWarden.Relay` asmdef): `RelayClient`, `IRelayHandler`, `CallRequest`, `CallResult`, `Backoff`, `CallDeduper`, `RelayJson` |
 | `Samples~/Basic/` | a Unity `MonoBehaviour` that answers two tools on the main thread (**not run in Unity**) |
 | `sample/` | a console game (two tools, in-memory state) |
 | `tests/` | 15 tests against an in-process fake gateway, no packages |
 | `e2e.sh` | the console game against the real gateway in Docker |
-| `package.json` | Unity package manifest (`com.agentgw.relay-client`) |
+| `package.json` | Unity package manifest (`com.gamewarden.relay-client`) |
 
 ## Use it in Unity
 
@@ -82,7 +82,7 @@ await client.StopAsync("app quit");
 ## Run the tests
 
 ```bash
-docker compose run --rm unity-client-test        # from the agentgw repository root
+docker compose run --rm unity-client-test        # from the gamewarden repository root
 ```
 
 Expect `ALL 15 TESTS PASSED`. The tests check the client against protocol 1.1 as the docs describe

@@ -14,7 +14,7 @@ expect() { # expect "text" "needle" : the text must contain the needle
 
 export TUTORIAL_PORT=18107 TUTORIAL_OPS_PORT=19107  # keeps the script off the ports of a demo you already run
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
-dc() { docker compose --progress quiet -p agentgw-t07 -f docker-compose.yml -f examples/tutorials/compose.ports.yml "$@"; }
+dc() { docker compose --progress quiet -p gamewarden-t07 -f docker-compose.yml -f examples/tutorials/compose.ports.yml "$@"; }
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
 
 step "1. Start the demo gateway (dev auth) and the demo backend"
@@ -25,25 +25,25 @@ dc build --quiet dev
 
 step "2. Check the gateway from outside"
 dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_URL=http://gateway:8080/mcp \
-  -e AGENTGW_CONFORMANCE_PLAYER=tutorial-7 \
+  -e GAMEWARDEN_CONFORMANCE_URL=http://gateway:8080/mcp \
+  -e GAMEWARDEN_CONFORMANCE_PLAYER=tutorial-7 \
   dev go test -count=1 -v -run 'TestExternalGateway$' ./test/conformance | tee /dev/stderr | grep -- '--- PASS: TestExternalGateway ' >/dev/null \
   || fail "the gateway checks did not pass"
 
 step "3. Check the backend from outside"
 dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
-  -e AGENTGW_CONFORMANCE_BACKEND_KEY_ID=dev-1 \
-  -e AGENTGW_CONFORMANCE_BACKEND_SECRET=dev-secret \
-  -e AGENTGW_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_KEY_ID=dev-1 \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_SECRET=dev-secret \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
   dev go test -count=1 -v -run 'TestExternalBackend$' ./test/conformance | tee /dev/stderr | grep -- '--- PASS: TestExternalBackend ' >/dev/null \
   || fail "the backend checks did not pass"
 
 step "4. A wrong secret fails the first check, with a hint"
 if OUT=$(dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
-  -e AGENTGW_CONFORMANCE_BACKEND_SECRET=a-secret-the-backend-does-not-know \
-  -e AGENTGW_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_SECRET=a-secret-the-backend-does-not-know \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
   dev go test -count=1 -run 'TestExternalBackend$' ./test/conformance 2>&1); then
   fail "the run with a wrong secret must fail"
 fi
@@ -52,9 +52,9 @@ expect "$OUT" 'wrong key, secret or path?'
 
 step "5. A manifest that is not the one the gateway serves fails the tool list check"
 if OUT=$(dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_URL=http://gateway:8080/mcp \
-  -e AGENTGW_CONFORMANCE_PLAYER=tutorial-7b \
-  -e AGENTGW_CONFORMANCE_MANIFEST=../../examples/tutorials/city-lite.yaml \
+  -e GAMEWARDEN_CONFORMANCE_URL=http://gateway:8080/mcp \
+  -e GAMEWARDEN_CONFORMANCE_PLAYER=tutorial-7b \
+  -e GAMEWARDEN_CONFORMANCE_MANIFEST=../../examples/tutorials/city-lite.yaml \
   dev go test -count=1 -run 'TestExternalGateway$' ./test/conformance 2>&1); then
   fail "the run with the wrong manifest must fail"
 fi

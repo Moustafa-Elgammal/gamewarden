@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/connector"
-	"github.com/Moustafa-Elgammal/agentgw/internal/obs"
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/obs"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 func signedWith(id string, secret []byte) *http.Request {
@@ -109,8 +109,8 @@ func TestReloadKeysModes(t *testing.T) {
 			var m bytes.Buffer
 			_, _ = reg.WriteTo(&m)
 			text := m.String()
-			if !strings.Contains(text, `agentgw_key_reloads_total{kind="studio",result="ok"} 3`) ||
-				!strings.Contains(text, `agentgw_key_reloads_total{kind="studio",result="error"} 1`) {
+			if !strings.Contains(text, `gamewarden_key_reloads_total{kind="studio",result="ok"} 3`) ||
+				!strings.Contains(text, `gamewarden_key_reloads_total{kind="studio",result="error"} 1`) {
 				t.Errorf("reload metric wrong:\n%s", text)
 			}
 		})
@@ -160,7 +160,7 @@ func TestReloadBackendKey(t *testing.T) {
 	}
 	var m bytes.Buffer
 	_, _ = reg.WriteTo(&m)
-	if !strings.Contains(m.String(), `agentgw_key_reloads_total{kind="backend",result="error"} 1`) {
+	if !strings.Contains(m.String(), `gamewarden_key_reloads_total{kind="backend",result="error"} 1`) {
 		t.Errorf("metric:\n%s", m.String())
 	}
 }

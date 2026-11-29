@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth/oidc"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
 )
 
 const idpURL = "https://idp.example/authorize?client_id=gw"

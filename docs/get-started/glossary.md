@@ -7,7 +7,7 @@ tools for the player. It is not trusted: the gateway checks every call it makes.
 
 **MCP (Model Context Protocol).** The standard way an AI assistant talks to tools. The gateway
 turns your manifest into MCP tools, so any MCP client can use your game. You do not need to know
-the protocol to use agentgw. See [Connect an agent](connect-an-agent.md).
+the protocol to use gamewarden. See [Connect an agent](connect-an-agent.md).
 
 **Manifest.** The file where you describe your game's actions: a name, a description for the
 agent, a tier, the arguments and their limits, and the backend endpoint each action maps to. It

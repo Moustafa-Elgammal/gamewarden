@@ -82,7 +82,7 @@ If a store the safety checks depend on is unreachable, the answer is no.
 | Where | What | Examples |
 |---|---|---|
 | **Manifest** (uploaded, versioned, rolled back without a restart) | Tools, tiers, argument types and ranges, `confirm`, caps, cooldowns | `per_day_amount`, `confirm: true` |
-| **Gateway flags and environment** | Stores, keys, listeners, retention, the relay | `--redis-addr`, `--postgres-url`, `--audit-retention`, `AGENTGW_SIGNING_SECRET` |
+| **Gateway flags and environment** | Stores, keys, listeners, retention, the relay | `--redis-addr`, `--postgres-url`, `--audit-retention`, `GAMEWARDEN_SIGNING_SECRET` |
 | **Redis** (live state) | Counters, cooldown clocks, kill switches, shared by every replica | rate windows, daily usage |
 | **The player** | Scope of each grant, approvals, revocation | coach or operator |
 | **Your backend** | The game rules themselves | prices, energy, legality |

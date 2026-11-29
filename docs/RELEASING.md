@@ -12,7 +12,7 @@ pre-release: it gets a GitHub pre-release and no `latest` image tag.
 1. Make sure `main` is green and `make fmt vet test lint vuln` pass in Docker.
 2. Run `make deploy-check workflows-check release-check` and `make release-snapshot`
    (everything runs in containers; the snapshot publishes nothing and writes `dist/`).
-3. Update `CHANGELOG.md` and commit it, signed off.
+3. Update `CHANGELOG.md` and commit it.
 4. Dry run first: tag a release candidate, `git tag -a v0.1.0-rc.1 -m "v0.1.0-rc.1" && git push origin v0.1.0-rc.1`.
    A tag with a hyphen is a pre-release and gets no `latest` image tag, so it exercises the whole
    pipeline (binaries, images, signing, SBOM, attestation) without publishing a stable release.
@@ -35,12 +35,12 @@ The `release` workflow runs on a tag matching `v*`.
      `checksums.txt.sigstore.json`). It creates the GitHub release with the git log as notes.
    - A build provenance attestation is created for the files listed in `checksums.txt`.
    - Multi-arch (linux/amd64 and linux/arm64) images are built from the `gateway` and `bridge`
-     Dockerfile targets and pushed to `ghcr.io/moustafa-elgammal/agentgw` and
-     `ghcr.io/moustafa-elgammal/agentgw-bridge`, tagged with the version (without the `v`) and
+     Dockerfile targets and pushed to `ghcr.io/moustafa-elgammal/gamewarden` and
+     `ghcr.io/moustafa-elgammal/gamewarden-bridge`, tagged with the version (without the `v`) and
      `latest` (not for pre-releases).
    - Each image is signed by digest with cosign (keyless), gets a provenance attestation pushed to
-     the registry, and an SPDX SBOM attached to the release as `agentgw-image.spdx.json` and
-     `agentgw-bridge-image.spdx.json`.
+     the registry, and an SPDX SBOM attached to the release as `gamewarden-image.spdx.json` and
+     `gamewarden-bridge-image.spdx.json`.
 
 Only this job has write permissions. Third party actions are pinned by commit SHA.
 
@@ -50,7 +50,7 @@ Replace `v0.1.0` and the file name with yours. Signatures are keyless, so you ch
 this repository's `release` workflow, run for a `v*` tag.
 
 ```bash
-ID='^https://github.com/Moustafa-Elgammal/agentgw/\.github/workflows/release\.yml@refs/tags/v.*$'
+ID='^https://github.com/Moustafa-Elgammal/gamewarden/\.github/workflows/release\.yml@refs/tags/v.*$'
 ISSUER=https://token.actions.githubusercontent.com
 ```
 
@@ -61,21 +61,21 @@ cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
   --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISSUER"
 sha256sum --ignore-missing -c checksums.txt        # on macOS: shasum -a 256 --ignore-missing -c checksums.txt
-gh attestation verify agentgw_0.1.0_linux_amd64.tar.gz --repo Moustafa-Elgammal/agentgw
+gh attestation verify gamewarden_0.1.0_linux_amd64.tar.gz --repo Moustafa-Elgammal/gamewarden
 ```
 
 **Images.**
 
 ```bash
-cosign verify ghcr.io/moustafa-elgammal/agentgw:0.1.0 \
+cosign verify ghcr.io/moustafa-elgammal/gamewarden:0.1.0 \
   --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISSUER"
-gh attestation verify oci://ghcr.io/moustafa-elgammal/agentgw:0.1.0 --repo Moustafa-Elgammal/agentgw
+gh attestation verify oci://ghcr.io/moustafa-elgammal/gamewarden:0.1.0 --repo Moustafa-Elgammal/gamewarden
 ```
 
-The same commands work for `agentgw-bridge`. For production, pin an image by digest
-(`ghcr.io/moustafa-elgammal/agentgw@sha256:...`).
+The same commands work for `gamewarden-bridge`. For production, pin an image by digest
+(`ghcr.io/moustafa-elgammal/gamewarden@sha256:...`).
 
 **SBOMs.** Each archive has a `<archive>.spdx.json` file on the release page, and each image has
-`agentgw-image.spdx.json` or `agentgw-bridge-image.spdx.json`. They are plain SPDX JSON.
+`gamewarden-image.spdx.json` or `gamewarden-bridge-image.spdx.json`. They are plain SPDX JSON.
 
 **Version.** `gateway --version`, `gwctl version` and `gwbridge --version` print the release.

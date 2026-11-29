@@ -59,7 +59,7 @@ down:
 
 # Chart, alert rules and dashboard checks, in containers (no host install).
 HELM = docker compose run --rm helm
-HELM_CHART = /deploy/helm/agentgw
+HELM_CHART = /deploy/helm/gamewarden
 
 helm-check:
 	$(HELM) lint $(HELM_CHART) -f $(HELM_CHART)/ci/default-values.yaml
@@ -69,7 +69,7 @@ helm-check:
 
 deploy-check: helm-check
 	docker compose run --rm promtool check rules /deploy/prometheus/alerts.yaml
-	docker compose run --rm dev python3 -m json.tool deploy/grafana/agentgw.json > /dev/null
+	docker compose run --rm dev python3 -m json.tool deploy/grafana/gamewarden.json > /dev/null
 
 licenses:
 	docker compose run --rm licenses

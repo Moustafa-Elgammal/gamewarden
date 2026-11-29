@@ -9,7 +9,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using AgentGw.Relay;
+using GameWarden.Relay;
 
 var tests = new (string Name, Func<Task> Run)[]
 {

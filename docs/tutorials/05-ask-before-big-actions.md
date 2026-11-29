@@ -1,6 +1,6 @@
 # Tutorial 5: Ask the player before big actions
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`05-ask-before-big-actions.sh`](05-ask-before-big-actions.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 
@@ -14,7 +14,7 @@ get held, approve one, deny another, and see what the agent sees each time.
 - Docker with Compose v2, and the repository checked out.
 - [Tutorial 4](04-link-a-player.md). This one uses the same OAuth stack and the same helpers. The
   steps below repeat what is needed.
-- Stop any other agentgw stack first (this one uses `127.0.0.1:8080` and `127.0.0.1:9091`).
+- Stop any other gamewarden stack first (this one uses `127.0.0.1:8080` and `127.0.0.1:9091`).
 
 ## 1. Mark a tool, in the manifest
 

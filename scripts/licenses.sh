@@ -12,7 +12,7 @@ out=docs/THIRD-PARTY-LICENSES.md
   echo "this project's Apache-2.0 license. The generator fails the run otherwise."
   echo
   go run github.com/google/go-licenses@v1.6.0 report ./cmd/... ./pkg/... ./examples/... \
-    --template scripts/licenses.tpl 2>/dev/null | sort -u | grep -v '^| github.com/Moustafa-Elgammal/agentgw ' | \
+    --template scripts/licenses.tpl 2>/dev/null | sort -u | grep -v '^| github.com/Moustafa-Elgammal/gamewarden ' | \
     awk 'BEGIN{print "| Module | Version | License |\n|---|---|---|"} !/^\| Module/ && !/^\|---/'
 } > "$out.tmp"
 if grep -E '^\| ' "$out.tmp" | grep -v -E '^\| (Module|---)' | grep -v -E 'Apache-2.0|MIT|BSD|ISC|MPL-2.0'; then

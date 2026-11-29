@@ -1,6 +1,6 @@
 using System;
 
-namespace AgentGw.Relay
+namespace GameWarden.Relay
 {
     /// <summary>
     /// Exponential backoff with full jitter: the wait is a random time between zero and

@@ -75,7 +75,7 @@ header-trusting dev API is not mounted.
 ## Manifest uploads (M4)
 
 - Manifest upload, list and activate are signed with a separate admin key, never the player-call
-  key, and go through their own replay checked verifier. Without `AGENTGW_ADMIN_SECRET` they are not mounted.
+  key, and go through their own replay checked verifier. Without `GAMEWARDEN_ADMIN_SECRET` they are not mounted.
 - Uploads are validated before they are stored. Rollback validates again. A failure changes nothing.
 - Every version records the signed actor and a hash, so a change to what agents can call is attributable.
 - Studio and admin keys rotate without downtime: the verifier accepts a set of keys, loaded from

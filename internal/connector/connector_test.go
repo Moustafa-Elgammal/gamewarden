@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 var (

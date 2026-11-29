@@ -4,8 +4,8 @@
 # Needs Docker, kubectl, helm, kind, curl and openssl, and a kind cluster that kubectl already
 # points at (kind create cluster). It refuses to run unless the current kubectl context is kind-kind;
 # set K8S_CONTEXT if your cluster has another name:
-#   K8S_CONTEXT=kind-agentgw bash docs/tutorials/09-run-it-on-kubernetes.sh
-# Everything goes into one namespace (agentgw-tutorial), which the script deletes on exit. It
+#   K8S_CONTEXT=kind-gamewarden bash docs/tutorials/09-run-it-on-kubernetes.sh
+# Everything goes into one namespace (gamewarden-tutorial), which the script deletes on exit. It
 # refuses to start if that namespace already exists, so it never deletes something of yours.
 set -euo pipefail
 
@@ -33,8 +33,8 @@ CONTEXT=$(kubectl config current-context 2>/dev/null || true)
 echo "kubectl context: ${CONTEXT:-none}"
 [ "$CONTEXT" = "$WANT_CONTEXT" ] || fail "kubectl points at '${CONTEXT:-none}', not '$WANT_CONTEXT'. Switch with: kubectl config use-context $WANT_CONTEXT (or set K8S_CONTEXT)"
 expect "$(kubectl get nodes)" "Ready"
-if kubectl get namespace agentgw-tutorial >/dev/null 2>&1; then
-  fail "the namespace agentgw-tutorial already exists. Delete it yourself (kubectl delete namespace agentgw-tutorial) or pick another"
+if kubectl get namespace gamewarden-tutorial >/dev/null 2>&1; then
+  fail "the namespace gamewarden-tutorial already exists. Delete it yourself (kubectl delete namespace gamewarden-tutorial) or pick another"
 fi
 
 GW_PORT=18209 OPS_PORT=19209   # keeps the script off ports you already use
@@ -46,13 +46,13 @@ stop_forwards() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/nu
 cleanup() {
   stop_forwards
   if [ -n "$CREATED_NS" ]; then
-    helm uninstall agentgw --namespace agentgw-tutorial >/dev/null 2>&1 || true
-    kubectl delete namespace agentgw-tutorial --wait=true >/dev/null 2>&1 || true
+    helm uninstall gamewarden --namespace gamewarden-tutorial >/dev/null 2>&1 || true
+    kubectl delete namespace gamewarden-tutorial --wait=true >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
 forward() { # forward SERVICE LOCAL:REMOTE : port-forward in the background and wait until it answers
-  kubectl -n agentgw-tutorial port-forward "svc/$1" "$2" >/dev/null 2>&1 &
+  kubectl -n gamewarden-tutorial port-forward "svc/$1" "$2" >/dev/null 2>&1 &
   PIDS+=($!)
   for _ in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:${2%%:*}/" && return 0; sleep 1; done
   fail "port-forward to $1 did not come up"
@@ -60,58 +60,58 @@ forward() { # forward SERVICE LOCAL:REMOTE : port-forward in the background and 
 
 step "2. Build the gateway and the demo backend, and make sure the cluster can see them"
 export TAG=$(date +%s)   # a new tag every time, so the cluster never keeps using an older build
-docker build -q --target gateway -t agentgw:$TAG .
+docker build -q --target gateway -t gamewarden:$TAG .
 docker build -q --target city-backend -t city-backend:$TAG .
 # A kind cluster has its own image store, so load the images into it. The manifests use
 # imagePullPolicy IfNotPresent, so Kubernetes uses the loaded image.
 command -v kind >/dev/null || fail "kind is not installed (brew install kind)"
-kind load docker-image agentgw:$TAG city-backend:$TAG --name "${CONTEXT#kind-}"
+kind load docker-image gamewarden:$TAG city-backend:$TAG --name "${CONTEXT#kind-}"
 
 step "3. Make the namespace and the Secret (the chart never takes secrets inline)"
 kubectl apply -f examples/tutorials/k8s/namespace.yaml
 CREATED_NS=yes
 SIGNING_SECRET=$(openssl rand -hex 24)
 ADMIN_SECRET=$(openssl rand -hex 24)
-kubectl -n agentgw-tutorial create secret generic agentgw-credentials \
+kubectl -n gamewarden-tutorial create secret generic gamewarden-credentials \
   --from-literal=signing-secret="$SIGNING_SECRET" \
   --from-literal=admin-secret="$ADMIN_SECRET" \
-  --from-literal=postgres-url='postgres://agentgw:agentgw-dev@postgres:5432/agentgw?sslmode=disable'
-expect "$(kubectl -n agentgw-tutorial get secret agentgw-credentials -o jsonpath='{.data}')" "signing-secret"
+  --from-literal=postgres-url='postgres://gamewarden:gamewarden-dev@postgres:5432/gamewarden?sslmode=disable'
+expect "$(kubectl -n gamewarden-tutorial get secret gamewarden-credentials -o jsonpath='{.data}')" "signing-secret"
 
 step "4. Start Postgres, Redis and the demo backend"
 kubectl apply -f examples/tutorials/k8s/data.yaml
 sed "s#city-backend:tutorial#city-backend:$TAG#" examples/tutorials/k8s/backend.yaml | kubectl apply -f -
-kubectl -n agentgw-tutorial rollout status deploy/postgres deploy/redis deploy/city-backend --timeout=180s
+kubectl -n gamewarden-tutorial rollout status deploy/postgres deploy/redis deploy/city-backend --timeout=180s
 
 step "5. Install the chart"
-helm install agentgw deploy/helm/agentgw --namespace agentgw-tutorial \
+helm install gamewarden deploy/helm/gamewarden --namespace gamewarden-tutorial \
   -f examples/tutorials/k8s/values.yaml \
   --set image.tag=$TAG \
   --set-file manifest=examples/city/manifest.yaml \
   --wait --timeout 180s
-PODS=$(kubectl -n agentgw-tutorial get pods -l app.kubernetes.io/name=agentgw)
+PODS=$(kubectl -n gamewarden-tutorial get pods -l app.kubernetes.io/name=gamewarden)
 echo "$PODS"
 expect "$PODS" "1/1"
-READY=$(kubectl -n agentgw-tutorial get deploy agentgw -o jsonpath='{.status.readyReplicas}')
+READY=$(kubectl -n gamewarden-tutorial get deploy gamewarden -o jsonpath='{.status.readyReplicas}')
 [ "$READY" = 2 ] || fail "want 2 ready replicas, got $READY"
-RESTARTS=$(kubectl -n agentgw-tutorial get pods -l app.kubernetes.io/name=agentgw -o jsonpath='{range .items[*]}{.status.containerStatuses[0].restartCount}{"\n"}{end}' | awk '{s+=$1} END{print s+0}')
+RESTARTS=$(kubectl -n gamewarden-tutorial get pods -l app.kubernetes.io/name=gamewarden -o jsonpath='{range .items[*]}{.status.containerStatuses[0].restartCount}{"\n"}{end}' | awk '{s+=$1} END{print s+0}')
 [ "$RESTARTS" = 0 ] || fail "a gateway pod restarted $RESTARTS times while starting (two replicas migrating the schema at once used to do this)"
 
 step "6. The ops port answers: health, readiness, metrics"
-forward agentgw-ops "$OPS_PORT:9090"
+forward gamewarden-ops "$OPS_PORT:9090"
 curl -s "$OPS/healthz"; echo
 READYZ=$(curl -s "$OPS/readyz"); echo "$READYZ"
 expect "$READYZ" "ready"
 METRICS=$(curl -s "$OPS/metrics")
-expect "$METRICS" "agentgw_build_info"
+expect "$METRICS" "gamewarden_build_info"
 expect "$METRICS" "go_goroutines"
 
 step "7. Build the two helper programs (for your own OS, inside Docker)"
-docker compose --progress quiet -p agentgw-t09 build --quiet dev
-docker compose --progress quiet -p agentgw-t09 run --rm -T --no-deps -e GOOS="$OS" -e GOARCH="$ARCH" -e CGO_ENABLED=0 \
+docker compose --progress quiet -p gamewarden-t09 build --quiet dev
+docker compose --progress quiet -p gamewarden-t09 run --rm -T --no-deps -e GOOS="$OS" -e GOARCH="$ARCH" -e CGO_ENABLED=0 \
   dev go build -o .tutorial-tmp/bin/ ./examples/studiocall ./examples/oauthclient
-studio() { AGENTGW_SIGNING_SECRET=$SIGNING_SECRET studiocall --url "$GW" --key-id studio-1 "$@"; }
-admin() { AGENTGW_ADMIN_SECRET=$ADMIN_SECRET studiocall --url "$GW" --key-id admin-1 --secret-env AGENTGW_ADMIN_SECRET "$@"; }
+studio() { GAMEWARDEN_SIGNING_SECRET=$SIGNING_SECRET studiocall --url "$GW" --key-id studio-1 "$@"; }
+admin() { GAMEWARDEN_ADMIN_SECRET=$ADMIN_SECRET studiocall --url "$GW" --key-id admin-1 --secret-env GAMEWARDEN_ADMIN_SECRET "$@"; }
 mcp() {
   curl -s -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18' \
@@ -122,7 +122,7 @@ tool_names() { grep -o '"name":"[a-z_]*"' | tr '\n' ' '; echo; }
 LIST='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 step "8. Reach the gateway from your machine and link a player"
-forward agentgw "$GW_PORT:80"
+forward gamewarden "$GW_PORT:80"
 OUT=$(curl -s -i -X POST "$GW/mcp" -d '{}')
 expect "$OUT" "401"
 expect "$OUT" "resource_metadata="
@@ -156,15 +156,15 @@ echo "$TOOLS"
 expect "$TOOLS" '"name":"get_city_state"'
 
 step "11. Delete a gateway pod. Kubernetes starts another and nothing is lost"
-POD=$(kubectl -n agentgw-tutorial get pods -l app.kubernetes.io/name=agentgw -o jsonpath='{.items[0].metadata.name}')
+POD=$(kubectl -n gamewarden-tutorial get pods -l app.kubernetes.io/name=gamewarden -o jsonpath='{.items[0].metadata.name}')
 echo "deleting $POD"
 stop_forwards
-kubectl -n agentgw-tutorial delete pod "$POD" --wait=true
-kubectl -n agentgw-tutorial rollout status deploy/agentgw --timeout=180s
-READY=$(kubectl -n agentgw-tutorial get deploy agentgw -o jsonpath='{.status.readyReplicas}')
+kubectl -n gamewarden-tutorial delete pod "$POD" --wait=true
+kubectl -n gamewarden-tutorial rollout status deploy/gamewarden --timeout=180s
+READY=$(kubectl -n gamewarden-tutorial get deploy gamewarden -o jsonpath='{.status.readyReplicas}')
 [ "$READY" = 2 ] || fail "want 2 ready replicas after the restart, got $READY"
-forward agentgw "$GW_PORT:80"
-forward agentgw-ops "$OPS_PORT:9090"
+forward gamewarden "$GW_PORT:80"
+forward gamewarden-ops "$OPS_PORT:9090"
 expect "$(curl -s "$OPS/readyz")" "ready"
 TOOLS=$(mcp "$LIST" | tool_names); echo "$TOOLS"
 expect "$TOOLS" '"name":"get_city_state"'
@@ -172,22 +172,22 @@ case "$TOOLS" in *sell_resource*) fail "the uploaded manifest was lost in the re
 echo "ok: the token and the uploaded manifest survived (they live in Postgres, not in the pod)"
 
 step "12. Restart every pod with a rolling update. The service stays up"
-kubectl -n agentgw-tutorial rollout restart deploy/agentgw
-kubectl -n agentgw-tutorial rollout status deploy/agentgw --timeout=180s
+kubectl -n gamewarden-tutorial rollout restart deploy/gamewarden
+kubectl -n gamewarden-tutorial rollout status deploy/gamewarden --timeout=180s
 stop_forwards
-forward agentgw "$GW_PORT:80"
+forward gamewarden "$GW_PORT:80"
 expect "$(mcp "$LIST" | tool_names)" '"name":"get_city_state"'
 
 step "13. The disruption budget keeps one pod up during maintenance"
-PDB=$(kubectl -n agentgw-tutorial get pdb); echo "$PDB"
-expect "$PDB" "agentgw"
+PDB=$(kubectl -n gamewarden-tutorial get pdb); echo "$PDB"
+expect "$PDB" "gamewarden"
 
 step "14. Remove everything the tutorial made"
 stop_forwards
-helm uninstall agentgw --namespace agentgw-tutorial
-kubectl delete namespace agentgw-tutorial --wait=true
+helm uninstall gamewarden --namespace gamewarden-tutorial
+kubectl delete namespace gamewarden-tutorial --wait=true
 CREATED_NS=""
-if kubectl get namespace agentgw-tutorial >/dev/null 2>&1; then fail "the namespace is still there"; fi
+if kubectl get namespace gamewarden-tutorial >/dev/null 2>&1; then fail "the namespace is still there"; fi
 echo "ok: namespace deleted"
 
 printf '\nPASS: tutorial 09\n'

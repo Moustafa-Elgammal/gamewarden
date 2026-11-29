@@ -3,7 +3,7 @@
 # Run from the repository root. Needs only Docker and curl. Exits nonzero on any surprise.
 set -euo pipefail
 
-P=agentgw-t01
+P=gamewarden-t01
 GW=http://127.0.0.1:18101
 NET=${P}_default
 DC=(docker compose -p "$P" -f docker-compose.yml -f docs/tutorials/t01.compose.yml)
@@ -42,7 +42,7 @@ reply=$({
   printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
   printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
   sleep 3
-} | docker run -i --rm --network "$NET" agentgw-bridge:latest \
+} | docker run -i --rm --network "$NET" gamewarden-bridge:latest \
       --url http://gateway:8080/mcp --header "X-Dev-Player: desktop")
 expect "bridge lists get_city_state" "$reply" 'get_city_state'
 expect "bridge lists sell_resource" "$reply" 'sell_resource'
@@ -53,7 +53,7 @@ reply=$({
   printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
   printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'
   sleep 3
-} | docker run -i --rm --network "$NET" agentgw-bridge:latest \
+} | docker run -i --rm --network "$NET" gamewarden-bridge:latest \
       --url http://gateway:8080/mcp --header "X-Dev-Player: desktop")
 expect "bridge call result has coins" "$reply" 'coins'
 

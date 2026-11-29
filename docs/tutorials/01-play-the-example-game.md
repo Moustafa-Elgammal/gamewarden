@@ -1,6 +1,6 @@
 # Tutorial 1: Play the example game with an agent
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`01-play-the-example-game.sh`](01-play-the-example-game.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 
@@ -10,7 +10,7 @@ connect an agent through the `gwbridge` stdio bridge, and read the audit trail.
 ## Prerequisites
 
 - Docker with Compose v2. Nothing else is installed on your machine.
-- The repository: `git clone https://github.com/Moustafa-Elgammal/agentgw && cd agentgw`
+- The repository: `git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`
 - Optional, for the last step of the agent part: Claude Desktop, or any MCP client that can
   launch a stdio server.
 
@@ -84,7 +84,7 @@ docker compose build bridge
 
 Ask it for the tool list, the way an MCP client does. This sends three JSON-RPC lines
 (`initialize`, `initialized`, `tools/list`) to the bridge's stdin. The network name is
-`<project>_default`, and the project is `agentgw` unless you changed it:
+`<project>_default`, and the project is `gamewarden` unless you changed it:
 
 ```bash
 {
@@ -92,7 +92,7 @@ Ask it for the tool list, the way an MCP client does. This sends three JSON-RPC 
   printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
   printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
   sleep 3
-} | docker run -i --rm --network agentgw_default agentgw-bridge:latest \
+} | docker run -i --rm --network gamewarden_default gamewarden-bridge:latest \
       --url http://gateway:8080/mcp --header "X-Dev-Player: desktop"
 ```
 
@@ -104,7 +104,7 @@ To use it from Claude Desktop, add this to `claude_desktop_config.json` (use the
 to your `docker`):
 
 ```json
-{"mcpServers":{"city":{"command":"/usr/local/bin/docker","args":["run","-i","--rm","agentgw-bridge:latest","--url","http://host.docker.internal:8080/mcp","--header","X-Dev-Player: desktop"]}}}
+{"mcpServers":{"city":{"command":"/usr/local/bin/docker","args":["run","-i","--rm","gamewarden-bridge:latest","--url","http://host.docker.internal:8080/mcp","--header","X-Dev-Player: desktop"]}}}
 ```
 
 Restart Claude Desktop and ask it: "Look at my city, then sell 100 food." Then ask it to

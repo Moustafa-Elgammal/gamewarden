@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
 )
 
 // ctxStrictPolicy behaves like a networked store: it refuses work on a cancelled context.

@@ -3,11 +3,11 @@
 replicaCount: 2
 
 image:
-  repository: agentgw
+  repository: gamewarden
   tag: tutorial
   pullPolicy: IfNotPresent   # a local image: served by Docker Desktop, or loaded into kind
 
-existingSecret: agentgw-credentials
+existingSecret: gamewarden-credentials
 
 config:
   tenant: city

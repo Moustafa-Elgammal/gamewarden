@@ -1,8 +1,8 @@
 {
-  "uid": "agentgw-overview",
-  "title": "agentgw overview",
+  "uid": "gamewarden-overview",
+  "title": "gamewarden overview",
   "tags": [
-    "agentgw"
+    "gamewarden"
   ],
   "schemaVersion": 39,
   "version": 1,
@@ -46,7 +46,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(up{job=~\".*agentgw.*\"} == 1)",
+          "expr": "count(up{job=~\".*gamewarden.*\"} == 1)",
           "legendFormat": "up",
           "datasource": {
             "type": "prometheus",
@@ -177,7 +177,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (version) (agentgw_build_info)",
+          "expr": "max by (version) (gamewarden_build_info)",
           "legendFormat": "{{version}}",
           "datasource": {
             "type": "prometheus",
@@ -526,7 +526,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "agentgw_pgx_pool_acquired_conns",
+          "expr": "gamewarden_pgx_pool_acquired_conns",
           "legendFormat": "in use {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -535,7 +535,7 @@
         },
         {
           "refId": "B",
-          "expr": "agentgw_pgx_pool_idle_conns",
+          "expr": "gamewarden_pgx_pool_idle_conns",
           "legendFormat": "idle {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -544,7 +544,7 @@
         },
         {
           "refId": "C",
-          "expr": "agentgw_pgx_pool_max_conns",
+          "expr": "gamewarden_pgx_pool_max_conns",
           "legendFormat": "cap {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -575,7 +575,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(agentgw_pgx_pool_empty_acquire_total[5m])",
+          "expr": "rate(gamewarden_pgx_pool_empty_acquire_total[5m])",
           "legendFormat": "waited for a connection per s {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -584,7 +584,7 @@
         },
         {
           "refId": "B",
-          "expr": "rate(agentgw_pgx_pool_acquire_duration_seconds_total[5m])",
+          "expr": "rate(gamewarden_pgx_pool_acquire_duration_seconds_total[5m])",
           "legendFormat": "seconds spent acquiring per s {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -695,7 +695,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "agentgw_redis_pool_total_conns",
+          "expr": "gamewarden_redis_pool_total_conns",
           "legendFormat": "open {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -704,7 +704,7 @@
         },
         {
           "refId": "B",
-          "expr": "agentgw_redis_pool_idle_conns",
+          "expr": "gamewarden_redis_pool_idle_conns",
           "legendFormat": "idle {{instance}}",
           "datasource": {
             "type": "prometheus",
@@ -713,7 +713,7 @@
         },
         {
           "refId": "C",
-          "expr": "rate(agentgw_redis_pool_timeouts_total[5m])",
+          "expr": "rate(gamewarden_redis_pool_timeouts_total[5m])",
           "legendFormat": "timeouts per s {{instance}}",
           "datasource": {
             "type": "prometheus",

@@ -14,10 +14,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "signing", "pyt
 sys.path.insert(0, os.path.dirname(__file__))
 import sigverify  # noqa: E402
 
-SECRET = os.environ.get("AGENTGW_SIGNING_SECRET", "")
+SECRET = os.environ.get("GAMEWARDEN_SIGNING_SECRET", "")
 KEY_ID = os.environ.get("KEY_ID", "dev-1")  # the gateway's --key-id default
 if not SECRET:
-    sys.exit("set AGENTGW_SIGNING_SECRET")
+    sys.exit("set GAMEWARDEN_SIGNING_SECRET")
 
 verifier = sigverify.Verifier({KEY_ID: SECRET.encode()})
 lock = threading.Lock()

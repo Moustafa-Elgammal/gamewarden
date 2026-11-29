@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // MaxStringArg is the longest string argument a tool accepts. Manifests have no per-param

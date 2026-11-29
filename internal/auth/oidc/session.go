@@ -28,7 +28,7 @@ type session struct {
 type sealer struct{ aead cipher.AEAD }
 
 func newSealer(secret []byte) (*sealer, error) {
-	key := sha256.Sum256(append([]byte("agentgw oidc session v1\x00"), secret...))
+	key := sha256.Sum256(append([]byte("gamewarden oidc session v1\x00"), secret...))
 	b, err := aes.NewCipher(key[:])
 	if err != nil {
 		return nil, err

@@ -1,9 +1,9 @@
 {
-  "name": "agentgw-site",
+  "name": "gamewarden-site",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Project site and documentation for agentgw. Built in a container; see site/entrypoint.sh.",
+  "description": "Project site and documentation for gamewarden. Built in a container; see site/entrypoint.sh.",
   "scripts": {
     "sync": "node scripts/sync-docs.mjs",
     "og": "node scripts/make-og.mjs",

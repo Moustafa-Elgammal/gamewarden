@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
 )
 
 // StudioHandler serves the studio-signed endpoints that let a game's own UI show a

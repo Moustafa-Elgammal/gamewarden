@@ -4,11 +4,11 @@
 #     -f examples/tutorials/compose.relay.yml up -d --build gateway
 #
 # Dev only: the relay secret is a placeholder. A real deployment gives each replica the same
-# long random AGENTGW_RELAY_SECRET (it signs relay tickets) and publishes the gateway over https,
+# long random GAMEWARDEN_RELAY_SECRET (it signs relay tickets) and publishes the gateway over https,
 # so the game connects with wss://.
 services:
   gateway:
     environment:
-      - AGENTGW_RELAY_SECRET=dev-relay-secret
+      - GAMEWARDEN_RELAY_SECRET=dev-relay-secret
     volumes:
-      - ./examples/tutorials/relay-game:/etc/agentgw:ro
+      - ./examples/tutorials/relay-game:/etc/gamewarden:ro

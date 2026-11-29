@@ -7,7 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
 )
 
 func TestStructuredContentMatchesText(t *testing.T) {

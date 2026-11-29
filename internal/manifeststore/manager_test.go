@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifeststore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
 )
 
 const jsonA = `{"version":1,"tools":[{"name":"get_state","description":"State.","tier":"read","http":{"method":"GET","url":"/state"}}]}`

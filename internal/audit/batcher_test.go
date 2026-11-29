@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit/auditest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit/auditest"
 )
 
 // sink is a Ring that can also write batches, with hooks to hold up or fail writes.

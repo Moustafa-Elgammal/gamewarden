@@ -8,18 +8,18 @@ package conformance
 //
 // Gateway checks (docs/tutorials/07-test-your-integration.md):
 //
-//	AGENTGW_CONFORMANCE_URL        MCP endpoint, for example http://gateway:8080/mcp (required)
-//	AGENTGW_CONFORMANCE_PLAYER     player id sent as X-Dev-Player (gateway started with --dev-auth)
-//	AGENTGW_CONFORMANCE_TOKEN      bearer token instead (OAuth mode). One of the two is required
-//	AGENTGW_CONFORMANCE_MANIFEST   manifest the gateway serves (default ../../examples/city/manifest.yaml)
-//	AGENTGW_CONFORMANCE_SCOPE      coach to expect read tools only (default operator)
+//	GAMEWARDEN_CONFORMANCE_URL        MCP endpoint, for example http://gateway:8080/mcp (required)
+//	GAMEWARDEN_CONFORMANCE_PLAYER     player id sent as X-Dev-Player (gateway started with --dev-auth)
+//	GAMEWARDEN_CONFORMANCE_TOKEN      bearer token instead (OAuth mode). One of the two is required
+//	GAMEWARDEN_CONFORMANCE_MANIFEST   manifest the gateway serves (default ../../examples/city/manifest.yaml)
+//	GAMEWARDEN_CONFORMANCE_SCOPE      coach to expect read tools only (default operator)
 //
 // Backend checks:
 //
-//	AGENTGW_CONFORMANCE_BACKEND_URL        base URL of the backend, for example http://city-backend:9090
-//	AGENTGW_CONFORMANCE_BACKEND_KEY_ID     key id the gateway signs with (default dev-1)
-//	AGENTGW_CONFORMANCE_BACKEND_SECRET     that key's secret
-//	AGENTGW_CONFORMANCE_BACKEND_READ_PATH  a GET path the backend serves, for example /api/v1/city
+//	GAMEWARDEN_CONFORMANCE_BACKEND_URL        base URL of the backend, for example http://city-backend:9090
+//	GAMEWARDEN_CONFORMANCE_BACKEND_KEY_ID     key id the gateway signs with (default dev-1)
+//	GAMEWARDEN_CONFORMANCE_BACKEND_SECRET     that key's secret
+//	GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH  a GET path the backend serves, for example /api/v1/city
 
 import (
 	"context"
@@ -37,10 +37,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 // check is one named, independent assertion. run returns nil when it holds.
@@ -472,20 +472,20 @@ func joinProblems(p []string) error {
 
 // TestExternalGateway runs the gateway checks against the deployment named in the environment.
 func TestExternalGateway(t *testing.T) {
-	url := os.Getenv("AGENTGW_CONFORMANCE_URL")
+	url := os.Getenv("GAMEWARDEN_CONFORMANCE_URL")
 	if url == "" {
-		t.Skip("AGENTGW_CONFORMANCE_URL is not set")
+		t.Skip("GAMEWARDEN_CONFORMANCE_URL is not set")
 	}
 	header := http.Header{}
 	switch {
-	case os.Getenv("AGENTGW_CONFORMANCE_TOKEN") != "":
-		header.Set("Authorization", "Bearer "+os.Getenv("AGENTGW_CONFORMANCE_TOKEN"))
-	case os.Getenv("AGENTGW_CONFORMANCE_PLAYER") != "":
-		header.Set("X-Dev-Player", os.Getenv("AGENTGW_CONFORMANCE_PLAYER"))
+	case os.Getenv("GAMEWARDEN_CONFORMANCE_TOKEN") != "":
+		header.Set("Authorization", "Bearer "+os.Getenv("GAMEWARDEN_CONFORMANCE_TOKEN"))
+	case os.Getenv("GAMEWARDEN_CONFORMANCE_PLAYER") != "":
+		header.Set("X-Dev-Player", os.Getenv("GAMEWARDEN_CONFORMANCE_PLAYER"))
 	default:
-		t.Fatal("set AGENTGW_CONFORMANCE_PLAYER (gateway with --dev-auth) or AGENTGW_CONFORMANCE_TOKEN")
+		t.Fatal("set GAMEWARDEN_CONFORMANCE_PLAYER (gateway with --dev-auth) or GAMEWARDEN_CONFORMANCE_TOKEN")
 	}
-	path := os.Getenv("AGENTGW_CONFORMANCE_MANIFEST")
+	path := os.Getenv("GAMEWARDEN_CONFORMANCE_MANIFEST")
 	if path == "" {
 		path = manifestPath
 	}
@@ -493,26 +493,26 @@ func TestExternalGateway(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load the manifest the gateway serves: %v", err)
 	}
-	g := gatewayTarget{url: url, header: header, manifest: m, coach: os.Getenv("AGENTGW_CONFORMANCE_SCOPE") == "coach"}
+	g := gatewayTarget{url: url, header: header, manifest: m, coach: os.Getenv("GAMEWARDEN_CONFORMANCE_SCOPE") == "coach"}
 	runChecks(t, g.checks())
 }
 
 // TestExternalBackend runs the backend checks against the backend named in the environment.
 func TestExternalBackend(t *testing.T) {
-	url := os.Getenv("AGENTGW_CONFORMANCE_BACKEND_URL")
+	url := os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_URL")
 	if url == "" {
-		t.Skip("AGENTGW_CONFORMANCE_BACKEND_URL is not set")
+		t.Skip("GAMEWARDEN_CONFORMANCE_BACKEND_URL is not set")
 	}
 	b := backendTarget{
-		url: url, keyID: os.Getenv("AGENTGW_CONFORMANCE_BACKEND_KEY_ID"),
-		secret:   []byte(os.Getenv("AGENTGW_CONFORMANCE_BACKEND_SECRET")),
-		readPath: os.Getenv("AGENTGW_CONFORMANCE_BACKEND_READ_PATH"),
+		url: url, keyID: os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_KEY_ID"),
+		secret:   []byte(os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_SECRET")),
+		readPath: os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH"),
 	}
 	if b.keyID == "" {
 		b.keyID = "dev-1"
 	}
 	if len(b.secret) == 0 || b.readPath == "" {
-		t.Fatal("set AGENTGW_CONFORMANCE_BACKEND_SECRET and AGENTGW_CONFORMANCE_BACKEND_READ_PATH")
+		t.Fatal("set GAMEWARDEN_CONFORMANCE_BACKEND_SECRET and GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH")
 	}
 	runChecks(t, b.checks())
 }

@@ -13,10 +13,10 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/confirm"
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/gateway"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
 )
 
 const maxRequest = 64 << 10

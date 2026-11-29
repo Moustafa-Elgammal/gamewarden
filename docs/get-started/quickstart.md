@@ -16,7 +16,7 @@ runs with `--dev-auth`, which takes the player from a header. That is for local 
 ## 1. Start it
 
 ```bash
-git clone https://github.com/Moustafa-Elgammal/agentgw && cd agentgw
+git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden
 docker compose up --build -d
 ```
 

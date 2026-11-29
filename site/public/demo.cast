@@ -1,6 +1,6 @@
 {"version":3,"term":{"cols":80,"rows":24},"timestamp":1795121332,"command":"scripts/demo.sh","env":{"SHELL":"/bin/zsh"}}
 [22.324, "o", "\u001b[3J\u001b[H\u001b[2J"]
-[0.000, "o", "\r\n\u001b[1;36m# agentgw: a player's AI agent plays a game, and the studio keeps control\u001b[0m\r\n"]
+[0.000, "o", "\r\n\u001b[1;36m# gamewarden: a player's AI agent plays a game, and the studio keeps control\u001b[0m\r\n"]
 [1.511, "o", "\r\n\u001b[1;36m# The studio described its game actions in a manifest. Each one is a tool.\u001b[0m\r\n"]
 [1.521, "o", "\u001b[1;32m$\u001b[0m "]
 [0.000, "o", "c"]
@@ -734,5 +734,5 @@
 [0.618, "o", "{\"ok\":false,\"code\":\"cooldown\",\"message\":\"collect_taxes is available again in 60 seconds\"}\r\n"]
 [0.001, "o", "\r\n"]
 [2.516, "o", "\r\n\u001b[1;36m# Every attempt, allowed or refused, is in the audit log.\u001b[0m\r\n"]
-[1.524, "o", "\r\n\u001b[1;36m# Try it: git clone https://github.com/Moustafa-Elgammal/agentgw\u001b[0m\r\n"]
+[1.524, "o", "\r\n\u001b[1;36m# Try it: git clone https://github.com/Moustafa-Elgammal/gamewarden\u001b[0m\r\n"]
 [5.419, "x", "0"]

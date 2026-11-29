@@ -6,7 +6,7 @@ APIs are still changing. Everything builds in containers, like the rest of the p
 
 ## What is already in place
 
-Apache-2.0 `LICENSE` and `NOTICE`, `CONTRIBUTING.md` (DCO sign-off), `CODE_OF_CONDUCT.md`,
+Apache-2.0 `LICENSE` and `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
 `SECURITY.md`, CI (format, vet, race tests with real Redis and Postgres, build), distroless
 images, a `docs/` folder, a runnable demo (`docker compose up`) and a fictional test game.
 A remote already exists (`origin`, GitHub). Visibility has not been checked from here.
@@ -43,7 +43,6 @@ Public history is permanent and indexed, so do this first.
   no force push. Keep admin bypass off.
 - Enable: private vulnerability reporting (matches `SECURITY.md`), secret scanning with push
   protection, Dependabot alerts and version updates (`gomod`, `docker`, `github-actions`).
-- DCO enforcement: the DCO GitHub App, or a small workflow that checks `Signed-off-by`.
 - Issue forms (bug, feature, security redirect), PR template with the rules checklist from
   `AGENTS.md` rule list (tests, docs, DECISIONS entry for compatibility changes), `CODEOWNERS`,
   `FUNDING` only if wanted. Labels: `good first issue`, `help wanted`, `area/*`, `milestone/*`.
@@ -70,11 +69,11 @@ write only inside `release.yml`.
   by hand per release.
 - **Binaries.** GoReleaser run in a container: `gateway`, `gwctl`, `gwbridge` for linux, macOS
   and windows (amd64, arm64), checksums file.
-- **Images.** Multi-arch `gateway` and `gwbridge` images to GHCR (`ghcr.io/moustafa-elgammal/agentgw`),
+- **Images.** Multi-arch `gateway` and `gwbridge` images to GHCR (`ghcr.io/moustafa-elgammal/gamewarden`),
   distroless, non-root, tagged by version and `latest`.
 - **Supply chain.** SBOM (syft) and keyless signatures with cosign for images and checksums.
   Document how to verify in the docs.
-- **Go module.** The path `github.com/Moustafa-Elgammal/agentgw` already works for `go get` and
+- **Go module.** The path `github.com/Moustafa-Elgammal/gamewarden` already works for `go get` and
   pkg.go.dev. `pkg/agentsig` is the public library, so give it a package example and a `doc.go`.
   Everything else stays under `internal/`.
 
@@ -85,7 +84,7 @@ The tutorials and the five-minute demo need the fictional game, so decide:
 - **Decided, option A: publish it** as `tinycity-mock`, Apache-2.0, after the same audit.
   It is clearly fictional and already built as a public-safe test target. Rename the folder in the
   docs to "example game".
-- **Option B:** move a trimmed copy into `agentgw/examples/` and keep the original private.
+- **Option B:** move a trimmed copy into `gamewarden/examples/` and keep the original private.
   More duplication, no second repository to maintain.
 
 The workspace root (a meta repository holding both as submodules) stays private. It is a
@@ -100,7 +99,7 @@ release). Keep the long internal detail in the docs site.
 
 ## M8. GitHub Pages: project site and developer documentation
 
-Exit criterion: `https://moustafa-elgammal.github.io/agentgw/` serves a landing page that shows
+Exit criterion: `https://moustafa-elgammal.github.io/gamewarden/` serves a landing page that shows
 the features and a documentation site that builds from `docs/` on every merge, with link checks
 green.
 
@@ -184,7 +183,7 @@ Diagrams are SVG or Mermaid in the repository, never screenshots of slides, so t
 - Workflow `pages.yml`: build in the container, upload the artifact, deploy with
   `actions/upload-pages-artifact` and `actions/deploy-pages`. Run on `main` and on `docs/**`
   changes. A PR build runs without deploying.
-- Set the site `base` to `/agentgw/` (or a custom domain later, with a `CNAME`).
+- Set the site `base` to `/gamewarden/` (or a custom domain later, with a `CNAME`).
 - Gates in CI: build succeeds, internal and external link check, spell check on prose,
   every code block marked as a manifest is validated with `gwctl validate`, markdown lint.
 - Basics: sitemap, `robots.txt`, social preview image, per-page edit link to GitHub, search,

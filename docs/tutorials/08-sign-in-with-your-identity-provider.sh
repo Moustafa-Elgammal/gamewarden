@@ -20,7 +20,7 @@ export TUTORIAL_PORT=18108 TUTORIAL_OPS_PORT=19108  # keeps the script off the p
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
 GW=http://127.0.0.1:$PORT            # the address players and agents use (--public-url)
 DEX=http://127.0.0.1:15556/dex       # the identity provider's issuer
-dc() { docker compose --progress quiet -p agentgw-t08 -f docker-compose.yml -f examples/tutorials/compose.oidc.yml "$@"; }
+dc() { docker compose --progress quiet -p gamewarden-t08 -f docker-compose.yml -f examples/tutorials/compose.oidc.yml "$@"; }
 JAR=$(mktemp)
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -f "$JAR"' EXIT
 

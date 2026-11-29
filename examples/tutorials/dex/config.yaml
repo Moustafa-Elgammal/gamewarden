@@ -16,8 +16,8 @@ oauth2:
 enablePasswordDB: true
 
 staticClients:
-  - id: agentgw
-    name: agentgw
+  - id: gamewarden
+    name: gamewarden
     secret: dev-oidc-client-secret
     # The gateway's callback, on the demo port and on the port the verification script uses.
     redirectURIs:

@@ -12,7 +12,7 @@ PROJECTS=()
 cleanup() {
   local p
   for p in ${PROJECTS[@]+"${PROJECTS[@]}"}; do
-    docker compose -p "$p" -f "examples/pet-backend-${p#agentgw-t03-}/compose.yml" down -v >/dev/null 2>&1 || true
+    docker compose -p "$p" -f "examples/pet-backend-${p#gamewarden-t03-}/compose.yml" down -v >/dev/null 2>&1 || true
   done
 }
 trap cleanup EXIT
@@ -46,7 +46,7 @@ for lang in go python typescript csharp; do
 done
 
 backend_checks() { # backend_checks <go|python> <gateway port> <backend port>
-  local impl=$1 gwp=$2 pp=$3 proj="agentgw-t03-$1"
+  local impl=$1 gwp=$2 pp=$3 proj="gamewarden-t03-$1"
   PROJECTS+=("$proj")
   export GW_PORT=$gwp PET_PORT=$pp
   step "4. ($impl) gateway in front of the pet shop"

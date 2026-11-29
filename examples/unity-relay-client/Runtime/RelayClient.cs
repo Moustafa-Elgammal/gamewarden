@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AgentGw.Relay
+namespace GameWarden.Relay
 {
     /// <summary>Returns a fresh relay ticket. Ask your game backend: tickets last 60 seconds.</summary>
     public delegate Task<string> TicketProvider(CancellationToken ct);
@@ -19,7 +19,7 @@ namespace AgentGw.Relay
         /// <summary>Called before every connect, so a reconnect never reuses an expired ticket.</summary>
         public TicketProvider GetTicket { get; set; }
         /// <summary>Shown in gateway debug logs. Printable ASCII, 64 characters at most.</summary>
-        public string ClientName { get; set; } = "agentgw-relay-client-cs 0.1";
+        public string ClientName { get; set; } = "gamewarden-relay-client-cs 0.1";
         /// <summary>Reconnect waits: jittered, at least Min, at most Max.</summary>
         public Backoff Backoff { get; set; } = new Backoff();
         /// <summary>A connection that lasted this long resets the backoff.</summary>
@@ -33,7 +33,7 @@ namespace AgentGw.Relay
     }
 
     /// <summary>
-    /// A game client for the agentgw relay (protocol 1.1). It connects with a ticket, answers
+    /// A game client for the gamewarden relay (protocol 1.1). It connects with a ticket, answers
     /// calls through an <see cref="IRelayHandler"/>, reconnects with jittered backoff and a
     /// fresh ticket, and leaves with a bye.
     /// </summary>

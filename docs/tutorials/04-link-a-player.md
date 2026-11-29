@@ -1,6 +1,6 @@
 # Tutorial 4: Link a player
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`04-link-a-player.sh`](04-link-a-player.sh) runs every command below against a
 throwaway Docker project, and CI runs that script.
 
@@ -11,9 +11,9 @@ scope, call a tool with the token, and list and revoke the player's linked agent
 ## Prerequisites
 
 - Docker with Compose v2. Nothing else is installed on your machine.
-- The repository: `git clone https://github.com/Moustafa-Elgammal/agentgw && cd agentgw`
+- The repository: `git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`
 - Tutorial 1 helps, but is not required.
-- Stop any other agentgw stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
+- Stop any other gamewarden stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
   script uses other ports, so it can run next to a stack you already have.)
 
 ## How linking works
@@ -95,7 +95,7 @@ curl -s http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp
 ```
 
 ```json
-{"authorization_servers":["http://gateway:8080"],"bearer_methods_supported":["header"],"resource":"http://gateway:8080/mcp","resource_name":"agentgw game gateway","scopes_supported":["coach","operator"]}
+{"authorization_servers":["http://gateway:8080"],"bearer_methods_supported":["header"],"resource":"http://gateway:8080/mcp","resource_name":"gamewarden game gateway","scopes_supported":["coach","operator"]}
 ```
 
 ## 4. The game's backend mints a link ticket

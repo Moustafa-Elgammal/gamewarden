@@ -13,16 +13,16 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/activity"
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
-	"github.com/Moustafa-Elgammal/agentgw/internal/confirm"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifeststore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
-	"github.com/Moustafa-Elgammal/agentgw/internal/relay"
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
-	"github.com/Moustafa-Elgammal/agentgw/internal/switchapi"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/activity"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/switchapi"
 )
 
 type noopApplier struct{}

@@ -1,7 +1,7 @@
 # GoReleaser v2. Binaries, archives, checksums, archive SBOMs and keyless signatures.
 # Images are built by the release workflow (Dockerfile targets), not here.
 version: 2
-project_name: agentgw
+project_name: gamewarden
 
 before:
   hooks:
@@ -34,9 +34,9 @@ builds:
     ldflags: ["-s -w -X main.version={{.Version}}"]
 
 archives:
-  - id: agentgw
+  - id: gamewarden
     formats: [tar.gz]
-    name_template: "agentgw_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "gamewarden_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
         formats: [zip]

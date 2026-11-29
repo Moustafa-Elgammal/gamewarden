@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/confirm"
-	"github.com/Moustafa-Elgammal/agentgw/internal/confirm/confirmtest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm/confirmtest"
 )
 
 func TestMemoryContract(t *testing.T) {

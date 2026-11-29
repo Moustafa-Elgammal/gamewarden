@@ -1,5 +1,5 @@
 // A Unity sample. It has NOT been run inside Unity: it is written against the public API of
-// AgentGw.Relay and the Unity 2021.3 scripting API, and needs checking in your project.
+// GameWarden.Relay and the Unity 2021.3 scripting API, and needs checking in your project.
 //
 // What it shows:
 //   * connect when the scene starts, leave with a bye when it ends;
@@ -11,7 +11,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using AgentGw.Relay;
+using GameWarden.Relay;
 using UnityEngine;
 
 public class RelayBehaviour : MonoBehaviour

@@ -19,7 +19,7 @@ export TUTORIAL_KEYS_DIR="$PWD/.tutorial-keys"
 export TUTORIAL_PORT=18106 TUTORIAL_OPS_PORT=19106  # keeps the script off the ports of a demo you already run
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
 dc() {
-  docker compose --progress quiet -p agentgw-t06 -f docker-compose.yml -f examples/tutorials/compose.ports.yml \
+  docker compose --progress quiet -p gamewarden-t06 -f docker-compose.yml -f examples/tutorials/compose.ports.yml \
     -f examples/tutorials/compose.oauth.yml -f examples/tutorials/compose.golive.yml "$@"
 }
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$TUTORIAL_KEYS_DIR"' EXIT
@@ -38,7 +38,7 @@ dc build --quiet dev
 dc run --rm -T dev go build -o bin/ ./examples/studiocall ./examples/oauthclient
 studio_a() { dc run --rm -T dev bin/studiocall --key-id studio-a --secret-env STUDIO_A_SECRET "$@"; }
 studio_b() { dc run --rm -T dev bin/studiocall --key-id studio-b --secret-env STUDIO_B_SECRET "$@"; }
-admin() { dc run --rm -T dev bin/studiocall --key-id admin-1 --secret-env AGENTGW_ADMIN_SECRET "$@"; }
+admin() { dc run --rm -T dev bin/studiocall --key-id admin-1 --secret-env GAMEWARDEN_ADMIN_SECRET "$@"; }
 oauth() { dc run --rm -T dev bin/oauthclient "$@"; }
 mcp() {
   curl -s -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' \
@@ -52,7 +52,7 @@ LIST='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 step "2. Health, readiness and metrics on the ops port"
 curl -s http://127.0.0.1:$OPS/healthz; echo
 curl -s http://127.0.0.1:$OPS/readyz; echo
-curl -s http://127.0.0.1:$OPS/metrics | grep -E '^agentgw_build_info' | head -n 1
+curl -s http://127.0.0.1:$OPS/metrics | grep -E '^gamewarden_build_info' | head -n 1
 
 step "3. The studio signs with studio-a, the key from the file"
 OUT=$(studio_a --player alice --expect 201 POST /v1/studio/link-tickets); echo "$OUT"
@@ -122,10 +122,10 @@ dc kill -s HUP gateway
 sleep 1
 
 step "7b. The key from the environment is retired too (--studio-keys-only)"
-dc run --rm -T dev bin/studiocall --key-id dev-1 --secret-env AGENTGW_SIGNING_SECRET --player alice --expect 401 GET /v1/studio/grants
+dc run --rm -T dev bin/studiocall --key-id dev-1 --secret-env GAMEWARDEN_SIGNING_SECRET --player alice --expect 401 GET /v1/studio/grants
 dc logs gateway 2>&1 | grep 'studio keys loaded' | tail -n 1 | cut -c1-260
 expect "$(dc logs gateway 2>&1)" '"removed":["studio-a"]'
-expect "$(curl -s http://127.0.0.1:$OPS/metrics)" 'agentgw_key_reloads_total{kind="studio",result="error"}'
+expect "$(curl -s http://127.0.0.1:$OPS/metrics)" 'gamewarden_key_reloads_total{kind="studio",result="error"}'
 
 step "7c. Rotate the key that signs calls to your backend, with no restart"
 CALL='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'
@@ -163,7 +163,7 @@ expect "$(mcp "$CALL")" '\"ok\":true'
 printf '{"id":"backend-b","secret":"golive-demo-backend-b-secret-0002"}\n' > "$TUTORIAL_KEYS_DIR/backend-key.json"
 dc kill -s HUP gateway
 sleep 1
-expect "$(curl -s http://127.0.0.1:$OPS/metrics)" 'agentgw_key_reloads_total{kind="backend",result="ok"}'
+expect "$(curl -s http://127.0.0.1:$OPS/metrics)" 'gamewarden_key_reloads_total{kind="backend",result="ok"}'
 
 step "8. The activity feed: what alice's agents did"
 mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}' >/dev/null

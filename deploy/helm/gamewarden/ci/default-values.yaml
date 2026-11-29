@@ -1,4 +1,4 @@
-existingSecret: agentgw-credentials
+existingSecret: gamewarden-credentials
 manifest: |
   version: 1
   tools:

@@ -19,7 +19,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth/oidc"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
 )
 
 // signingIdP is a fake identity provider that publishes real keys and signs real ID tokens, so the

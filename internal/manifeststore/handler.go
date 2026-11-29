@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
 )
 
 // MaxUpload is the largest manifest an upload may carry. Give the Verifier passed to

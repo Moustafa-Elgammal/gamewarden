@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/relay"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
 )
 
 // Bus is a bus under test plus a way to move time forward. Memory advances a fake clock;

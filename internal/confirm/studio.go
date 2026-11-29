@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
 )
 
 // StudioConfig configures StudioHandler.

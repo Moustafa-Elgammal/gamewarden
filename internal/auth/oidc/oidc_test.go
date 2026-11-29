@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth/oidc"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
 )
 
 const (

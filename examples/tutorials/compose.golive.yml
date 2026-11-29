@@ -8,7 +8,7 @@
 services:
   gateway:
     command:
-      - --manifest=/etc/agentgw/manifest.yaml
+      - --manifest=/etc/gamewarden/manifest.yaml
       - --backend-url=http://city-backend:9090
       - --backend-allow-private
       - --addr=0.0.0.0:8080
@@ -17,24 +17,24 @@ services:
       - --public-url=http://gateway:8080
       - --tenant=city
       - --manifest-poll=2s
-      - --studio-keys-file=/etc/agentgw-keys/studio-keys.json
+      - --studio-keys-file=/etc/gamewarden-keys/studio-keys.json
       - --studio-keys-only   # the key from --studio-key-id is retired: only the file's keys sign studio calls
-      - --backend-key-file=/etc/agentgw-keys/backend-key.json   # the key that signs calls to the backend
+      - --backend-key-file=/etc/gamewarden-keys/backend-key.json   # the key that signs calls to the backend
       - --client-ip-header=X-Forwarded-For
     environment:
-      - AGENTGW_ADMIN_SECRET=golive-demo-admin-secret-0001
+      - GAMEWARDEN_ADMIN_SECRET=golive-demo-admin-secret-0001
     volumes:
-      - ${TUTORIAL_KEYS_DIR:-./.tutorial-keys}:/etc/agentgw-keys:ro
+      - ${TUTORIAL_KEYS_DIR:-./.tutorial-keys}:/etc/gamewarden-keys:ro
   # The fake city backend verifies the gateway's signature with every key in this file, so the
   # tutorial can add a second key, switch the gateway to it and then drop the first.
   city-backend:
     environment:
-      - AGENTGW_SIGNING_KEYS_FILE=/etc/agentgw-keys/backend-keys.json
+      - GAMEWARDEN_SIGNING_KEYS_FILE=/etc/gamewarden-keys/backend-keys.json
     volumes:
-      - ${TUTORIAL_KEYS_DIR:-./.tutorial-keys}:/etc/agentgw-keys:ro
+      - ${TUTORIAL_KEYS_DIR:-./.tutorial-keys}:/etc/gamewarden-keys:ro
   # The toolchain container plays the studio backend, so it knows the studio's secrets.
   dev:
     environment:
-      - AGENTGW_ADMIN_SECRET=golive-demo-admin-secret-0001
+      - GAMEWARDEN_ADMIN_SECRET=golive-demo-admin-secret-0001
       - STUDIO_A_SECRET=golive-demo-studio-a-secret-0001
       - STUDIO_B_SECRET=golive-demo-studio-b-secret-0002

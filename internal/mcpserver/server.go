@@ -16,8 +16,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/gateway"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
 )
 
 // Authenticator resolves the principal of an incoming request. A non-nil error
@@ -74,7 +74,7 @@ func Handler(svc *gateway.Service, auth Authenticator) http.Handler {
 // abandoned. The SDK does not tie the handler context to it for the protocol versions
 // this server speaks (see DECISIONS.md), so the tool handler joins the two itself.
 func newServer(svc *gateway.Service, p core.Principal, reqCtx context.Context) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "agentgw", Version: "0.1.0"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "gamewarden", Version: "0.1.0"}, nil)
 	for _, t := range svc.Tools() {
 		if t.Tier == core.TierSensitive || !p.Scope.Allows(t.Tier) {
 			continue

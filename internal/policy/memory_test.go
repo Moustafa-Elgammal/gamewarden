@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy/policytest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/policytest"
 )
 
 func TestMemoryContract(t *testing.T) {

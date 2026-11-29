@@ -18,7 +18,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 )
 
 // e2eIdP is a small identity provider with real keys. Its token endpoint behaves like a real one

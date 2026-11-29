@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // Mux sends a tool to the connector for its backend. Tools with no backend use HTTP.

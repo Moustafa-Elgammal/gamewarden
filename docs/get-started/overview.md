@@ -1,6 +1,6 @@
 # Overview
 
-agentgw is a gateway that sits between a player's AI agent and your game. The player's agent
+gamewarden is a gateway that sits between a player's AI agent and your game. The player's agent
 can look at the game and, if the player allows it, take a few actions. Your game stays in
 charge of everything. The gateway only decides what the agent may ask for, how often, and how
 much, and it writes down every attempt.
@@ -9,11 +9,11 @@ much, and it writes down every attempt.
 
 More players now use an AI assistant (Claude, for example) to help them play. Those assistants
 talk to tools through a standard called [MCP](https://modelcontextprotocol.io), the Model
-Context Protocol. You do not need to know MCP to use agentgw. You describe your game actions in
+Context Protocol. You do not need to know MCP to use gamewarden. You describe your game actions in
 a file. The gateway turns each action into an MCP tool the agent can call.
 
 Without a gateway you would have to build all of that yourself: tool lists, login for agents,
-rate limits, daily caps, an audit trail, a way for players to switch agents off. agentgw does
+rate limits, daily caps, an audit trail, a way for players to switch agents off. gamewarden does
 those parts so you can keep your backend as it is.
 
 ## Who is involved

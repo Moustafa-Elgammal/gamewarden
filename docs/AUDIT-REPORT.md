@@ -1,6 +1,6 @@
 # Pre-publication audit (M7, step 7.1)
 
-Scope: the `agentgw` repository, the `tinycity-mock` repository and the workspace root
+Scope: the `gamewarden` repository, the `tinycity-mock` repository and the workspace root
 repository, working trees and full history (`--all`). Everything ran in containers. Nothing was
 pushed or posted.
 
@@ -8,7 +8,7 @@ pushed or posted.
 
 | Check | Tool | Result |
 |---|---|---|
-| Secret scan, full history | gitleaks v8.30.1 (`ghcr.io/gitleaks/gitleaks`) | No leaks. agentgw 51 commits, tinycity-mock 7, root 24 |
+| Secret scan, full history | gitleaks v8.30.1 (`ghcr.io/gitleaks/gitleaks`) | No leaks. gamewarden 51 commits, tinycity-mock 7, root 24 |
 | Author identity | `git log --all --format='%an <%ae> %cn <%ce>'` | Every commit in all three repos uses the GitHub `noreply` address |
 | Personal address and local paths | `git log --all -p` and `git grep` for `yahoo`, `/Users/`, the old local part | No hits in history, messages or trees |
 | Employer, real game or company names | Regex sweep of trees, history and messages | No names. The only matches are the independence statements themselves ("no code, data or names from any employer") |
@@ -19,16 +19,16 @@ pushed or posted.
 
 ## Findings and actions
 
-1. **Tooling leftovers.** `agentgw/.claude/commands/check.md` is a committed slash command that
+1. **Tooling leftovers.** `gamewarden/.claude/commands/check.md` is a committed slash command that
    only runs the Docker checks. It is harmless and kept; remove it if you do not want Claude Code
-   files in the public tree. `agentgw/CLAUDE.md` is a one line pointer to `AGENTS.md`.
+   files in the public tree. `gamewarden/CLAUDE.md` is a one line pointer to `AGENTS.md`.
 2. **tinycity-mock `.claude/settings.json`** was committed (a local Claude Code permission list).
-   Deleted from the working tree to match the decision made for agentgw. The deletion is not
+   Deleted from the working tree to match the decision made for gamewarden. The deletion is not
    committed. `tinycity-mock/CLAUDE.md` is kept as its contributor guide.
 3. **tinycity-mock community files were missing.** Added `NOTICE`, `CONTRIBUTING.md` (DCO),
    `CODE_OF_CONDUCT.md`, `SECURITY.md` and an "Independence and license" section in the README.
    `LICENSE` was already Apache-2.0. Not committed.
-4. **Placeholders that stay.** `dev-secret` (default `AGENTGW_SIGNING_SECRET`), `agentgw-dev` (CI
+4. **Placeholders that stay.** `dev-secret` (default `GAMEWARDEN_SIGNING_SECRET`), `gamewarden-dev` (CI
    and compose Postgres password) and the example keys in docs are development placeholders. They
    are documented as dev only in `AGENTS.md`, the README and the runbook.
 5. **Large or binary files.** None. The largest tracked file is 28 KB. `.idea/` is ignored and not
@@ -50,7 +50,7 @@ pushed or posted.
 ## Repeat the audit
 
 ```bash
-# secrets (run per repository root: agentgw, tinycity-mock, workspace root)
+# secrets (run per repository root: gamewarden, tinycity-mock, workspace root)
 docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest detect --source /repo --log-opts=--all --redact
 
 # identity and personal data

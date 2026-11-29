@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 )
 
 func hashDoc(doc []byte) string {

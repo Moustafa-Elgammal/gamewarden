@@ -3,8 +3,8 @@ package relay
 import (
 	"context"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/connector"
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 type relayConnector struct{ h *Hub }

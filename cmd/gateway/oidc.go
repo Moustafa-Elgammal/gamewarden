@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth/oidc"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
 )
 
 // oidcOptions are the --oidc-* flags. OIDC is on only when Issuer is set.
@@ -29,8 +29,8 @@ type oidcOptions struct {
 
 // Secrets come from the environment, never from flags, so they stay out of process listings.
 const (
-	envOIDCClientSecret  = "AGENTGW_OIDC_CLIENT_SECRET"  //nolint:gosec // an environment variable name, not a credential
-	envOIDCSessionSecret = "AGENTGW_OIDC_SESSION_SECRET" //nolint:gosec // an environment variable name, not a credential
+	envOIDCClientSecret  = "GAMEWARDEN_OIDC_CLIENT_SECRET"  //nolint:gosec // an environment variable name, not a credential
+	envOIDCSessionSecret = "GAMEWARDEN_OIDC_SESSION_SECRET" //nolint:gosec // an environment variable name, not a credential
 )
 
 // minSessionSecret is the shortest session secret accepted: it keys AES-256-GCM.

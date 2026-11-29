@@ -1,14 +1,14 @@
-# agentgw
+# gamewarden
 
-[![ci](https://github.com/Moustafa-Elgammal/agentgw/actions/workflows/ci.yml/badge.svg)](https://github.com/Moustafa-Elgammal/agentgw/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/Moustafa-Elgammal/agentgw.svg)](https://pkg.go.dev/github.com/Moustafa-Elgammal/agentgw)
+[![ci](https://github.com/Moustafa-Elgammal/gamewarden/actions/workflows/ci.yml/badge.svg)](https://github.com/Moustafa-Elgammal/gamewarden/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/Moustafa-Elgammal/gamewarden.svg)](https://pkg.go.dev/github.com/Moustafa-Elgammal/gamewarden)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Moustafa-Elgammal/agentgw?include_prereleases)](https://github.com/Moustafa-Elgammal/agentgw/releases)
+[![Release](https://img.shields.io/github/v/release/Moustafa-Elgammal/gamewarden?include_prereleases)](https://github.com/Moustafa-Elgammal/gamewarden/releases)
 
 **An open-source gateway that lets a player's own AI agent act safely inside a game.**
 
 Players are starting to bring their own AI agents. A studio that lets them in needs limits the
-agent cannot talk its way past: caps, cooldowns, confirmations and an off switch. agentgw puts
+agent cannot talk its way past: caps, cooldowns, confirmations and an off switch. gamewarden puts
 those limits in one place, in front of your existing backend, with no change to your game code.
 
 A game studio describes its game actions in a manifest. The gateway turns them into
@@ -18,7 +18,7 @@ signed request, and records every attempt in an audit log. It works with any bac
 because the contract is a manifest plus a signed HTTP request, not a library. Games whose logic
 runs in the client can use a WebSocket relay instead.
 
-![agentgw demo: a sale succeeds, then a daily cap and a cooldown stop the agent](site/public/demo.gif)
+![gamewarden demo: a sale succeeds, then a daily cap and a cooldown stop the agent](site/public/demo.gif)
 
 ## Two modes for players
 
@@ -33,7 +33,7 @@ operator later.
 You only need Docker with Compose v2. Nothing is installed on your machine.
 
 ```bash
-git clone https://github.com/Moustafa-Elgammal/agentgw && cd agentgw
+git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden
 docker compose up --build        # gateway, Redis, Postgres and a fake city backend on 127.0.0.1:8080
 
 # in another terminal: let a player "sell" some food through the gateway
@@ -84,7 +84,7 @@ the [CHANGELOG](CHANGELOG.md). Pin a version if you build on it.
 - Sign-in with your own identity provider at consent (OIDC, confidential or public client).
 - Metrics, health checks, an SSRF-safe connector, a Helm chart and a runbook.
 - Measured, not claimed: a 1 hour soak and an overhead benchmark you can repeat
-  ([results](https://elgx.me/agentgw/project/soak-history/)).
+  ([results](https://elgx.me/gamewarden/project/soak-history/)).
 
 The full component list is in [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -111,7 +111,7 @@ The full component list is in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Contributing and security
 
-Small, focused pull requests are easiest to review. Every commit is signed off (DCO). Read
+Small, focused pull requests are easiest to review. Read
 [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Report vulnerabilities privately,
 see [SECURITY.md](SECURITY.md).
 
@@ -121,4 +121,4 @@ real game. The example game is fictional.
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Contributions are accepted under
-the Developer Certificate of Origin.
+Apache-2.0.

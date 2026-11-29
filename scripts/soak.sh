@@ -19,7 +19,7 @@ INTERVAL="${INTERVAL:-30}"
 MAX_P99="${MAX_P99:-500ms}"
 MAX_ERROR_RATE="${MAX_ERROR_RATE:-0.001}"
 MAX_GROWTH_PCT="${MAX_GROWTH_PCT:-30}"
-PROJECT="agentgw-soak"
+PROJECT="gamewarden-soak"
 OUT="soak-results/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 DC=(docker compose -p "$PROJECT")
@@ -66,10 +66,10 @@ sampler() {
     pg=$(mem_mb "$(cid postgres)")
     # Only client sessions, and not this probe itself: Postgres always shows its own background
     # processes (about five) in pg_stat_activity, which are not the gateway's connections.
-    conns=$("${DC[@]}" exec -T postgres psql -U agentgw -d agentgw -tAc "select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()" 2>/dev/null | tr -d '\r' || echo 0)
+    conns=$("${DC[@]}" exec -T postgres psql -U gamewarden -d gamewarden -tAc "select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()" 2>/dev/null | tr -d '\r' || echo 0)
     pm=$(curl -s http://127.0.0.1:9091/metrics 2>/dev/null || true)
-    ptot=$(printf '%s\n' "$pm" | awk '$1=="agentgw_pgx_pool_total_conns"{print $2}')
-    pmax=$(printf '%s\n' "$pm" | awk '$1=="agentgw_pgx_pool_max_conns"{print $2}')
+    ptot=$(printf '%s\n' "$pm" | awk '$1=="gamewarden_pgx_pool_total_conns"{print $2}')
+    pmax=$(printf '%s\n' "$pm" | awk '$1=="gamewarden_pgx_pool_max_conns"{print $2}')
     gor=$(printf '%s\n' "$pm" | awk '$1=="go_goroutines"{print $2}')
     ready=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9091/readyz || echo 000)
     echo "$t,$gw,$cpu,$rd,$keys,$pg,$conns,$ready,$ptot,$pmax,$gor" >> "$OUT/samples.csv"
@@ -93,7 +93,7 @@ curl -s http://127.0.0.1:9091/metrics > "$OUT/metrics.txt" || true
 AUDIT_RC=0
 if [ -n "$AUDIT_QUEUE" ]; then
   sleep 3 # let the last batch flush
-  rows=$("${DC[@]}" exec -T postgres psql -U agentgw -d agentgw -tAc "select count(*) from audit_events" | tr -d '\r ')
+  rows=$("${DC[@]}" exec -T postgres psql -U gamewarden -d gamewarden -tAc "select count(*) from audit_events" | tr -d '\r ')
   dropped=$(awk '/^audit_dropped_total/{n+=$2} END{print n+0}' "$OUT/metrics.txt")
   depth=$(awk '$1=="audit_queue_depth"{print $2}' "$OUT/metrics.txt")
   {

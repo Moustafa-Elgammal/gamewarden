@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 type seen struct {

@@ -2,7 +2,7 @@
 // gateway studio endpoint, signed with agentsig, and prints the answer.
 //
 //	studiocall --player alice POST /v1/studio/link-tickets
-//	studiocall --key-id admin-1 --secret-env AGENTGW_ADMIN_SECRET --player ci \
+//	studiocall --key-id admin-1 --secret-env GAMEWARDEN_ADMIN_SECRET --player ci \
 //	    --body-file manifest.yaml PUT /v1/studio/manifest
 //
 // The body goes to stdout and the status line (HTTP 201) to stderr. With --expect N the
@@ -22,13 +22,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 func main() {
 	url := flag.String("url", "http://gateway:8080", "gateway base URL")
 	keyID := flag.String("key-id", "dev-1", "signing key id")
-	secretEnv := flag.String("secret-env", "AGENTGW_SIGNING_SECRET", "environment variable that holds the key's secret")
+	secretEnv := flag.String("secret-env", "GAMEWARDEN_SIGNING_SECRET", "environment variable that holds the key's secret")
 	player := flag.String("player", "", "player id (for the admin key: the acting admin)")
 	body := flag.String("body", "", "request body")
 	bodyFile := flag.String("body-file", "", "read the request body from this file")

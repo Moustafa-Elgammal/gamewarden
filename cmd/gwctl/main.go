@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".

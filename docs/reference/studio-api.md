@@ -14,7 +14,7 @@ The same API as an OpenAPI 3.1 file: [studio.yaml](../openapi/studio.yaml). This
 
 **`studioSignature`.** HMAC-SHA256 request signing with the studio key. The five headers `X-AG-Key-Id`, `X-AG-Timestamp`, `X-AG-Player`, `X-AG-Idempotency-Key` and `X-AG-Signature` are all required. The signed string and the verifier rules are in docs/PROTOCOL.md. The timestamp must be within 5 minutes, and each (key id, idempotency key) pair is accepted once. Go callers can use `pkg/agentsig`.
 
-**`adminSignature`.** The same scheme, signed with the admin key (`--admin-key-id`, secret `AGENTGW_ADMIN_SECRET`), which must differ from the studio key. `X-AG-Player` names the acting admin.
+**`adminSignature`.** The same scheme, signed with the admin key (`--admin-key-id`, secret `GAMEWARDEN_ADMIN_SECRET`), which must differ from the studio key. `X-AG-Player` names the acting admin.
 
 Headers on every signed call:
 
@@ -432,7 +432,7 @@ Connect a game client that holds its own game state.
 
 ### `POST /v1/studio/relay/tickets`
 
-**Mint a relay ticket for a player's game client.** The studio backend hands the ticket to the game client, which opens the WebSocket with it. The signed `X-AG-Player` is the player. The ticket is signed with the relay secret and valid for `--relay-ticket-ttl` (60 seconds by default). It can be reused until it expires, and a newer socket for the same player replaces the older one. Not mounted unless `AGENTGW_RELAY_SECRET` is set.
+**Mint a relay ticket for a player's game client.** The studio backend hands the ticket to the game client, which opens the WebSocket with it. The signed `X-AG-Player` is the player. The ticket is signed with the relay secret and valid for `--relay-ticket-ttl` (60 seconds by default). It can be reused until it expires, and a newer socket for the same player replaces the older one. Not mounted unless `GAMEWARDEN_RELAY_SECRET` is set.
 
 Auth: `studioSignature`.
 

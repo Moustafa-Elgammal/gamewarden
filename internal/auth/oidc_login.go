@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth/oidc"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
 )
 
 // Paths of the OIDC sign-in at the consent page. Register OIDCCallbackPath, on the gateway's

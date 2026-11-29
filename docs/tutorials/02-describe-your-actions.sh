@@ -4,7 +4,7 @@
 # cannot drift from what is tested. Needs only Docker and curl.
 set -euo pipefail
 
-P=agentgw-t02
+P=gamewarden-t02
 GW=http://127.0.0.1:18102
 DOC=docs/tutorials/02-describe-your-actions.md
 WORK=.tutorial-tmp/t02

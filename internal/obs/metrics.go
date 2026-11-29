@@ -19,7 +19,7 @@ type Metrics struct {
 }
 
 // NewMetrics registers the standard metrics on a fresh Registry. version labels
-// agentgw_build_info.
+// gamewarden_build_info.
 func NewMetrics(version string) *Metrics {
 	r := NewRegistry()
 	m := &Metrics{
@@ -30,7 +30,7 @@ func NewMetrics(version string) *Metrics {
 		relayCalls: r.NewCounter("relay_calls_total", "Relay calls by result (ok, denied, offline, busy, error).", "result"),
 		httpReqs:   r.NewCounter("http_requests_total", "HTTP requests by route pattern and status code.", "route", "code"),
 	}
-	r.NewGauge("agentgw_build_info", "Build information; the value is always 1.", "version").Set(1, version)
+	r.NewGauge("gamewarden_build_info", "Build information; the value is always 1.", "version").Set(1, version)
 	return m
 }
 

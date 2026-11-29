@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 GW=http://127.0.0.1:8080
 FAST="${DEMO_FAST:-}"
-DC=(docker compose -p agentgw-demo)
+DC=(docker compose -p gamewarden-demo)
 trap '"${DC[@]}" down -v >/dev/null 2>&1 || true' EXIT
 
 pause() { [ -n "$FAST" ] || sleep "$1"; }
@@ -30,7 +30,7 @@ for _ in $(seq 1 90); do curl -fs "$GW/healthz" >/dev/null 2>&1 && break; sleep 
 curl -fs "$GW/healthz" >/dev/null || { echo "gateway did not come up" >&2; exit 1; }
 clear 2>/dev/null || true
 
-say "agentgw: a player's AI agent plays a game, and the studio keeps control"
+say "gamewarden: a player's AI agent plays a game, and the studio keeps control"
 say "The studio described its game actions in a manifest. Each one is a tool."
 type_ "curl -s $GW/v1/tools | python3 -c 'import sys,json; [print(t[\"name\"]) for t in json.load(sys.stdin)[\"tools\"]]'"
 
@@ -47,5 +47,5 @@ say "Repeating an action too soon hits the cooldown. The agent can read the code
 type_ "curl -s -X POST -H 'X-Dev-Player: p1' -d '{}' $GW/v1/tools/collect_taxes/call >/dev/null; curl -s -X POST -H 'X-Dev-Player: p1' -d '{}' $GW/v1/tools/collect_taxes/call"
 
 say "Every attempt, allowed or refused, is in the audit log."
-say "Try it: git clone https://github.com/Moustafa-Elgammal/agentgw"
+say "Try it: git clone https://github.com/Moustafa-Elgammal/gamewarden"
 pause 3

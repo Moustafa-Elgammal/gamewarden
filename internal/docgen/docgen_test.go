@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 )
 
 func root(t *testing.T) string {

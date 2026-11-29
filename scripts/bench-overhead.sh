@@ -23,7 +23,7 @@ REPS="${REPS:-3}"
 RATE="${RATE:-100}"
 CONCURRENCY="${CONCURRENCY:-32}"
 PLAYERS="${PLAYERS:-20000}"
-PROJECT="agentgw-bench"
+PROJECT="gamewarden-bench"
 OUT="bench-results/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 DC=(docker compose -p "$PROJECT" -f docker-compose.yml -f scripts/bench.compose.yml)

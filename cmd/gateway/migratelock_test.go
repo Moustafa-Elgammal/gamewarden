@@ -12,11 +12,11 @@ import (
 
 // TestMigrationLockSerializesReplicas starts the schema migration from several pools at once, as
 // several replicas do on a rollout. Without the lock Postgres fails one with a duplicate key
-// error on pg_type. Needs AGENTGW_TEST_POSTGRES_URL (docker compose run --rm dev).
+// error on pg_type. Needs GAMEWARDEN_TEST_POSTGRES_URL (docker compose run --rm dev).
 func TestMigrationLockSerializesReplicas(t *testing.T) {
-	url := os.Getenv("AGENTGW_TEST_POSTGRES_URL")
+	url := os.Getenv("GAMEWARDEN_TEST_POSTGRES_URL")
 	if url == "" {
-		t.Skip("AGENTGW_TEST_POSTGRES_URL not set; run through docker compose run --rm dev")
+		t.Skip("GAMEWARDEN_TEST_POSTGRES_URL not set; run through docker compose run --rm dev")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

@@ -1,6 +1,6 @@
 {
-  "name": "AgentGw.Relay",
-  "rootNamespace": "AgentGw.Relay",
+  "name": "GameWarden.Relay",
+  "rootNamespace": "GameWarden.Relay",
   "references": [],
   "includePlatforms": [],
   "excludePlatforms": [],

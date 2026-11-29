@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	sigverify "github.com/Moustafa-Elgammal/agentgw/examples/signing/go"
+	sigverify "github.com/Moustafa-Elgammal/gamewarden/examples/signing/go"
 )
 
 type pet struct {
@@ -28,9 +28,9 @@ type shop struct {
 }
 
 func main() {
-	secret := os.Getenv("AGENTGW_SIGNING_SECRET")
+	secret := os.Getenv("GAMEWARDEN_SIGNING_SECRET")
 	if secret == "" {
-		log.Fatal("set AGENTGW_SIGNING_SECRET")
+		log.Fatal("set GAMEWARDEN_SIGNING_SECRET")
 	}
 	keyID := os.Getenv("KEY_ID")
 	if keyID == "" {

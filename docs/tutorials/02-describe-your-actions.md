@@ -1,6 +1,6 @@
 # Tutorial 2: Describe your game's actions
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`02-describe-your-actions.sh`](02-describe-your-actions.sh) extracts the manifest
 from this page, validates it, breaks it on purpose, and then runs it through a real gateway in
 front of a small backend. CI runs that script.

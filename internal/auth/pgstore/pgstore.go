@@ -26,7 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 )
 
 // RevokedRetention is how long Prune keeps a revoked grant before deleting it.

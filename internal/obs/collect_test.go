@@ -14,15 +14,15 @@ func TestPgxPoolMetrics(t *testing.T) {
 		want  []string
 	}{
 		{"idle pool", PoolStats{Acquired: 0, Idle: 4, Total: 4, Max: 8, AcquireCount: 100}, []string{
-			"# TYPE agentgw_pgx_pool_acquired_conns gauge", "agentgw_pgx_pool_acquired_conns 0",
-			"agentgw_pgx_pool_idle_conns 4", "agentgw_pgx_pool_total_conns 4", "agentgw_pgx_pool_max_conns 8",
-			"# TYPE agentgw_pgx_pool_acquire_total counter", "agentgw_pgx_pool_acquire_total 100",
-			"agentgw_pgx_pool_empty_acquire_total 0",
+			"# TYPE gamewarden_pgx_pool_acquired_conns gauge", "gamewarden_pgx_pool_acquired_conns 0",
+			"gamewarden_pgx_pool_idle_conns 4", "gamewarden_pgx_pool_total_conns 4", "gamewarden_pgx_pool_max_conns 8",
+			"# TYPE gamewarden_pgx_pool_acquire_total counter", "gamewarden_pgx_pool_acquire_total 100",
+			"gamewarden_pgx_pool_empty_acquire_total 0",
 		}},
 		{"saturated pool", PoolStats{Acquired: 8, Idle: 0, Total: 8, Max: 8, AcquireCount: 5000, EmptyAcquireCount: 37, CanceledAcquireCount: 2, AcquireDuration: 1500 * time.Millisecond}, []string{
-			"agentgw_pgx_pool_acquired_conns 8", "agentgw_pgx_pool_max_conns 8",
-			"agentgw_pgx_pool_empty_acquire_total 37", "agentgw_pgx_pool_canceled_acquire_total 2",
-			"# TYPE agentgw_pgx_pool_acquire_duration_seconds_total counter", "agentgw_pgx_pool_acquire_duration_seconds_total 1.5",
+			"gamewarden_pgx_pool_acquired_conns 8", "gamewarden_pgx_pool_max_conns 8",
+			"gamewarden_pgx_pool_empty_acquire_total 37", "gamewarden_pgx_pool_canceled_acquire_total 2",
+			"# TYPE gamewarden_pgx_pool_acquire_duration_seconds_total counter", "gamewarden_pgx_pool_acquire_duration_seconds_total 1.5",
 		}},
 	}
 	for _, tt := range tests {
@@ -46,9 +46,9 @@ func TestRedisPoolMetrics(t *testing.T) {
 	})
 	out := render(r)
 	for _, w := range []string{
-		"# TYPE agentgw_redis_pool_total_conns gauge", "agentgw_redis_pool_total_conns 10", "agentgw_redis_pool_idle_conns 7",
-		"# TYPE agentgw_redis_pool_hits_total counter", "agentgw_redis_pool_hits_total 900",
-		"agentgw_redis_pool_misses_total 12", "agentgw_redis_pool_timeouts_total 3",
+		"# TYPE gamewarden_redis_pool_total_conns gauge", "gamewarden_redis_pool_total_conns 10", "gamewarden_redis_pool_idle_conns 7",
+		"# TYPE gamewarden_redis_pool_hits_total counter", "gamewarden_redis_pool_hits_total 900",
+		"gamewarden_redis_pool_misses_total 12", "gamewarden_redis_pool_timeouts_total 3",
 	} {
 		if !strings.Contains(out, w+"\n") {
 			t.Errorf("missing %q in:\n%s", w, out)
@@ -84,7 +84,7 @@ func TestCollectorsRefreshOnEveryScrape(t *testing.T) {
 	RegisterPgxPool(r, func() PoolStats { return PoolStats{Acquired: acquired.Load(), Max: 8} })
 	for _, n := range []int32{1, 5, 2} {
 		acquired.Store(n)
-		want := "agentgw_pgx_pool_acquired_conns " + string(rune('0'+n)) + "\n"
+		want := "gamewarden_pgx_pool_acquired_conns " + string(rune('0'+n)) + "\n"
 		if out := render(r); !strings.Contains(out, want) {
 			t.Fatalf("after acquired=%d, scrape shows:\n%s", n, out)
 		}

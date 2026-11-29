@@ -1,6 +1,6 @@
 # Runbook
 
-How to run, watch and fix agentgw. Everything here matches the code in `cmd/gateway` and the
+How to run, watch and fix gamewarden. Everything here matches the code in `cmd/gateway` and the
 design docs. For what the endpoints accept, see [PROTOCOL.md](PROTOCOL.md); for why, see
 [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
@@ -21,7 +21,7 @@ Run more than one replica only with both Redis and Postgres configured.
 Docker Compose (demo, dev auth, loopback only): `docker compose up --build`, stop with
 `docker compose down`.
 
-Kubernetes: `deploy/helm/agentgw` (see [Deploy with Helm](#deploy-with-helm)).
+Kubernetes: `deploy/helm/gamewarden` (see [Deploy with Helm](#deploy-with-helm)).
 
 The gateway exits on SIGINT or SIGTERM after giving in-flight HTTP requests 10 seconds. Open
 relay sockets are closed with the process; game clients must reconnect with a fresh ticket.
@@ -41,7 +41,7 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--key-id` | `dev-1` | key id the gateway sends when it signs backend calls |
 | `--addr` | `127.0.0.1:8080` | public listener. Use `0.0.0.0:8080` in a container |
 | `--ops-addr` | `127.0.0.1:9090` | `/healthz`, `/readyz`, `/metrics`. Never expose it publicly. Empty disables it |
-| `--postgres-max-conns` | driver default | Most Postgres connections the shared pool opens. 0 keeps the pgx default, the larger of 4 and the CPU count, or the URL's `pool_max_conns`. The effective value is logged at start (`postgres pool`) and exposed as `agentgw_pgx_pool_max_conns` |
+| `--postgres-max-conns` | driver default | Most Postgres connections the shared pool opens. 0 keeps the pgx default, the larger of 4 and the CPU count, or the URL's `pool_max_conns`. The effective value is logged at start (`postgres pool`) and exposed as `gamewarden_pgx_pool_max_conns` |
 | `--postgres-min-conns` | 0 | Connections the pool keeps open when idle (0 keeps none) |
 | `--public-url` | `http://127.0.0.1:8080` | OAuth issuer; the MCP resource is `<public-url>/mcp` |
 | `--tenant` | `dev` | tenant id |
@@ -50,8 +50,8 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--admin-key-id` | `admin-1` | admin key id (manifest endpoints, admin feed). Use a different secret than the studio key |
 | `--studio-keys-file`, `--admin-keys-file` | none | extra keys for rotation, reloaded on SIGHUP. With `--studio-keys-only` or `--admin-keys-only` they are the only keys, and the key from the flag and environment is retired |
 | `--backend-key-file` | none | `{"id","secret"}` of the key that signs calls to the backend, reloaded on SIGHUP |
-| `--redis-addr` | `$AGENTGW_REDIS_ADDR` | Redis address |
-| `--postgres-url` | `$AGENTGW_POSTGRES_URL` | Postgres URL |
+| `--redis-addr` | `$GAMEWARDEN_REDIS_ADDR` | Redis address |
+| `--postgres-url` | `$GAMEWARDEN_POSTGRES_URL` | Postgres URL |
 | `--audit-retention` | `720h` | audit events older than this are deleted hourly. `0` keeps them forever |
 | `--audit-queue`, `--audit-batch-size`, `--audit-flush-interval`, `--audit-overflow` | `0`, `500`, `200ms`, `drop` | batch audit writes (Postgres only). `--audit-queue` is the queue size in events, 0 writes each event before the call returns. See "Audit write path" below |
 | `--manifest-poll` | `15s` | how often a replica picks up a manifest activated elsewhere. `0` disables |
@@ -63,11 +63,11 @@ Secrets are environment variables, never flags:
 
 | Variable | Required | Effect |
 |---|---|---|
-| `AGENTGW_SIGNING_SECRET` | yes | secret for the studio key and for backend signing |
-| `AGENTGW_ADMIN_SECRET` | no | turns on the manifest endpoints and the admin feed (with `--admin-keys-file`) |
-| `AGENTGW_RELAY_SECRET` | no | turns on the relay (ticket minting and `/v1/relay/connect`) |
-| `AGENTGW_POSTGRES_URL`, `AGENTGW_REDIS_ADDR` | no | same as the flags |
-| `AGENTGW_OIDC_CLIENT_SECRET`, `AGENTGW_OIDC_SESSION_SECRET` | with `--oidc-issuer` | the client secret registered at the identity provider, and a key of at least 32 bytes that seals the sign-in cookie. See [Sign in with your identity provider](#sign-in-with-your-identity-provider-oidc) |
+| `GAMEWARDEN_SIGNING_SECRET` | yes | secret for the studio key and for backend signing |
+| `GAMEWARDEN_ADMIN_SECRET` | no | turns on the manifest endpoints and the admin feed (with `--admin-keys-file`) |
+| `GAMEWARDEN_RELAY_SECRET` | no | turns on the relay (ticket minting and `/v1/relay/connect`) |
+| `GAMEWARDEN_POSTGRES_URL`, `GAMEWARDEN_REDIS_ADDR` | no | same as the flags |
+| `GAMEWARDEN_OIDC_CLIENT_SECRET`, `GAMEWARDEN_OIDC_SESSION_SECRET` | with `--oidc-issuer` | the client secret registered at the identity provider, and a key of at least 32 bytes that seals the sign-in cookie. See [Sign in with your identity provider](#sign-in-with-your-identity-provider-oidc) |
 
 Logs are JSON on stderr. Secrets, key ids with secrets, tokens and tool arguments are never
 logged; audit stores a hash of arguments.
@@ -75,15 +75,15 @@ logged; audit stores a hash of arguments.
 ## Deploy with Helm
 
 ```bash
-kubectl create secret generic agentgw-credentials \
+kubectl create secret generic gamewarden-credentials \
   --from-literal=signing-secret="$(openssl rand -hex 32)" \
   --from-literal=admin-secret="$(openssl rand -hex 32)" \
   --from-literal=relay-secret="$(openssl rand -hex 32)" \
-  --from-literal=postgres-url='postgres://user:pass@host:5432/agentgw?sslmode=require'
-helm install agentgw deploy/helm/agentgw \
-  --set existingSecret=agentgw-credentials \
+  --from-literal=postgres-url='postgres://user:pass@host:5432/gamewarden?sslmode=require'
+helm install gamewarden deploy/helm/gamewarden \
+  --set existingSecret=gamewarden-credentials \
   --set-file manifest=examples/city/manifest.yaml \
-  --set config.publicURL=https://agentgw.example.com \
+  --set config.publicURL=https://gamewarden.example.com \
   --set config.backendURL=http://game-backend.games.svc:8080 \
   --set config.backendAllowPrivate=true \
   --set config.redisAddr=redis-master.cache.svc:6379
@@ -104,7 +104,7 @@ make helm-check      # helm lint and helm template for the default and the all-o
 make deploy-check    # helm-check plus promtool on the alert rules and a parse of the dashboard
 ```
 
-The dashboard is `deploy/grafana/agentgw.json` (import it in Grafana) and the alert rules are
+The dashboard is `deploy/grafana/gamewarden.json` (import it in Grafana) and the alert rules are
 `deploy/prometheus/alerts.yaml`.
 
 ## Health and readiness
@@ -126,7 +126,7 @@ On the ops port:
 | `relay_busy_total` | none | calls refused because a player's socket was at its in-flight limit |
 | `relay_socket_closes_total` | `reason` | `bye`, `flood`, `malformed`, `unsupported`, `ping`, `replaced`, `disconnected` |
 | `http_requests_total` | `route`, `code` | public listener requests by route pattern |
-| `agentgw_build_info` | `version` | always 1 |
+| `gamewarden_build_info` | `version` | always 1 |
 
 "Failure" outcomes mean infrastructure trouble, not a refused player: `backend_unavailable`,
 `outcome_unknown` (the call was cut off and may or may not have happened), `policy_unavailable`
@@ -139,25 +139,25 @@ cap, cooldown, validation, scope, kill switch).
 
 | Metric | Meaning |
 |---|---|
-| `agentgw_pgx_pool_acquired_conns`, `_idle_conns`, `_total_conns`, `_max_conns` | Postgres pool: in use, idle, open, and the cap |
-| `agentgw_pgx_pool_acquire_total`, `_empty_acquire_total`, `_canceled_acquire_total` | acquires, those that had to wait, those abandoned |
-| `agentgw_pgx_pool_acquire_duration_seconds_total` | time spent acquiring; its rate is seconds of waiting per second |
-| `agentgw_redis_pool_total_conns`, `_idle_conns`, `_hits_total`, `_misses_total`, `_timeouts_total` | Redis pool; rising timeouts mean it is too small |
+| `gamewarden_pgx_pool_acquired_conns`, `_idle_conns`, `_total_conns`, `_max_conns` | Postgres pool: in use, idle, open, and the cap |
+| `gamewarden_pgx_pool_acquire_total`, `_empty_acquire_total`, `_canceled_acquire_total` | acquires, those that had to wait, those abandoned |
+| `gamewarden_pgx_pool_acquire_duration_seconds_total` | time spent acquiring; its rate is seconds of waiting per second |
+| `gamewarden_redis_pool_total_conns`, `_idle_conns`, `_hits_total`, `_misses_total`, `_timeouts_total` | Redis pool; rising timeouts mean it is too small |
 | `go_goroutines`, `go_memstats_heap_alloc_bytes`, `go_memstats_heap_inuse_bytes`, `go_memstats_sys_bytes` | Go runtime memory and goroutines |
 | `go_gc_cycles_total`, `go_gc_pause_seconds_total` | garbage collection |
 | `process_open_fds` | open file descriptors (Linux) |
 
 The Postgres pool opens connections as concurrency needs them, up to its cap, and keeps them. So
 the number of Postgres connections climbs under the first minutes of load and then stays level.
-That is a pool filling up, not a leak. A leak looks like `agentgw_pgx_pool_total_conns` above
-`agentgw_pgx_pool_max_conns`, which cannot happen, or connections from the database's side
+That is a pool filling up, not a leak. A leak looks like `gamewarden_pgx_pool_total_conns` above
+`gamewarden_pgx_pool_max_conns`, which cannot happen, or connections from the database's side
 (`pg_stat_activity`) that keep rising past the sum of all replicas' caps.
 
 ## Pilot rollout: coach first
 
 Start a pilot read only, then raise the cap when it has been quiet.
 
-1. Run with `--max-scope=coach` (or `AGENTGW_MAX_SCOPE=coach`; Helm: `config.maxScope: coach`).
+1. Run with `--max-scope=coach` (or `GAMEWARDEN_MAX_SCOPE=coach`; Helm: `config.maxScope: coach`).
    Every agent is read only, whatever the player chose or an older grant says. The consent page
    offers only Coach, a client that asks for `scope=operator` is refused with `invalid_scope`,
    tokens and refreshes report `coach`, and action tools are not listed. A call that names one
@@ -182,18 +182,18 @@ connections after 120 seconds idle.
 
 | Symptom or alert | Likely cause | Do this |
 |---|---|---|
-| `AgentgwPolicyStoreDown`, many `policy_unavailable` | Redis down or unreachable | Restore Redis. Calls fail closed meanwhile and nothing is lost. Limits and cooldowns live in Redis, so a Redis that lost its data starts everyone with fresh budgets |
+| `GamewardenPolicyStoreDown`, many `policy_unavailable` | Redis down or unreachable | Restore Redis. Calls fail closed meanwhile and nothing is lost. Limits and cooldowns live in Redis, so a Redis that lost its data starts everyone with fresh budgets |
 | `confirmation_unavailable` | Postgres down, for tools with `confirm: true` | Restore Postgres. Those calls are refused with "nothing was changed"; other tools still work |
-| `AgentgwBackendUnavailable`, `backend_unavailable` | backend down, refusing signatures, or the URL is private and `--backend-allow-private` is off | Check the backend and its clock (signatures allow a 5 minute skew). Reservations are released and no cooldown starts, so players can retry |
+| `GamewardenBackendUnavailable`, `backend_unavailable` | backend down, refusing signatures, or the URL is private and `--backend-allow-private` is off | Check the backend and its clock (signatures allow a 5 minute skew). Reservations are released and no cooldown starts, so players can retry |
 | `outcome_unknown` | the backend was slow (10 s connector timeout) or the caller cancelled mid-call | Check the backend for whether the action happened before telling the player to retry. Audit shows the event |
-| `AgentgwHighLatencyP99` | slow backend or saturated replica | Compare `gateway_call_duration_seconds` by tool; scale replicas if CPU is high |
-| `AgentgwReplicasNotReady` | `/readyz` failing | `curl :9090/readyz` on the pod: the `failing` list names the check |
-| `AgentgwRelayOfflineSpike`, `client_offline` | clients not connected, tickets not minted, wrong relay secret | See [Relay troubleshooting](#relay-troubleshooting) |
+| `GamewardenHighLatencyP99` | slow backend or saturated replica | Compare `gateway_call_duration_seconds` by tool; scale replicas if CPU is high |
+| `GamewardenReplicasNotReady` | `/readyz` failing | `curl :9090/readyz` on the pod: the `failing` list names the check |
+| `GamewardenRelayOfflineSpike`, `client_offline` | clients not connected, tickets not minted, wrong relay secret | See [Relay troubleshooting](#relay-troubleshooting) |
 | 401 `invalid_client` on studio calls | wrong key or secret, clock skew over 5 minutes, replayed idempotency key | Fix the signing side; each request needs a fresh `Idempotency-Key` |
 | 413 `too_large` on a manifest upload | body over 1 MiB | Trim the manifest |
 | `rate_limited` rising | an agent is looping, or limits are too tight | Look at the activity feed for the player; consider a kill switch for the tool |
-| `AgentgwPostgresPoolSaturated`, slow audit or confirmation writes | every pooled Postgres connection is in use and callers wait | Look at the "Postgres pool" panels: `acquired` at the cap and a rising wait rate. Raise `--postgres-max-conns` (stay under the database's `max_connections`, counting every replica), look for slow queries in Postgres, or add a replica. Connections that level off at the cap are normal, not a leak |
-| `AgentgwGoroutinesGrowing` | a leak, or a dependency that stopped answering so work piles up | Check `relay_connections` and backend latency first. A steady climb with flat traffic is a leak: restart the replica and keep the heap and goroutine panels for the bug report |
+| `GamewardenPostgresPoolSaturated`, slow audit or confirmation writes | every pooled Postgres connection is in use and callers wait | Look at the "Postgres pool" panels: `acquired` at the cap and a rising wait rate. Raise `--postgres-max-conns` (stay under the database's `max_connections`, counting every replica), look for slow queries in Postgres, or add a replica. Connections that level off at the cap are normal, not a leak |
+| `GamewardenGoroutinesGrowing` | a leak, or a dependency that stopped answering so work piles up | Check `relay_connections` and backend latency first. A steady climb with flat traffic is a leak: restart the replica and keep the heap and goroutine panels for the bug report |
 
 ## Sign in with your identity provider (OIDC)
 
@@ -211,10 +211,10 @@ and its checks are in [design/oidc-consent.md](design/oidc-consent.md).
 3. Start the gateway with the issuer and client id, and the secrets in the environment:
 
    ```bash
-   export AGENTGW_OIDC_CLIENT_SECRET='<client secret from the IdP>'
-   export AGENTGW_OIDC_SESSION_SECRET="$(openssl rand -base64 48)"
+   export GAMEWARDEN_OIDC_CLIENT_SECRET='<client secret from the IdP>'
+   export GAMEWARDEN_OIDC_SESSION_SECRET="$(openssl rand -base64 48)"
    gateway ... --public-url=https://gw.example.com \
-     --oidc-issuer=https://login.example.com --oidc-client-id=agentgw
+     --oidc-issuer=https://login.example.com --oidc-client-id=gamewarden
    ```
 
    Helm: set `oidc.issuer`, `oidc.clientId`, `oidc.playerClaim`, and put `oidc-client-secret` and
@@ -222,7 +222,7 @@ and its checks are in [design/oidc-consent.md](design/oidc-consent.md).
 
    **Public client.** If your IdP's client is registered without a secret (PKCE only), add
    `--oidc-public-client` (Helm: `oidc.publicClient: true`) and do not set
-   `AGENTGW_OIDC_CLIENT_SECRET`. The gateway refuses to start if both are present, so a leftover
+   `GAMEWARDEN_OIDC_CLIENT_SECRET`. The gateway refuses to start if both are present, so a leftover
    secret is not ignored silently. The gateway always uses PKCE with S256 either way; a secret adds
    client authentication on the token request. Prefer a confidential client when the IdP offers one,
    because the gateway is a server that can keep a secret.
@@ -238,7 +238,7 @@ What to know:
   `--oidc-issuer` with `--dev-auth`, are also start errors.
 - **Algorithms.** `--oidc-algs` defaults to `RS256,ES256`. Keys rotate at the IdP without a
   restart.
-- **Every replica uses the same `AGENTGW_OIDC_SESSION_SECRET`.** The sign-in state lives in a
+- **Every replica uses the same `GAMEWARDEN_OIDC_SESSION_SECRET`.** The sign-in state lives in a
   sealed cookie, so the callback may land on any replica. Changing the secret only fails sign-ins
   that are in progress; those players start again. Nobody is signed out.
 - **A failed sign-in never grants anything.** The agent sees `access_denied` and nothing more.
@@ -261,16 +261,16 @@ Rotation has no downtime. Both a studio key set and an admin key set are reloade
 
 ### Retiring the key from the environment
 
-By default the key from `--studio-key-id` plus `AGENTGW_SIGNING_SECRET` stays valid for the life of
+By default the key from `--studio-key-id` plus `GAMEWARDEN_SIGNING_SECRET` stays valid for the life of
 the process, so a bad file never locks the studio out. Start with `--studio-keys-only` (and
-`--admin-keys-only` for the admin key and `AGENTGW_ADMIN_SECRET`) and the file becomes the whole
+`--admin-keys-only` for the admin key and `GAMEWARDEN_ADMIN_SECRET`) and the file becomes the whole
 set: the environment key is not accepted, and removing a key from the file plus SIGHUP retires it
 with no restart. Both flags need their key file, and startup fails without it. A reload that would
 leave no keys is refused and the current keys stay.
 
 ### The key that signs calls to your backend
 
-The gateway signs every call to your backend with `--key-id` and `AGENTGW_SIGNING_SECRET`. To rotate
+The gateway signs every call to your backend with `--key-id` and `GAMEWARDEN_SIGNING_SECRET`. To rotate
 that key without a restart, point `--backend-key-file` at a JSON file `{"id":"...","secret":"..."}`.
 It is read at start and on SIGHUP, and a call already in flight finishes with the key it started
 with. Rotate in this order, because the backend has to learn the new key first:
@@ -282,11 +282,11 @@ with. Rotate in this order, because the backend has to learn the new key first:
 
 A file with an empty id or secret, or one that does not parse, keeps the current key and logs
 `backend key reload failed`. With `--studio-keys-only` and `--backend-key-file` together,
-`AGENTGW_SIGNING_SECRET` is no longer needed.
+`GAMEWARDEN_SIGNING_SECRET` is no longer needed.
 
-Every reload counts in `agentgw_key_reloads_total{kind,result}` (`kind` is `studio`, `admin` or
+Every reload counts in `gamewarden_key_reloads_total{kind,result}` (`kind` is `studio`, `admin` or
 `backend`; `result` is `ok` or `error`). Alert on a rising `error` count after a rotation.
-`AGENTGW_RELAY_SECRET` is read at start, so rotating it needs a restart of every replica (all replicas must share one value). Tickets minted before the restart stop working; open sockets drop with the restart and clients reconnect with a new ticket.
+`GAMEWARDEN_RELAY_SECRET` is read at start, so rotating it needs a restart of every replica (all replicas must share one value). Tickets minted before the restart stop working; open sockets drop with the restart and clients reconnect with a new ticket.
 
 ## Manifest upload and rollback
 
@@ -308,11 +308,11 @@ A rollback is also the quickest way to take a tool away from agents without a re
 
   ```bash
   # turn a tool off, with a reason for the log
-  studiocall --key-id admin-1 --secret-env AGENTGW_ADMIN_SECRET --player ops-alice \
+  studiocall --key-id admin-1 --secret-env GAMEWARDEN_ADMIN_SECRET --player ops-alice \
     --body '{"tool":"build_structure","reason":"duplicate items"}' PUT /v1/studio/switches
-  studiocall --key-id admin-1 --secret-env AGENTGW_ADMIN_SECRET --player ops-alice GET /v1/studio/switches
+  studiocall --key-id admin-1 --secret-env GAMEWARDEN_ADMIN_SECRET --player ops-alice GET /v1/studio/switches
   # turn it back on
-  studiocall --key-id admin-1 --secret-env AGENTGW_ADMIN_SECRET --player ops-alice \
+  studiocall --key-id admin-1 --secret-env GAMEWARDEN_ADMIN_SECRET --player ops-alice \
     --body '{"tool":"build_structure"}' DELETE /v1/studio/switches
   ```
 
@@ -331,7 +331,7 @@ A rollback is also the quickest way to take a tool away from agents without a re
 
 | Check | How |
 |---|---|
-| Is the relay on? | Startup log `relay` with `enabled=true`. Off without `AGENTGW_RELAY_SECRET`, and never mounted under `--dev-auth` |
+| Is the relay on? | Startup log `relay` with `enabled=true`. Off without `GAMEWARDEN_RELAY_SECRET`, and never mounted under `--dev-auth` |
 | Ticket 401 `invalid_ticket` | expired (60 s), signed with a different relay secret (replicas must share it), or the client waited too long to connect |
 | Mint call 401 | studio signature wrong: it uses the studio key, not the admin key |
 | `client_offline` | no socket for that player on any replica. Check `relay_connections` and that all replicas share one Redis |
@@ -457,7 +457,7 @@ Each repetition runs two tools, a read tool (`get_city_state`) and a capped acti
 (`sell_resource`), each direct and then through the gateway, in two phases: paced at `RATE` calls
 per second for `DURATION` seconds, and flat out (rate 0) for `MAX_DURATION` seconds. The first
 `WARMUP` seconds of every run are dropped, and the reported value of each measure is the median over
-the repetitions. The stack uses its own compose project (`agentgw-bench`) and a fake backend with a
+the repetitions. The stack uses its own compose project (`gamewarden-bench`) and a fake backend with a
 huge stock (`scripts/bench.compose.yml`), so every action call succeeds and takes the full path:
 reserve, signed call, settle.
 

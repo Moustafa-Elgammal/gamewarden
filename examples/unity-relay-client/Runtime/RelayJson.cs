@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 
-namespace AgentGw.Relay
+namespace GameWarden.Relay
 {
     /// <summary>
     /// Every JSON read and write of the client is here. Unity does not ship System.Text.Json,

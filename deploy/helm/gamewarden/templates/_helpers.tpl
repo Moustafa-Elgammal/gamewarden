@@ -1,8 +1,8 @@
-{{- define "agentgw.name" -}}
+{{- define "gamewarden.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "agentgw.fullname" -}}
+{{- define "gamewarden.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
@@ -15,22 +15,22 @@
 {{- end -}}
 {{- end -}}
 
-{{- define "agentgw.labels" -}}
+{{- define "gamewarden.labels" -}}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{ include "agentgw.selectorLabels" . }}
+{{ include "gamewarden.selectorLabels" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
-{{- define "agentgw.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "agentgw.name" . }}
+{{- define "gamewarden.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "gamewarden.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
-{{- define "agentgw.manifestConfigMap" -}}
+{{- define "gamewarden.manifestConfigMap" -}}
 {{- if .Values.existingManifestConfigMap -}}
 {{- .Values.existingManifestConfigMap -}}
 {{- else -}}
-{{- printf "%s-manifest" (include "agentgw.fullname" .) -}}
+{{- printf "%s-manifest" (include "gamewarden.fullname" .) -}}
 {{- end -}}
 {{- end -}}

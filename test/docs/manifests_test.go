@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 )
 
 var open = regexp.MustCompile("^\\s*(`{3,}|~{3,})\\s*(json|yaml|yml)\\s+manifest\\b")

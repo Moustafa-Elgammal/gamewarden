@@ -10,8 +10,8 @@ import path from 'node:path';
 
 const REPO = process.env.REPO_ROOT ?? path.resolve(import.meta.dirname, '..', '..');
 const OUT = path.join(REPO, 'site', 'src', 'content', 'docs');
-const BASE = '/agentgw';
-const GITHUB = 'https://github.com/Moustafa-Elgammal/agentgw';
+const BASE = '/gamewarden';
+const GITHUB = 'https://github.com/Moustafa-Elgammal/gamewarden';
 const BRANCH = 'main';
 const MANIFEST_FILE = path.join(OUT, '.synced.json');
 

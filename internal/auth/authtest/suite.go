@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 )
 
 // Factory builds a fresh, empty store that reads time from now.

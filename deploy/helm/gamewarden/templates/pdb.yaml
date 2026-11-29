@@ -2,12 +2,12 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "agentgw.fullname" . }}
+  name: {{ include "gamewarden.fullname" . }}
   labels:
-    {{- include "agentgw.labels" . | nindent 4 }}
+    {{- include "gamewarden.labels" . | nindent 4 }}
 spec:
   minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
   selector:
     matchLabels:
-      {{- include "agentgw.selectorLabels" . | nindent 6 }}
+      {{- include "gamewarden.selectorLabels" . | nindent 6 }}
 {{- end }}

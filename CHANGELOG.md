@@ -7,10 +7,17 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Changed
+
+- The project is renamed from agentgw to gamewarden: Go module, binaries, images, Helm chart,
+  `GAMEWARDEN_*` environment variables, `gamewarden_*` metrics, Redis key prefix, Unity package and
+  site path. Nothing keeps the old names. Signed request headers (`X-AG-*`) are unchanged. See
+  [docs/DECISIONS.md](docs/DECISIONS.md).
+
 ### Added
 
 - `--oidc-public-client` (Helm: `oidc.publicClient`): register the gateway at the identity provider
-  without a client secret, PKCE only. A leftover `AGENTGW_OIDC_CLIENT_SECRET` stops the start.
+  without a client secret, PKCE only. A leftover `GAMEWARDEN_OIDC_CLIENT_SECRET` stops the start.
 - `scripts/oidc-keycloak-check.sh`: the full OIDC sign-in against Keycloak, for a confidential
   and (with `PUBLIC_CLIENT=1`) a public client.
 - `AUDIT_QUEUE=1 scripts/soak.sh`: soak with the batching audit writer, checking that no event is
@@ -102,5 +109,5 @@ First public release. The date is set when the tag is cut.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/agentgw/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/Moustafa-Elgammal/agentgw/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Moustafa-Elgammal/gamewarden/releases/tag/v0.1.0

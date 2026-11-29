@@ -1,19 +1,19 @@
 # Tutorial 11: Run it on Docker Desktop's Kubernetes
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
 The script [`11-run-it-on-docker-desktop-kubernetes.sh`](11-run-it-on-docker-desktop-kubernetes.sh) runs every command below
 against a local cluster. Unlike the other tutorials it needs a Kubernetes cluster, so it is not part
 of `make guides-check`. It runs with `make k8s-docker-desktop-check`. [Tutorial 9](09-run-it-on-kubernetes.md) is the
 same walk-through on a kind cluster, which is what CI uses.
 
 [Tutorial 6](06-go-live.md) ran the gateway with Postgres and Redis in Docker Compose. Here you
-install the Helm chart in `deploy/helm/agentgw` on a local Kubernetes cluster, with two gateway
+install the Helm chart in `deploy/helm/gamewarden` on a local Kubernetes cluster, with two gateway
 replicas, and play the city game through it. Then you upload a new manifest, delete a pod and
 restart the deployment, and see that nothing was lost.
 
 ## Prerequisites
 
-- Docker, the repository (`git clone https://github.com/Moustafa-Elgammal/agentgw && cd agentgw`),
+- Docker, the repository (`git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`),
   and `curl` and `openssl`.
 - `kubectl` and `helm`. On macOS: `brew install kubectl helm`. Other systems: see
   [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) and [helm.sh](https://helm.sh/docs/intro/install/).
@@ -28,13 +28,13 @@ kubectl get nodes
 ```
 
 The script refuses to run unless the context is `docker-desktop`. Do not point this at a cluster
-you care about: the tutorial uses its own namespace, `agentgw-tutorial`, and deletes it at the end.
+you care about: the tutorial uses its own namespace, `gamewarden-tutorial`, and deletes it at the end.
 
 ## What you are building
 
 ```mermaid
 flowchart LR
-  Agent["Your machine<br/>(curl, studiocall)"] -->|kubectl port-forward| Svc["Service agentgw"]
+  Agent["Your machine<br/>(curl, studiocall)"] -->|kubectl port-forward| Svc["Service gamewarden"]
   Svc --> G1["gateway pod 1"]
   Svc --> G2["gateway pod 2"]
   G1 & G2 --> R[("Redis<br/>limits, caps")]
@@ -50,14 +50,14 @@ services. The demo backend is the same fake city as in the other tutorials.
 
 ```bash
 export TAG=$(date +%s)   # a new tag every time, so the cluster never keeps using an older build
-docker build --target gateway -t agentgw:$TAG .
+docker build --target gateway -t gamewarden:$TAG .
 docker build --target city-backend -t city-backend:$TAG .
 ```
 
 Docker Desktop's Kubernetes pulls images from your local Docker image store through a built in
 mirror, so the cluster sees the two images with no loading step. The manifests use
 `imagePullPolicy: IfNotPresent`, so Kubernetes uses the local image and never goes looking for
-`agentgw:<tag>` on a public registry. (This is specific to Docker Desktop. A kind cluster needs
+`gamewarden:<tag>` on a public registry. (This is specific to Docker Desktop. A kind cluster needs
 `kind load docker-image`, see tutorial 9, and a cloud cluster pulls from a registry.)
 
 ## 2. The namespace and the Secret
@@ -70,10 +70,10 @@ kubectl apply -f examples/tutorials/k8s/namespace.yaml
 
 SIGNING_SECRET=$(openssl rand -hex 24)
 ADMIN_SECRET=$(openssl rand -hex 24)
-kubectl -n agentgw-tutorial create secret generic agentgw-credentials \
+kubectl -n gamewarden-tutorial create secret generic gamewarden-credentials \
   --from-literal=signing-secret="$SIGNING_SECRET" \
   --from-literal=admin-secret="$ADMIN_SECRET" \
-  --from-literal=postgres-url='postgres://agentgw:agentgw-dev@postgres:5432/agentgw?sslmode=disable'
+  --from-literal=postgres-url='postgres://gamewarden:gamewarden-dev@postgres:5432/gamewarden?sslmode=disable'
 ```
 
 The signing secret does two jobs. Your studio backend signs player calls with it (the studio key,
@@ -85,7 +85,7 @@ manifest uploads and is a different key on purpose.
 ```bash
 kubectl apply -f examples/tutorials/k8s/data.yaml
 sed "s#city-backend:tutorial#city-backend:$TAG#" examples/tutorials/k8s/backend.yaml | kubectl apply -f -
-kubectl -n agentgw-tutorial rollout status deploy/postgres deploy/redis deploy/city-backend --timeout=180s
+kubectl -n gamewarden-tutorial rollout status deploy/postgres deploy/redis deploy/city-backend --timeout=180s
 ```
 
 The `sed` puts this run's image tag into the backend manifest, the same tag you built above.
@@ -107,18 +107,18 @@ defaults. Read it first. The important ones:
 The manifest itself comes from the repository's demo, as a file, not from the values:
 
 ```bash
-helm install agentgw deploy/helm/agentgw --namespace agentgw-tutorial \
+helm install gamewarden deploy/helm/gamewarden --namespace gamewarden-tutorial \
   -f examples/tutorials/k8s/values.yaml \
   --set image.tag=$TAG \
   --set-file manifest=examples/city/manifest.yaml \
   --wait --timeout 180s
-kubectl -n agentgw-tutorial get pods -l app.kubernetes.io/name=agentgw
+kubectl -n gamewarden-tutorial get pods -l app.kubernetes.io/name=gamewarden
 ```
 
 ```text
 NAME                      READY   STATUS    RESTARTS   AGE
-agentgw-7c9f6d8b5-4xk2p   1/1     Running   0          20s
-agentgw-7c9f6d8b5-m8wzt   1/1     Running   0          20s
+gamewarden-7c9f6d8b5-4xk2p   1/1     Running   0          20s
+gamewarden-7c9f6d8b5-m8wzt   1/1     Running   0          20s
 ```
 
 `--wait` returned because both pods passed their readiness probe, which asks `/readyz` on the ops
@@ -130,9 +130,9 @@ The ops port (9090 in the chart) is not on the public Service. It has its own Se
 and for Prometheus. Reach it from your machine:
 
 ```bash
-kubectl -n agentgw-tutorial port-forward svc/agentgw-ops 19209:9090 &
+kubectl -n gamewarden-tutorial port-forward svc/gamewarden-ops 19209:9090 &
 curl -s http://127.0.0.1:19209/readyz
-curl -s http://127.0.0.1:19209/metrics | grep -E '^agentgw_build_info|^go_goroutines'
+curl -s http://127.0.0.1:19209/metrics | grep -E '^gamewarden_build_info|^go_goroutines'
 ```
 
 For a real cluster, set `serviceMonitor.enabled` if you run the Prometheus Operator, and import
@@ -154,10 +154,10 @@ Reach the gateway itself and link a player, exactly as in [tutorial 4](04-link-a
 studio backend (here, `studiocall`) signs a ticket request with the studio key:
 
 ```bash
-kubectl -n agentgw-tutorial port-forward svc/agentgw 18209:80 &
+kubectl -n gamewarden-tutorial port-forward svc/gamewarden 18209:80 &
 GW=http://127.0.0.1:18209
 
-TICKET=$(AGENTGW_SIGNING_SECRET=$SIGNING_SECRET studiocall --url $GW --key-id studio-1 \
+TICKET=$(GAMEWARDEN_SIGNING_SECRET=$SIGNING_SECRET studiocall --url $GW --key-id studio-1 \
   --player alice --expect 201 POST /v1/studio/link-tickets | sed 's/.*"ticket":"\([^"]*\)".*/\1/')
 oauthclient --url $GW --ticket "$TICKET" --scope operator
 ```
@@ -181,7 +181,7 @@ curl -s -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18' \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sell_resource","arguments":{"resource":"food","quantity":5}}}' \
   $GW/mcp
-AGENTGW_SIGNING_SECRET=$SIGNING_SECRET studiocall --url $GW --key-id studio-1 \
+GAMEWARDEN_SIGNING_SECRET=$SIGNING_SECRET studiocall --url $GW --key-id studio-1 \
   --player alice --expect 200 GET '/v1/studio/activity?limit=5'
 ```
 
@@ -191,8 +191,8 @@ Upload the smaller manifest with the admin key. It is stored in Postgres, so bot
 within `manifestPoll`:
 
 ```bash
-AGENTGW_ADMIN_SECRET=$ADMIN_SECRET studiocall --url $GW --key-id admin-1 \
-  --secret-env AGENTGW_ADMIN_SECRET --player ci --expect 201 \
+GAMEWARDEN_ADMIN_SECRET=$ADMIN_SECRET studiocall --url $GW --key-id admin-1 \
+  --secret-env GAMEWARDEN_ADMIN_SECRET --player ci --expect 201 \
   --content-type application/yaml --body-file examples/tutorials/city-lite.yaml PUT /v1/studio/manifest
 ```
 
@@ -203,9 +203,9 @@ truth, which is why a `helm upgrade` does not undo an upload.
 ## 8. Kill a pod
 
 ```bash
-POD=$(kubectl -n agentgw-tutorial get pods -l app.kubernetes.io/name=agentgw -o jsonpath='{.items[0].metadata.name}')
-kubectl -n agentgw-tutorial delete pod "$POD"
-kubectl -n agentgw-tutorial rollout status deploy/agentgw
+POD=$(kubectl -n gamewarden-tutorial get pods -l app.kubernetes.io/name=gamewarden -o jsonpath='{.items[0].metadata.name}')
+kubectl -n gamewarden-tutorial delete pod "$POD"
+kubectl -n gamewarden-tutorial rollout status deploy/gamewarden
 ```
 
 Kubernetes starts a new pod, and the Service sends traffic only to pods that are ready. Your token
@@ -216,16 +216,16 @@ Then restart the whole deployment. The chart uses `maxUnavailable: 0` and a disr
 one, so there is always a ready pod:
 
 ```bash
-kubectl -n agentgw-tutorial rollout restart deploy/agentgw
-kubectl -n agentgw-tutorial rollout status deploy/agentgw
-kubectl -n agentgw-tutorial get pdb
+kubectl -n gamewarden-tutorial rollout restart deploy/gamewarden
+kubectl -n gamewarden-tutorial rollout status deploy/gamewarden
+kubectl -n gamewarden-tutorial get pdb
 ```
 
 ## 9. Clean up
 
 ```bash
-helm uninstall agentgw --namespace agentgw-tutorial
-kubectl delete namespace agentgw-tutorial
+helm uninstall gamewarden --namespace gamewarden-tutorial
+kubectl delete namespace gamewarden-tutorial
 ```
 
 Stop the port forwards (`kill %1 %2`, or close the terminal).

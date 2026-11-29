@@ -2,14 +2,14 @@
 //   - the build prints a warning (warnings are errors here),
 //   - the internal link validator reports a broken link (it runs inside the build),
 //   - the built output is missing the sitemap, robots.txt or the landing page, or
-//   - an asset or link in the HTML escapes the /agentgw/ base.
+//   - an asset or link in the HTML escapes the /gamewarden/ base.
 import { spawnSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 const SITE = path.resolve(import.meta.dirname, '..');
 const DIST = path.join(SITE, 'dist');
-const BASE = '/agentgw/';
+const BASE = '/gamewarden/';
 
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: SITE, encoding: 'utf8', env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } });

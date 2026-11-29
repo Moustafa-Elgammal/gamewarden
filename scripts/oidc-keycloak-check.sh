@@ -11,14 +11,14 @@ header() { tr -d '\r' | awk -F': ' -v n="$1" 'tolower($1)==tolower(n){sub(/^[^:]
 
 export KC_GW_PORT=18109 KC_OPS_PORT=19109
 if [ -n "${PUBLIC_CLIENT:-}" ]; then
-  export KC_CLIENT_ID=agentgw-public KC_PUBLIC=true KC_SECRET=   # no client secret at all
+  export KC_CLIENT_ID=gamewarden-public KC_PUBLIC=true KC_SECRET=   # no client secret at all
   MODE="public client"
 else
   MODE="confidential client"
 fi
 GW=http://127.0.0.1:$KC_GW_PORT
-KC=http://127.0.0.1:15557/realms/agentgw
-dc() { docker compose --progress quiet -p agentgw-kc -f docker-compose.yml -f examples/oidc-keycloak/compose.yml "$@"; }
+KC=http://127.0.0.1:15557/realms/gamewarden
+dc() { docker compose --progress quiet -p gamewarden-kc -f docker-compose.yml -f examples/oidc-keycloak/compose.yml "$@"; }
 JAR=$(mktemp)
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -f "$JAR"' EXIT
 

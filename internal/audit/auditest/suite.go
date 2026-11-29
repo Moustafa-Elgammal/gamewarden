@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 )
 
 // Factory builds a fresh, empty store.

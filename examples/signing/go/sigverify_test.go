@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/examples/signing/go"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/examples/signing/go"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 type vec struct {

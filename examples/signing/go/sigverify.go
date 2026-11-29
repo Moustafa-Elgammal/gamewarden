@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 // MaxBody is the largest request body the middleware reads.

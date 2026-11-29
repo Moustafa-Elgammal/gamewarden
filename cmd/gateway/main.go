@@ -23,29 +23,29 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/activity"
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	auditpg "github.com/Moustafa-Elgammal/agentgw/internal/audit/pgstore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
-	authpg "github.com/Moustafa-Elgammal/agentgw/internal/auth/pgstore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/bodylimit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/confirm"
-	"github.com/Moustafa-Elgammal/agentgw/internal/confirm/pgstore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/connector"
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/gateway"
-	"github.com/Moustafa-Elgammal/agentgw/internal/httpapi"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifeststore"
-	mspg "github.com/Moustafa-Elgammal/agentgw/internal/manifeststore/pgstore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/mcpserver"
-	"github.com/Moustafa-Elgammal/agentgw/internal/obs"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy/redisstore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/relay"
-	"github.com/Moustafa-Elgammal/agentgw/internal/relay/redisbus"
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
-	"github.com/Moustafa-Elgammal/agentgw/internal/switchapi"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/activity"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	auditpg "github.com/Moustafa-Elgammal/gamewarden/internal/audit/pgstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
+	authpg "github.com/Moustafa-Elgammal/gamewarden/internal/auth/pgstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/bodylimit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm/pgstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/httpapi"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
+	mspg "github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore/pgstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/mcpserver"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/obs"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/redisstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/relay/redisbus"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/switchapi"
 )
 
 // auditPruneLoop deletes audit events older than the retention once an hour until ctx ends.
@@ -134,14 +134,14 @@ func newPGPool(ctx context.Context, log *slog.Logger, url string, maxConns, minC
 }
 
 // mountRelay serves the game client's WebSocket and the studio's ticket endpoint when
-// AGENTGW_RELAY_SECRET is set. Without it relay tools answer client_offline.
-// version labels agentgw_build_info. Release builds set it with -ldflags "-X main.version=...".
+// GAMEWARDEN_RELAY_SECRET is set. Without it relay tools answer client_offline.
+// version labels gamewarden_build_info. Release builds set it with -ldflags "-X main.version=...".
 var version = "dev"
 
 func mountRelay(log *slog.Logger, mux *http.ServeMux, hub *relay.Hub, tenant string, sv *studiosig.Verifier, ttl time.Duration) {
-	rs := os.Getenv("AGENTGW_RELAY_SECRET")
+	rs := os.Getenv("GAMEWARDEN_RELAY_SECRET")
 	if rs == "" {
-		log.Info("relay", "enabled", false, "note", "set AGENTGW_RELAY_SECRET to serve game clients")
+		log.Info("relay", "enabled", false, "note", "set GAMEWARDEN_RELAY_SECRET to serve game clients")
 		return
 	}
 	tickets := relay.NewTickets([]byte(rs), ttl, nil)
@@ -154,7 +154,7 @@ func mountRelay(log *slog.Logger, mux *http.ServeMux, hub *relay.Hub, tenant str
 // plus the file's keys, or only the file's keys when only is set (the flag key is then retired, so
 // rotating it needs no restart). A failed reload keeps the keys in use and logs the error, so a
 // typo in the file never locks the studio out. Each load logs the key ids added and removed, never
-// secrets, and counts in agentgw_key_reloads_total. It reports whether the first load worked.
+// secrets, and counts in gamewarden_key_reloads_total. It reports whether the first load worked.
 func reloadKeys(log *slog.Logger, v *studiosig.Verifier, kind, id string, secret []byte, file string, only bool, reloads *obs.KeyReloads, reloaders *[]func()) bool {
 	prev := map[string]struct{}{}
 	load := func() error {
@@ -241,12 +241,12 @@ func main() {
 		keyID         = flag.String("key-id", "dev-1", "signing key id sent to the backend")
 		addr          = flag.String("addr", "127.0.0.1:8080", "listen address (keep it on loopback)")
 		tenant        = flag.String("tenant", "dev", "tenant id for the dev server")
-		postgresURL   = flag.String("postgres-url", os.Getenv("AGENTGW_POSTGRES_URL"), "Postgres URL for player confirmations (default: in-memory, single process)")
+		postgresURL   = flag.String("postgres-url", os.Getenv("GAMEWARDEN_POSTGRES_URL"), "Postgres URL for player confirmations (default: in-memory, single process)")
 		pgMaxConns    = flag.Int("postgres-max-conns", 0, "most Postgres connections the pool opens (0 keeps the driver default, the larger of 4 and the CPU count; a pool_max_conns in the URL is used when this is 0)")
 		pgMinConns    = flag.Int("postgres-min-conns", 0, "Postgres connections kept open when idle (0 keeps the driver default of none; a pool_min_conns in the URL is used when this is 0)")
 		publicURL     = flag.String("public-url", "http://127.0.0.1:8080", "public base URL of this gateway: the OAuth issuer, and the MCP resource is <public-url>/mcp")
 		devAuth       = flag.Bool("dev-auth", false, "DEV ONLY: trust the X-Dev-Player header and serve the dev HTTP API instead of requiring OAuth tokens")
-		studioKeyID   = flag.String("studio-key-id", "dev-1", "key id the studio backend uses to sign link ticket requests (secret: AGENTGW_SIGNING_SECRET)")
+		studioKeyID   = flag.String("studio-key-id", "dev-1", "key id the studio backend uses to sign link ticket requests (secret: GAMEWARDEN_SIGNING_SECRET)")
 		registerHour  = flag.Int("register-per-hour", 10, "client registrations allowed per hour per client address (negative disables)")
 		maxClients    = flag.Int("max-clients", 10000, "most OAuth clients this process will register (negative disables)")
 		clientIPHdr   = flag.String("client-ip-header", "", "trusted header carrying the client address, for example X-Forwarded-For. Set it ONLY behind a proxy that overwrites it, or clients can evade rate limits")
@@ -256,26 +256,26 @@ func main() {
 		auditBatch    = flag.Int("audit-batch-size", 500, "most audit events in one batch write (with --audit-queue)")
 		auditFlush    = flag.Duration("audit-flush-interval", 200*time.Millisecond, "longest an audit event waits for its batch (with --audit-queue)")
 		auditOverflow = flag.String("audit-overflow", "drop", "when the audit queue is full: drop the event and count it, or block until the call's deadline (with --audit-queue)")
-		studioOnly    = flag.Bool("studio-keys-only", false, "accept only the keys in --studio-keys-file; the key from --studio-key-id and AGENTGW_SIGNING_SECRET is retired, so it can be rotated with SIGHUP and no restart")
-		adminOnly     = flag.Bool("admin-keys-only", false, "accept only the keys in --admin-keys-file; the key from --admin-key-id and AGENTGW_ADMIN_SECRET is retired")
-		backendKey    = flag.String("backend-key-file", "", "JSON file {\"id\":\"...\",\"secret\":\"...\"} with the key that signs calls to the backend. Reloaded on SIGHUP. Replaces --key-id and AGENTGW_SIGNING_SECRET for backend calls")
+		studioOnly    = flag.Bool("studio-keys-only", false, "accept only the keys in --studio-keys-file; the key from --studio-key-id and GAMEWARDEN_SIGNING_SECRET is retired, so it can be rotated with SIGHUP and no restart")
+		adminOnly     = flag.Bool("admin-keys-only", false, "accept only the keys in --admin-keys-file; the key from --admin-key-id and GAMEWARDEN_ADMIN_SECRET is retired")
+		backendKey    = flag.String("backend-key-file", "", "JSON file {\"id\":\"...\",\"secret\":\"...\"} with the key that signs calls to the backend. Reloaded on SIGHUP. Replaces --key-id and GAMEWARDEN_SIGNING_SECRET for backend calls")
 		adminKeys     = flag.String("admin-keys-file", "", "JSON file {\"key-id\":\"secret\"} of admin keys, for rotation. Reloaded on SIGHUP. Added to --admin-key-id")
-		adminKeyID    = flag.String("admin-key-id", "admin-1", "key id the studio uses to sign manifest calls (secret: AGENTGW_ADMIN_SECRET, must differ from the player key)")
+		adminKeyID    = flag.String("admin-key-id", "admin-1", "key id the studio uses to sign manifest calls (secret: GAMEWARDEN_ADMIN_SECRET, must differ from the player key)")
 		manifestPoll  = flag.Duration("manifest-poll", 15*time.Second, "how often to pick up a manifest version activated elsewhere (0 disables)")
-		relayTTL      = flag.Duration("relay-ticket-ttl", 60*time.Second, "how long a relay ticket stays valid (secret: AGENTGW_RELAY_SECRET; unset disables the relay)")
+		relayTTL      = flag.Duration("relay-ticket-ttl", 60*time.Second, "how long a relay ticket stays valid (secret: GAMEWARDEN_RELAY_SECRET; unset disables the relay)")
 		relayInFlight = flag.Int("relay-max-in-flight", 8, "calls that may wait on one player's game client at once; more get the denied result client_busy")
 		relayFrames   = flag.Int("relay-max-frames-per-sec", 100, "frames per second one game client may send before its socket is closed (burst is twice this)")
 		opsAddr       = flag.String("ops-addr", "127.0.0.1:9090", "listen address for /healthz, /readyz and /metrics. Keep it off public networks (empty disables)")
-		maxScope      = flag.String("max-scope", os.Getenv("AGENTGW_MAX_SCOPE"), "the most any player may grant: coach (read only, recommended for a first pilot) or operator. Empty means operator")
-		oidcIssuer    = flag.String("oidc-issuer", "", "turn on sign in with your identity provider at the consent page: its OIDC issuer URL. Needs --oidc-client-id and the secrets AGENTGW_OIDC_CLIENT_SECRET and AGENTGW_OIDC_SESSION_SECRET (not with --dev-auth)")
+		maxScope      = flag.String("max-scope", os.Getenv("GAMEWARDEN_MAX_SCOPE"), "the most any player may grant: coach (read only, recommended for a first pilot) or operator. Empty means operator")
+		oidcIssuer    = flag.String("oidc-issuer", "", "turn on sign in with your identity provider at the consent page: its OIDC issuer URL. Needs --oidc-client-id and the secrets GAMEWARDEN_OIDC_CLIENT_SECRET and GAMEWARDEN_OIDC_SESSION_SECRET (not with --dev-auth)")
 		oidcClientID  = flag.String("oidc-client-id", "", "OIDC client id registered at the identity provider, with the redirect URI <public-url>/authorize/oidc/callback")
 		oidcClaim     = flag.String("oidc-player-claim", "sub", "ID token claim that carries the player id your game uses. It must be stable for a person for ever: not an email address or a display name")
 		oidcScopes    = flag.String("oidc-scopes", "openid", "scopes requested from the identity provider, space or comma separated (openid is always included)")
 		oidcAlgs      = flag.String("oidc-algs", "RS256,ES256", "ID token signature algorithms accepted. Asymmetric only: none and the HS family are refused")
-		oidcPublic    = flag.Bool("oidc-public-client", false, "register at the identity provider as a public client: no client secret, PKCE only. AGENTGW_OIDC_CLIENT_SECRET must then be unset")
+		oidcPublic    = flag.Bool("oidc-public-client", false, "register at the identity provider as a public client: no client secret, PKCE only. GAMEWARDEN_OIDC_CLIENT_SECRET must then be unset")
 		oidcHTTP      = flag.Bool("oidc-allow-insecure-http", false, "DEV ONLY: allow an http issuer on a loopback address, for a local identity provider")
 		maxBody       = flag.Int64("max-body", 1048576, "largest request body in bytes. OAuth and studio endpoints keep their lower caps, manifest upload its own")
-		redisAddr     = flag.String("redis-addr", os.Getenv("AGENTGW_REDIS_ADDR"), "Redis address for the shared policy store (default: in-memory, single process)")
+		redisAddr     = flag.String("redis-addr", os.Getenv("GAMEWARDEN_REDIS_ADDR"), "Redis address for the shared policy store (default: in-memory, single process)")
 	)
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
@@ -288,10 +288,10 @@ func main() {
 	ctx0, stopAll := context.WithCancel(context.Background()) // ends background loops on shutdown
 	defer stopAll()
 
-	secret := os.Getenv("AGENTGW_SIGNING_SECRET")
+	secret := os.Getenv("GAMEWARDEN_SIGNING_SECRET")
 	needSecret := !*studioOnly || *backendKey == "" // file keys can replace it entirely
 	if *manifestPath == "" || *backendURL == "" || (needSecret && secret == "") {
-		log.Error("usage: AGENTGW_SIGNING_SECRET=... gateway --manifest m.json --backend-url http://host:port")
+		log.Error("usage: GAMEWARDEN_SIGNING_SECRET=... gateway --manifest m.json --backend-url http://host:port")
 		os.Exit(2)
 	}
 	if *studioOnly && *studioKeys == "" {
@@ -327,7 +327,7 @@ func main() {
 	if *redisAddr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: *redisAddr})
 		defer func() { _ = rdb.Close() }()
-		rs := redisstore.New(rdb, "agentgw:", policy.DefaultLimits, nil)
+		rs := redisstore.New(rdb, "gamewarden:", policy.DefaultLimits, nil)
 		pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		err := rs.Ping(pingCtx)
 		cancel()
@@ -336,7 +336,7 @@ func main() {
 			os.Exit(1)
 		}
 		pol = rs
-		relayBus = redisbus.New(rdb, "agentgw:relay:")
+		relayBus = redisbus.New(rdb, "gamewarden:relay:")
 		obs.RegisterRedisPool(metrics.Reg, func() obs.RedisPoolStats {
 			s := rdb.PoolStats()
 			return obs.RedisPoolStats{Total: s.TotalConns, Idle: s.IdleConns, Hits: s.Hits, Misses: s.Misses, Timeouts: s.Timeouts}
@@ -535,7 +535,7 @@ func main() {
 		// The player's own activity feed: what their agents did, signed by the studio.
 		mux.Handle(activity.PlayerPath, activity.PlayerHandler(auditStore, *tenant, sv))
 		mountRelay(log, mux, relayHub, *tenant, sv, *relayTTL)
-		if adminSecret := os.Getenv("AGENTGW_ADMIN_SECRET"); adminSecret != "" || *adminKeys != "" {
+		if adminSecret := os.Getenv("GAMEWARDEN_ADMIN_SECRET"); adminSecret != "" || *adminKeys != "" {
 			av := studiosig.New(studiosig.Config{MaxBody: manifeststore.MaxUpload})
 			if switchapi.MaxBody > manifeststore.MaxUpload {
 				panic("switchapi.MaxBody must not exceed the admin verifier body limit")
@@ -549,7 +549,7 @@ func main() {
 			mux.Handle(activity.AdminPath, activity.AdminHandler(auditStore, *tenant, av))
 			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, audit.Multi{audit.Slog{L: log}, auditStore}))
 		} else {
-			log.Info("manifest endpoints not mounted", "reason", "neither AGENTGW_ADMIN_SECRET nor --admin-keys-file is set")
+			log.Info("manifest endpoints not mounted", "reason", "neither GAMEWARDEN_ADMIN_SECRET nor --admin-keys-file is set")
 		}
 		log.Info("oauth", "issuer", issuer, "resource", rs.Resource)
 	}

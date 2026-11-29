@@ -1,6 +1,6 @@
 # Tutorial 8: Sign in with your identity provider
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`08-sign-in-with-your-identity-provider.sh`](08-sign-in-with-your-identity-provider.sh)
 runs every command below against a throwaway Docker project, and CI runs that script.
 
@@ -16,9 +16,9 @@ identity provider's login form, back to the gateway, and on to a token for an ag
 ## Prerequisites
 
 - Docker with Compose v2, plus `curl` and `openssl` on your machine.
-- The repository: `git clone https://github.com/Moustafa-Elgammal/agentgw && cd agentgw`
+- The repository: `git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`
 - Tutorial 4 helps, because it explains consent, scopes and grants.
-- Stop any other agentgw stack first. This one uses `127.0.0.1:8080`, `127.0.0.1:9091` and
+- Stop any other gamewarden stack first. This one uses `127.0.0.1:8080`, `127.0.0.1:9091` and
   `127.0.0.1:15556`. (The script uses other ports for the gateway, so it can run next to a stack
   you already have.)
 
@@ -68,7 +68,7 @@ docker compose -f docker-compose.yml -f examples/tutorials/compose.oidc.yml logs
 ```
 
 ```text
-"msg":"oidc sign-in enabled","issuer":"http://127.0.0.1:15556/dex","client_id":"agentgw","player_claim":"name","algs":"RS256,ES256", ...
+"msg":"oidc sign-in enabled","issuer":"http://127.0.0.1:15556/dex","client_id":"gamewarden","player_claim":"name","algs":"RS256,ES256", ...
 ```
 
 The secrets are never logged. The compose file (`examples/tutorials/compose.oidc.yml`) shows the
@@ -78,8 +78,8 @@ flags. Read it next to this table:
 |---|---|
 | `--oidc-issuer` | The identity provider's issuer URL. OIDC is on only when this is set. |
 | `--oidc-client-id` | The client id the provider gave your gateway. |
-| `AGENTGW_OIDC_CLIENT_SECRET` | The client secret. Environment only, never a flag. |
-| `AGENTGW_OIDC_SESSION_SECRET` | Seals the sign-in cookie. At least 32 bytes of randomness. Replicas share it. |
+| `GAMEWARDEN_OIDC_CLIENT_SECRET` | The client secret. Environment only, never a flag. |
+| `GAMEWARDEN_OIDC_SESSION_SECRET` | Seals the sign-in cookie. At least 32 bytes of randomness. Replicas share it. |
 | `--oidc-player-claim` | The claim that carries your player id. Default `sub`. |
 | `--oidc-scopes` | Scopes to request. `openid` is always included. |
 | `--oidc-algs` | Signature algorithms accepted. Default `RS256,ES256`. |
@@ -132,13 +132,13 @@ curl -s -i -c "$JAR" -b "$JAR" -X POST $GW/authorize/oidc -d "$QS&scope_choice=c
 
 ```text
 HTTP/1.1 303 See Other
-Location: http://127.0.0.1:15556/dex/auth?client_id=agentgw&code_challenge=...&code_challenge_method=S256&nonce=...&state=...
+Location: http://127.0.0.1:15556/dex/auth?client_id=gamewarden&code_challenge=...&code_challenge_method=S256&nonce=...&state=...
 Set-Cookie: agw_oidc=...
 ```
 
 Three things protect this step. `state` ties the answer to this sign-in. `nonce` ties the ID token to
 it. The PKCE challenge means a stolen code is useless. Everything the sign-in must remember lives in
-the `agw_oidc` cookie, which is encrypted with `AGENTGW_OIDC_SESSION_SECRET`, sent only to the
+the `agw_oidc` cookie, which is encrypted with `GAMEWARDEN_OIDC_SESSION_SECRET`, sent only to the
 callback path, and good for a few minutes.
 
 ## 5. Log in at the identity provider

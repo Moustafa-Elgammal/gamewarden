@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 func ptr(v int64) *int64 { return &v }

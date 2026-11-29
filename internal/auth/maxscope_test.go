@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 )
 
 // coachEnv is newEnv with the gateway capped at coach, as in a first pilot.

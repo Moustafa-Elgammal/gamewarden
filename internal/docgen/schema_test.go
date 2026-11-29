@@ -13,7 +13,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 )
 
 // A small JSON Schema checker: enough of draft 2020-12 for the generated manifest schema.

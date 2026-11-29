@@ -160,7 +160,7 @@ func TestMetricsObservers(t *testing.T) {
 	for _, w := range []string{
 		`gateway_calls_total{tool="build",outcome="ok"} 1`, `gateway_calls_total{tool="build",outcome="rate_limited"} 1`,
 		`gateway_call_duration_seconds_count{tool="build"} 2`, "relay_connections 1",
-		`relay_calls_total{result="offline"} 1`, `agentgw_build_info{version="v1.2.3"} 1`,
+		`relay_calls_total{result="offline"} 1`, `gamewarden_build_info{version="v1.2.3"} 1`,
 	} {
 		if !strings.Contains(out, w+"\n") {
 			t.Errorf("missing %q in:\n%s", w, out)
@@ -237,7 +237,7 @@ func TestOpsHealthAndMetrics(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
-	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain; version=0.0.4") || !strings.Contains(rec.Body.String(), "agentgw_build_info") {
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain; version=0.0.4") || !strings.Contains(rec.Body.String(), "gamewarden_build_info") {
 		t.Errorf("metrics: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 	rec = httptest.NewRecorder()

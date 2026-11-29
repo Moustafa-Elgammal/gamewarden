@@ -20,7 +20,7 @@ if (!fs.existsSync(path.join(SRC_DIST, 'index.html'))) {
 }
 const DIST = fs.mkdtempSync(path.join(os.tmpdir(), 'site-dist-'));
 fs.cpSync(SRC_DIST, DIST, { recursive: true });
-const BASE = '/agentgw';
+const BASE = '/gamewarden';
 const PAGES = [
   ['home', '/'],
   ['pipeline', '/concepts/pipeline/'], // mermaid diagram

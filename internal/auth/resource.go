@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // ResourceServer validates bearer tokens for the gateway's MCP endpoint.
@@ -72,7 +72,7 @@ func (rs *ResourceServer) MetadataHandler(issuer string) http.Handler {
 		"authorization_servers":    []string{issuer},
 		"bearer_methods_supported": []string{"header"},
 		"scopes_supported":         scopesUpTo(rs.MaxScope),
-		"resource_name":            "agentgw game gateway",
+		"resource_name":            "gamewarden game gateway",
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Public metadata, readable by browser based clients. No credentials are involved.

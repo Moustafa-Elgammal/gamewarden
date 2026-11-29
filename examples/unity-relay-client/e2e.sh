@@ -13,7 +13,7 @@ expect() { case "$1" in *"$2"*) printf 'ok: found %s\n' "$2" ;; *) fail "expecte
 export TUTORIAL_PORT=18110 TUTORIAL_OPS_PORT=19110
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
 OUT="$PWD/.unity-out"
-dc() { docker compose --progress quiet -p agentgw-unity -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml -f examples/unity-relay-client/e2e/compose.yml "$@"; }
+dc() { docker compose --progress quiet -p gamewarden-unity -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml -f examples/unity-relay-client/e2e/compose.yml "$@"; }
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$OUT"' EXIT
 
 step "1. Start the gateway with the relay on"

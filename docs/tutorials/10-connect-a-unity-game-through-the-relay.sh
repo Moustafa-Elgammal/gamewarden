@@ -22,7 +22,7 @@ wait_for_log() { # wait_for_log CONTAINER TEXT: wait up to 40 s for TEXT in the 
 export TUTORIAL_PORT=18110 TUTORIAL_OPS_PORT=19110  # keeps the script off the ports of a demo you already run
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
 OUT="$PWD/.relay-tutorial-out"
-dc() { docker compose --progress quiet -p agentgw-t10 -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml -f examples/tutorials/compose.relay.yml "$@"; }
+dc() { docker compose --progress quiet -p gamewarden-t10 -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml -f examples/tutorials/compose.relay.yml "$@"; }
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$OUT"' EXIT
 
 step "1. Start the gateway with the relay turned on"

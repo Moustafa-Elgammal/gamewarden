@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "agentgw.manifestConfigMap" . }}
+  name: {{ include "gamewarden.manifestConfigMap" . }}
   labels:
-    {{- include "agentgw.labels" . | nindent 4 }}
+    {{- include "gamewarden.labels" . | nindent 4 }}
 data:
   {{ .Values.manifestFile }}: |
 {{ required "set manifest (inline) or existingManifestConfigMap" .Values.manifest | indent 4 }}

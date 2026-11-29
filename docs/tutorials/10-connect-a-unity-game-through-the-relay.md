@@ -1,6 +1,6 @@
 # Tutorial 10: Connect a Unity game through the relay
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
 The script [`10-connect-a-unity-game-through-the-relay.sh`](10-connect-a-unity-game-through-the-relay.sh)
 runs every command below against a throwaway Docker project, and CI can run that script.
 
@@ -22,9 +22,9 @@ stand-in game, and call it as an agent.
 ## Prerequisites
 
 - Docker with Compose v2, plus `curl`.
-- The repository: `git clone https://github.com/Moustafa-Elgammal/agentgw && cd agentgw`
+- The repository: `git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`
 - [Tutorial 4](04-link-a-player.md) helps, because the agent links to a player in the same way.
-- Stop any other agentgw stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
+- Stop any other gamewarden stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
   script uses other ports for the gateway, so it can run next to a stack you already have.)
 
 ## How it fits together
@@ -53,7 +53,7 @@ Three parts, three jobs:
 The relay is off until the gateway has a secret to sign tickets with:
 
 ```bash
-export AGENTGW_RELAY_SECRET="$(openssl rand -hex 32)"   # the demo uses a placeholder instead
+export GAMEWARDEN_RELAY_SECRET="$(openssl rand -hex 32)"   # the demo uses a placeholder instead
 ```
 
 The tutorial's compose file sets a placeholder, and starts the OAuth demo stack with a manifest
@@ -228,7 +228,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
-using AgentGw.Relay;
+using GameWarden.Relay;
 using UnityEngine;
 
 public class RelayBehaviour : MonoBehaviour
@@ -365,7 +365,7 @@ because the game may have run it.
   second), and wait the longest time after 4000 or 1008. The reference client does all of this and
   asks your `GetTicket` for a new ticket on every attempt.
 - **Replicas.** With several gateway replicas, the socket lives on one of them and the others
-  reach it through Redis. All replicas need the same `AGENTGW_RELAY_SECRET` and the same
+  reach it through Redis. All replicas need the same `GAMEWARDEN_RELAY_SECRET` and the same
   `--redis-addr`. Without Redis the relay only works within one replica.
 
 The full wire protocol, with every frame and close code, is in the

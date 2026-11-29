@@ -1,6 +1,6 @@
 # Tutorial 7: Test your integration
 
-Verified against agentgw v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`07-test-your-integration.sh`](07-test-your-integration.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 
@@ -13,7 +13,7 @@ test.
 ## Prerequisites
 
 - Docker with Compose v2, and the repository checked out.
-- Stop any other agentgw stack first. The tutorial uses the demo stack, so it needs
+- Stop any other gamewarden stack first. The tutorial uses the demo stack, so it needs
   `127.0.0.1:8080` and `127.0.0.1:9091`.
 - Tutorial 3 helps: it is about the backend side of signing.
 
@@ -71,8 +71,8 @@ demo backend, `city-backend`, runs behind it.
 
 ```bash
 dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_URL=http://gateway:8080/mcp \
-  -e AGENTGW_CONFORMANCE_PLAYER=tutorial-7 \
+  -e GAMEWARDEN_CONFORMANCE_URL=http://gateway:8080/mcp \
+  -e GAMEWARDEN_CONFORMANCE_PLAYER=tutorial-7 \
   dev go test -count=1 -v -run 'TestExternalGateway$' ./test/conformance
 ```
 
@@ -96,10 +96,10 @@ against that player's rate limit like any other attempt.
 
 ```bash
 dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
-  -e AGENTGW_CONFORMANCE_BACKEND_KEY_ID=dev-1 \
-  -e AGENTGW_CONFORMANCE_BACKEND_SECRET=dev-secret \
-  -e AGENTGW_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_KEY_ID=dev-1 \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_SECRET=dev-secret \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
   dev go test -count=1 -v -run 'TestExternalBackend$' ./test/conformance
 ```
 
@@ -116,7 +116,7 @@ dc run --rm -T \
 PASS
 ```
 
-The key id and secret are what the gateway signs with (`--key-id` and `AGENTGW_SIGNING_SECRET`).
+The key id and secret are what the gateway signs with (`--key-id` and `GAMEWARDEN_SIGNING_SECRET`).
 `dev-secret` is the demo placeholder. For your backend, give the path of any GET it serves that
 needs no arguments.
 
@@ -127,9 +127,9 @@ not know:
 
 ```bash
 dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
-  -e AGENTGW_CONFORMANCE_BACKEND_SECRET=a-secret-the-backend-does-not-know \
-  -e AGENTGW_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_URL=http://city-backend:9090 \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_SECRET=a-secret-the-backend-does-not-know \
+  -e GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH=/api/v1/city \
   dev go test -count=1 -run 'TestExternalBackend$' ./test/conformance
 ```
 
@@ -151,9 +151,9 @@ while the gateway serves four tools. The path is relative to `test/conformance`:
 
 ```bash
 dc run --rm -T \
-  -e AGENTGW_CONFORMANCE_URL=http://gateway:8080/mcp \
-  -e AGENTGW_CONFORMANCE_PLAYER=tutorial-7b \
-  -e AGENTGW_CONFORMANCE_MANIFEST=../../examples/tutorials/city-lite.yaml \
+  -e GAMEWARDEN_CONFORMANCE_URL=http://gateway:8080/mcp \
+  -e GAMEWARDEN_CONFORMANCE_PLAYER=tutorial-7b \
+  -e GAMEWARDEN_CONFORMANCE_MANIFEST=../../examples/tutorials/city-lite.yaml \
   dev go test -count=1 -run 'TestExternalGateway$' ./test/conformance
 ```
 
@@ -174,12 +174,12 @@ the tests.
 
 | Variable | Meaning |
 |---|---|
-| `AGENTGW_CONFORMANCE_URL` | the MCP endpoint, for example `https://agentgw.example.com/mcp` |
-| `AGENTGW_CONFORMANCE_PLAYER` | a test player id, sent as `X-Dev-Player`. Only for a gateway started with `--dev-auth`, so for local or CI stacks |
-| `AGENTGW_CONFORMANCE_TOKEN` | a bearer token from a real link (tutorial 4), for a gateway in OAuth mode. Use it instead of the player |
-| `AGENTGW_CONFORMANCE_MANIFEST` | the manifest the gateway serves, as a path relative to `test/conformance` |
-| `AGENTGW_CONFORMANCE_SCOPE` | `coach` if the token is a coach grant, so only read tools are expected |
-| `AGENTGW_CONFORMANCE_BACKEND_URL`, `_KEY_ID`, `_SECRET`, `_READ_PATH` | the backend checks, as above |
+| `GAMEWARDEN_CONFORMANCE_URL` | the MCP endpoint, for example `https://gamewarden.example.com/mcp` |
+| `GAMEWARDEN_CONFORMANCE_PLAYER` | a test player id, sent as `X-Dev-Player`. Only for a gateway started with `--dev-auth`, so for local or CI stacks |
+| `GAMEWARDEN_CONFORMANCE_TOKEN` | a bearer token from a real link (tutorial 4), for a gateway in OAuth mode. Use it instead of the player |
+| `GAMEWARDEN_CONFORMANCE_MANIFEST` | the manifest the gateway serves, as a path relative to `test/conformance` |
+| `GAMEWARDEN_CONFORMANCE_SCOPE` | `coach` if the token is a coach grant, so only read tools are expected |
+| `GAMEWARDEN_CONFORMANCE_BACKEND_URL`, `_KEY_ID`, `_SECRET`, `_READ_PATH` | the backend checks, as above |
 
 With OAuth you can get a token for a test player the way tutorial 4 does. A token from a real
 production player is not a good choice, because the checks call tools for that player.
@@ -196,7 +196,7 @@ dc run --rm -T dev go test -race -count=1 ./test/conformance
 ```
 
 ```text
-ok  	github.com/Moustafa-Elgammal/agentgw/test/conformance	2.320s
+ok  	github.com/Moustafa-Elgammal/gamewarden/test/conformance	2.320s
 ```
 
 It drives the example manifest with the official MCP client against a fake backend that verifies

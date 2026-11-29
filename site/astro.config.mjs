@@ -5,7 +5,7 @@ import { copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://moustafa-elgammal.github.io';
-const BASE = '/agentgw';
+const BASE = '/gamewarden';
 const DESCRIPTION =
   'An open-source gateway that lets a player\'s own AI agent act safely inside a game: tools from a manifest, policy, signed backend calls, player confirmations and an audit log.';
 
@@ -71,18 +71,18 @@ export default defineConfig({
       },
     },
     starlight({
-      title: 'agentgw',
+      title: 'gamewarden',
       description: DESCRIPTION,
       favicon: '/favicon.svg',
-      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Moustafa-Elgammal/agentgw' }],
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Moustafa-Elgammal/gamewarden' }],
       customCss: ['./src/styles/custom.css'],
       lastUpdated: false,
       disable404Route: true, // the page is src/content/docs/404.md
       head: [
-        { tag: 'meta', attrs: { property: 'og:site_name', content: 'agentgw' } },
+        { tag: 'meta', attrs: { property: 'og:site_name', content: 'gamewarden' } },
         { tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
         { tag: 'meta', attrs: { property: 'og:image', content: `${SITE}${BASE}/og.png` } },
-        { tag: 'meta', attrs: { property: 'og:image:alt', content: 'agentgw: let a player\'s AI agent play your game, safely.' } },
+        { tag: 'meta', attrs: { property: 'og:image:alt', content: 'gamewarden: let a player\'s AI agent play your game, safely.' } },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: `${SITE}${BASE}/og.png` } },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#0f766e' } },

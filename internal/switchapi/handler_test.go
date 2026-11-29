@@ -14,16 +14,16 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/connector"
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
-	"github.com/Moustafa-Elgammal/agentgw/internal/gateway"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifest"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy"
-	"github.com/Moustafa-Elgammal/agentgw/internal/policy/redisstore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/studiosig"
-	"github.com/Moustafa-Elgammal/agentgw/internal/switchapi"
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/redisstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/switchapi"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 var adminSecret = []byte("admin-secret")
@@ -223,7 +223,7 @@ func TestSwitchBlocksThePipeline(t *testing.T) {
 	stores := map[string]func(t *testing.T) policy.Policy{
 		"memory": func(*testing.T) policy.Policy { return policy.NewMemory(policy.DefaultLimits, nil) },
 	}
-	if addr := os.Getenv("AGENTGW_TEST_REDIS_ADDR"); addr != "" {
+	if addr := os.Getenv("GAMEWARDEN_TEST_REDIS_ADDR"); addr != "" {
 		stores["redis"] = func(t *testing.T) policy.Policy {
 			c := redis.NewClient(&redis.Options{Addr: addr})
 			t.Cleanup(func() { _ = c.Close() })

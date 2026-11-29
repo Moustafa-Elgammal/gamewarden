@@ -21,32 +21,32 @@ The About box on the repository page. The description is under 350 characters an
 is lowercase and under 50.
 
 ```bash
-gh repo edit Moustafa-Elgammal/agentgw \
+gh repo edit Moustafa-Elgammal/gamewarden \
   --description "Open-source gateway that lets a player's own AI agent act safely in a game: MCP tools from a manifest, policy, signed calls, audit." \
-  --homepage "https://elgx.me/agentgw/" \
+  --homepage "https://elgx.me/gamewarden/" \
   --add-topic mcp --add-topic model-context-protocol --add-topic ai-agents \
   --add-topic game-development --add-topic gateway --add-topic oauth \
   --add-topic golang --add-topic rate-limiting --add-topic audit-log \
   --add-topic websocket --add-topic kubernetes --add-topic helm \
   --enable-discussions --enable-issues --enable-wiki=false
-gh repo edit Moustafa-Elgammal/agentgw --visibility public --accept-visibility-change-consequences
+gh repo edit Moustafa-Elgammal/gamewarden --visibility public --accept-visibility-change-consequences
 ```
 
 A shorter description for a tighter card: "Let a player's AI agent play your game safely. MCP
 gateway with policy, caps, confirmations, signed backend calls and audit."
 
 The website is the docs site. If the custom domain goes away, use the default Pages URL
-`https://moustafa-elgammal.github.io/agentgw/`.
+`https://moustafa-elgammal.github.io/gamewarden/`.
 
 ## Branch protection on `main`
 
-Require a pull request, the `test`, `lint`, `govulncheck` and `signoff` checks (job names), linear history, no force
+Require a pull request, the `test`, `lint` and `govulncheck` checks (job names), linear history, no force
 push, no deletion, and do not allow admin bypass. Use a ruleset (Settings, Rules) or:
 
 ```bash
-gh api -X PUT repos/Moustafa-Elgammal/agentgw/branches/main/protection --input - <<'JSON'
+gh api -X PUT repos/Moustafa-Elgammal/gamewarden/branches/main/protection --input - <<'JSON'
 {
-  "required_status_checks": {"strict": true, "contexts": ["test", "lint", "govulncheck", "signoff"]},
+  "required_status_checks": {"strict": true, "contexts": ["test", "lint", "govulncheck"]},
   "enforce_admins": true,
   "required_pull_request_reviews": {"required_approving_review_count": 0},
   "restrictions": null,
@@ -63,9 +63,9 @@ every merge.
 ## Security features
 
 ```bash
-gh api -X PUT repos/Moustafa-Elgammal/agentgw/private-vulnerability-reporting
-gh api -X PUT repos/Moustafa-Elgammal/agentgw/vulnerability-alerts
-gh api -X PATCH repos/Moustafa-Elgammal/agentgw --input - <<'JSON'
+gh api -X PUT repos/Moustafa-Elgammal/gamewarden/private-vulnerability-reporting
+gh api -X PUT repos/Moustafa-Elgammal/gamewarden/vulnerability-alerts
+gh api -X PATCH repos/Moustafa-Elgammal/gamewarden --input - <<'JSON'
 {"security_and_analysis": {
   "secret_scanning": {"status": "enabled"},
   "secret_scanning_push_protection": {"status": "enabled"}}}
@@ -92,7 +92,7 @@ audit is clean, then public). The workspace root repository stays private.
 
 ```bash
 gh repo edit Moustafa-Elgammal/tinycity-mock \
-  --description "Fictional city-builder MCP server and REST mock, used as a test game for agentgw. Not a real game." \
+  --description "Fictional city-builder MCP server and REST mock, used as a test game for gamewarden. Not a real game." \
   --add-topic mcp --add-topic mock-server --add-topic test-fixture \
   --add-topic python --add-topic ai-agents
 ```

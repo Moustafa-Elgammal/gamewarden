@@ -89,7 +89,7 @@ func main() {
 		warmup   = flag.Duration("warmup", 0, "extra time run first and left out of the report, so connections and caches are warm")
 		direct   = flag.String("direct-url", "", "send each call straight to the fake city backend at this URL, signed like the gateway signs, instead of through the gateway (to measure what the gateway adds)")
 		directID = flag.String("direct-key-id", "dev-1", "key id for --direct-url signatures")
-		directSc = flag.String("direct-secret", os.Getenv("AGENTGW_SIGNING_SECRET"), "secret for --direct-url signatures (default AGENTGW_SIGNING_SECRET, or dev-secret)")
+		directSc = flag.String("direct-secret", os.Getenv("GAMEWARDEN_SIGNING_SECRET"), "secret for --direct-url signatures (default GAMEWARDEN_SIGNING_SECRET, or dev-secret)")
 		jsonOut  = flag.Bool("json", false, "also print the result as one JSON line starting with JSON")
 	)
 	flag.Parse()

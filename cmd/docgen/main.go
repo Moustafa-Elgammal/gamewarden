@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/docgen"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/docgen"
 )
 
 func main() {

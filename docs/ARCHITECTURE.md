@@ -1,6 +1,6 @@
 # Architecture
 
-agentgw is a stateless gateway. A player's AI agent connects to a per-game endpoint,
+gamewarden is a stateless gateway. A player's AI agent connects to a per-game endpoint,
 every call passes one pipeline, and approved calls reach the studio's backend as signed
 HTTP requests. The gateway holds no game logic.
 
@@ -81,6 +81,6 @@ type Connector interface {
 }
 ```
 
-The Redis-backed `Policy` replaces the in-memory one (`--redis-addr` or `AGENTGW_REDIS_ADDR`)
+The Redis-backed `Policy` replaces the in-memory one (`--redis-addr` or `GAMEWARDEN_REDIS_ADDR`)
 without touching the pipeline. If Redis is unreachable every call is refused with
 `policy_unavailable` and audited as an error. Sensitive tools are refused without asking Redis.

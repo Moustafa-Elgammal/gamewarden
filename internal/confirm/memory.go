@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // Memory is an in-process Store for tests and single-process use.

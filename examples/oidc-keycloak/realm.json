@@ -1,11 +1,11 @@
 {
-  "realm": "agentgw",
+  "realm": "gamewarden",
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
   "clients": [
     {
-      "clientId": "agentgw",
+      "clientId": "gamewarden",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -16,7 +16,7 @@
       "attributes": { "pkce.code.challenge.method": "S256" }
     },
     {
-      "clientId": "agentgw-public",
+      "clientId": "gamewarden-public",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,

@@ -5,7 +5,7 @@
 | Decision | Choice | Notes |
 |---|---|---|
 | License | Apache-2.0 | Patent grant, easy for studios to adopt |
-| Contribution terms | DCO sign-off | No CLA |
+| Contribution terms | Apache-2.0 inbound, no sign-off | No CLA, no DCO |
 | Language | Go | Single static binary, good concurrency |
 | M0 dependencies | Standard library only | Keeps the core auditable |
 | Manifest format | JSON wire format, YAML authoring format (M1) | Both load through `manifest.LoadFile` by extension |
@@ -236,7 +236,7 @@ A shared store is the fix and needs its own entry when the gateway is scaled out
 upload, list and activate versions (PROTOCOL.md).
 
 - **Separate admin key.** Manifest calls are signed with `--admin-key-id` and
-  `AGENTGW_ADMIN_SECRET`, not the player-call key. Whoever holds it decides which tools agents
+  `GAMEWARDEN_ADMIN_SECRET`, not the player-call key. Whoever holds it decides which tools agents
   can call, so a leak of the player key must not reach it. `X-AG-Player` is the acting admin and
   is stored on the version. The endpoints are off when the secret is unset.
 - **The store is the source of truth after the first upload.** `--manifest` only seeds a tenant
@@ -369,7 +369,7 @@ Hardening for a Unity client. All additive: a v1 client works unchanged.
 - **Metrics.** `gateway_calls_total{tool,outcome}` (outcome is `ok` or the denial code, so a failed
   backend shows as `backend_unavailable` and a cut-off call as `outcome_unknown`),
   `gateway_call_duration_seconds{tool}`, `relay_connections`, `relay_calls_total{result}` (`ok`,
-  `denied`, `offline`, `error`), `http_requests_total{route,code}`, `agentgw_build_info{version}`.
+  `denied`, `offline`, `error`), `http_requests_total{route,code}`, `gamewarden_build_info{version}`.
   The pipeline is unchanged: `gateway.WithObserver` and `relay.WithObserver` are optional hooks
   called once per call.
 - **Separate ops listener.** `--ops-addr` (default `127.0.0.1:9090`, empty disables) serves
@@ -411,7 +411,7 @@ Hardening for a Unity client. All additive: a v1 client works unchanged.
 - **Pages not written yet get a placeholder and a warning**, so a build never fails because a
   planned page is missing. The expected list is in the sync script.
 - **Only the landing page (`index.mdx`) and `404.md` are written by hand** under `site/`.
-- **Base path `/agentgw/`**, site URL `https://moustafa-elgammal.github.io/agentgw/`, default
+- **Base path `/gamewarden/`**, site URL `https://moustafa-elgammal.github.io/gamewarden/`, default
   github.io for now (a custom domain later needs a `CNAME` and a new base).
 - **Gates.** `site check` fails on a build warning, a broken internal link
   (`starlight-links-validator`), a missing sitemap or `robots.txt`, or a URL that escapes the base.
@@ -506,7 +506,7 @@ loopback. The studio needs a real one for incidents.
 
 ## Rotating the primary keys without a restart
 
-Until now the key from `--studio-key-id` and `AGENTGW_SIGNING_SECRET` stayed valid for studio
+Until now the key from `--studio-key-id` and `GAMEWARDEN_SIGNING_SECRET` stayed valid for studio
 verification for as long as the process lived, and the same secret signed the gateway's calls to the
 backend. Rotating it meant a restart. Three small additions remove that, all opt in, so nothing
 changes for a deployment that does not use them.
@@ -523,14 +523,14 @@ changes for a deployment that does not use them.
   pointer, so a call in flight finishes with the key it started with and the next call uses the new
   one. A file that fails to parse or has an empty id or secret keeps the current key and logs the
   error. The rotation order is: teach the backend both keys, switch the gateway, then drop the old
-  key from the backend. `AGENTGW_SIGNING_SECRET` is not needed when both `--studio-keys-only` and
+  key from the backend. `GAMEWARDEN_SIGNING_SECRET` is not needed when both `--studio-keys-only` and
   `--backend-key-file` are set.
 - **Visibility.** A reload logs the key ids added and removed (never secrets) and counts as
-  `agentgw_key_reloads_total{kind,result}`, with `kind` one of `studio`, `admin`, `backend` and
+  `gamewarden_key_reloads_total{kind,result}`, with `kind` one of `studio`, `admin`, `backend` and
   `result` one of `ok` or `error`. A failed reload keeps the keys in use.
 
 `pkg/agentsig` is unchanged. The example backend (`examples/city/backend`) accepts a key file
-(`AGENTGW_SIGNING_KEYS_FILE`, JSON `{"id":"secret"}`, re-read when it changes) so it can verify the old
+(`GAMEWARDEN_SIGNING_KEYS_FILE`, JSON `{"id":"secret"}`, re-read when it changes) so it can verify the old
 and the new key during the overlap.
 
 ## Pool and runtime metrics
@@ -547,8 +547,8 @@ and the new key during the overlap.
 - **Go runtime names follow the Prometheus client where one exists.** GC pause time is
   `go_gc_pause_seconds_total` (a counter) instead of the client's summary, because this registry has no
   summaries.
-- **Two alerts.** `AgentgwPostgresPoolSaturated` needs the pool above 90% in use and calls
-  waiting for 5 minutes. `AgentgwGoroutinesGrowing` needs over 1000 goroutines and a steady climb.
+- **Two alerts.** `GamewardenPostgresPoolSaturated` needs the pool above 90% in use and calls
+  waiting for 5 minutes. `GamewardenGoroutinesGrowing` needs over 1000 goroutines and a steady climb.
 
 ## OIDC at consent (M3)
 
@@ -587,7 +587,7 @@ alternative to the link code. It is off unless `--oidc-issuer` is set.
   library does not.
 - **Flags and secrets.** `--oidc-issuer` turns it on. `--oidc-client-id`, `--oidc-player-claim`
   (default `sub`), `--oidc-scopes` and `--oidc-algs` tune it. The client secret and the session
-  secret come only from `AGENTGW_OIDC_CLIENT_SECRET` and `AGENTGW_OIDC_SESSION_SECRET` (at least 32
+  secret come only from `GAMEWARDEN_OIDC_CLIENT_SECRET` and `GAMEWARDEN_OIDC_SESSION_SECRET` (at least 32
   bytes), never from flags. Helm: the `oidc` values, with both secrets read from `existingSecret`.
 - **Fail at start, not at the sign-in button.** The gateway discovers the provider at start and
   refuses to run if a secret is missing, the algorithm list is unsafe, the provider is unreachable
@@ -599,3 +599,21 @@ alternative to the link code. It is off unless `--oidc-issuer` is set.
   a callback without the starting browser's cookie both end without a grant. Also run end to end
   against two real servers: Dex (tutorial 8) and Keycloak (`scripts/oidc-keycloak-check.sh`). Not yet
   tested against a hosted provider.
+
+## The project is renamed to gamewarden
+
+The project was called agentgw. It is now gamewarden, everywhere, before the first release.
+
+- **No aliases.** 0.1.0 is not released, so the old names are not kept beside the new ones. The
+  Go module is `github.com/Moustafa-Elgammal/gamewarden`. Environment variables start with
+  `GAMEWARDEN_`, metrics with `gamewarden_`, alerts with `Gamewarden`. The images are
+  `ghcr.io/moustafa-elgammal/gamewarden` and `gamewarden-bridge`, the Helm chart is
+  `deploy/helm/gamewarden`, the Unity package is `com.gamewarden.relay-client` with the
+  `GameWarden.Relay` namespace, and the site is served under `/gamewarden/`.
+- **State that changes with it.** Redis keys move from the `agentgw:` prefix to `gamewarden:`, so
+  counters, cooldowns and kill switches start empty after an upgrade. The OIDC session key is
+  derived from a new label, so a sign-in in progress during the upgrade has to start again.
+- **Kept on purpose.** The signed request headers (`X-AG-*`) and `pkg/agentsig` stay: they are
+  wire protocol, not the brand, and backends that verify signatures keep working. The Postgres
+  advisory lock key for migrations stays the same number, so replicas from before and after the
+  rename share one lock during a rolling upgrade.

@@ -3,7 +3,7 @@
 # Postgres and Redis and put the real connection string in the Secret.
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: postgres, namespace: agentgw-tutorial }
+metadata: { name: postgres, namespace: gamewarden-tutorial }
 spec:
   replicas: 1
   selector: { matchLabels: { app: postgres } }
@@ -14,26 +14,26 @@ spec:
         - name: postgres
           image: postgres:17-alpine
           env:
-            - { name: POSTGRES_USER, value: agentgw }
-            - { name: POSTGRES_PASSWORD, value: agentgw-dev }
-            - { name: POSTGRES_DB, value: agentgw }
+            - { name: POSTGRES_USER, value: gamewarden }
+            - { name: POSTGRES_PASSWORD, value: gamewarden-dev }
+            - { name: POSTGRES_DB, value: gamewarden }
           ports: [{ containerPort: 5432 }]
           readinessProbe:
-            exec: { command: ["pg_isready", "-U", "agentgw", "-d", "agentgw"] }
+            exec: { command: ["pg_isready", "-U", "gamewarden", "-d", "gamewarden"] }
             periodSeconds: 2
           volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
       volumes: [{ name: data, emptyDir: {} }]
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: postgres, namespace: agentgw-tutorial }
+metadata: { name: postgres, namespace: gamewarden-tutorial }
 spec:
   selector: { app: postgres }
   ports: [{ port: 5432 }]
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: redis, namespace: agentgw-tutorial }
+metadata: { name: redis, namespace: gamewarden-tutorial }
 spec:
   replicas: 1
   selector: { matchLabels: { app: redis } }
@@ -50,7 +50,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: redis, namespace: agentgw-tutorial }
+metadata: { name: redis, namespace: gamewarden-tutorial }
 spec:
   selector: { app: redis }
   ports: [{ port: 6379 }]

@@ -14,7 +14,7 @@ expect() { # expect "text" "needle" : the text must contain the needle
 
 export TUTORIAL_PORT=18104 TUTORIAL_OPS_PORT=19104  # keeps the script off the ports of a demo you already run
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
-dc() { docker compose --progress quiet -p agentgw-t04 -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml "$@"; }
+dc() { docker compose --progress quiet -p gamewarden-t04 -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml "$@"; }
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
 
 step "1. Start the gateway in OAuth mode"

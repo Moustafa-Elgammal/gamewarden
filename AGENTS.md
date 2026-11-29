@@ -1,4 +1,4 @@
-# agentgw: contributor guide
+# gamewarden: contributor guide
 
 Works for people and for coding agents. Claude Code reads it through `CLAUDE.md`.
 
@@ -20,7 +20,7 @@ docker compose run --rm dev bash           # shell in the toolchain container
 docker compose run --rm dev go run ./cmd/gwctl validate examples/city/manifest.yaml
 
 docker compose run --rm site check          # project site (site/): build, warnings are errors, link check
-docker compose run --rm site dev            # preview at http://127.0.0.1:4321/agentgw/
+docker compose run --rm site dev            # preview at http://127.0.0.1:4321/gamewarden/
 docker compose up --build                  # gateway (dev API on 127.0.0.1:8080) + fake city backend
 docker compose down
 ```
@@ -37,9 +37,9 @@ Shortcuts: `make docker-test`, `docker-vet`, `docker-fmt`, `docker-lint`, `docke
 Images (see `Dockerfile`): `dev` (golang + gcc for -race + govulncheck + golangci-lint),
 `gateway` and `city-backend` (distroless, non-root, static binaries). Source is mounted into
 `dev`; module and build caches live in named volumes. Published ports bind to 127.0.0.1 only.
-The signing secret comes from `AGENTGW_SIGNING_SECRET` (default `dev-secret`, dev only).
+The signing secret comes from `GAMEWARDEN_SIGNING_SECRET` (default `dev-secret`, dev only).
 
-Go 1.26 (see `go.mod`; the `toolchain` line pins the patch release CI uses. Bump it when `make vuln` or CI reports a standard library fix). Module path: `github.com/Moustafa-Elgammal/agentgw`.
+Go 1.26 (see `go.mod`; the `toolchain` line pins the patch release CI uses. Bump it when `make vuln` or CI reports a standard library fix). Module path: `github.com/Moustafa-Elgammal/gamewarden`.
 
 Tests that need other services (Postgres, Redis in M2) get their own compose services; never
 require a host install.
@@ -72,7 +72,7 @@ transport is stateless on purpose: identity is resolved per request, never carri
    the PR and an entry in `docs/DECISIONS.md`, and ask first.
 7. Compatibility changes (manifest format, signed request, policy semantics) get an entry in
    `docs/DECISIONS.md` first.
-8. Sign off commits (`git commit -s`). No third-party or proprietary material anywhere (no real game, company or customer data).
+8. No third-party or proprietary material anywhere (no real game, company or customer data).
 9. Anything that needs a service or tool gets a Dockerfile target or compose service. Never ask
    the user to install it on the host.
 
@@ -82,11 +82,11 @@ M10: `internal/switchapi` (admin-signed kill switches), `--max-scope`, `internal
 
 M6: `internal/obs` (metrics, `--ops-addr`), SSRF-safe connector (`--backend-allow-private`), `deploy/` (Helm, Grafana, alerts), `docs/RUNBOOK.md`, `test/load`. Check deploy files with `make deploy-check`.
 
-M5: `internal/relay` (Hub, signed tickets, `Handler`, `MintHandler`, `Bus` with Memory and `redisbus`, contract suite `bustest`), `backend: relay` tools via `connector.Mux`; enabled by `AGENTGW_RELAY_SECRET`. Decisions in `docs/DECISIONS.md`.
+M5: `internal/relay` (Hub, signed tickets, `Handler`, `MintHandler`, `Bus` with Memory and `redisbus`, contract suite `bustest`), `backend: relay` tools via `connector.Mux`; enabled by `GAMEWARDEN_RELAY_SECRET`. Decisions in `docs/DECISIONS.md`.
 
 M4 so far: versioned manifests (`internal/manifeststore`, memory plus `pgstore`), hot swap in
 `gateway.Service.SetManifest`, and admin-signed `/v1/studio/manifest` endpoints (separate admin key,
-`AGENTGW_ADMIN_SECRET`). Key rotation for studio and admin keys is done (key files, SIGHUP). The activity feed is done (`internal/activity`, `internal/audit` Store and `pgstore`, `--audit-retention`): a player feed on the studio key and an admin feed on the admin key. M4 exit criterion met. The M3 notes below still apply.
+`GAMEWARDEN_ADMIN_SECRET`). Key rotation for studio and admin keys is done (key files, SIGHUP). The activity feed is done (`internal/activity`, `internal/audit` Store and `pgstore`, `--audit-retention`): a player feed on the studio key and an admin feed on the admin key. M4 exit criterion met. The M3 notes below still apply.
 
 M0 to M2 are done. Pipeline and signing; MCP endpoint (`internal/mcpserver`, stateless streamable
 HTTP); JSON or YAML manifests; conformance suite v0 (`test/conformance`); kill switches
@@ -94,7 +94,7 @@ HTTP); JSON or YAML manifests; conformance suite v0 (`test/conformance`); kill s
 confirmations for tools with `confirm: true` (`internal/confirm`, Postgres store `pgstore`,
 `--postgres-url`; flow in `docs/DECISIONS.md`). New policy or confirmation stores must pass
 `policytest.Run` or `confirmtest.Run`. The `dev` service starts `redis` and `postgres` and sets
-`AGENTGW_TEST_REDIS_ADDR` and `AGENTGW_TEST_POSTGRES_URL`; those tests skip without them, CI runs
+`GAMEWARDEN_TEST_REDIS_ADDR` and `GAMEWARDEN_TEST_POSTGRES_URL`; those tests skip without them, CI runs
 them with service containers.
 
 M3 progress: the auth store (`internal/auth`, memory plus `internal/auth/pgstore` for Postgres),

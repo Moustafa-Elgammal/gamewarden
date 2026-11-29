@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifeststore"
-	"github.com/Moustafa-Elgammal/agentgw/internal/manifeststore/storetest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore/storetest"
 )
 
 func TestMemoryContract(t *testing.T) {

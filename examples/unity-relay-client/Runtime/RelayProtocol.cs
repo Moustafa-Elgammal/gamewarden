@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 
-namespace AgentGw.Relay
+namespace GameWarden.Relay
 {
     /// <summary>Relay wire protocol constants. See docs/PROTOCOL.md, "Relay".</summary>
     public static class RelayProtocol

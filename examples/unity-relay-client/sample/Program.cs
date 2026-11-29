@@ -6,7 +6,7 @@
 //   TICKET_URL    an HTTP endpoint of your backend that returns {"ticket":"..."} (used on every
 //                 connect, so reconnects get a fresh ticket)
 using System.Text.Json;
-using AgentGw.Relay;
+using GameWarden.Relay;
 
 var url = Environment.GetEnvironmentVariable("RELAY_URL") ?? "ws://127.0.0.1:8080/v1/relay/connect";
 var fixedTicket = Environment.GetEnvironmentVariable("RELAY_TICKET");

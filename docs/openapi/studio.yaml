@@ -2,7 +2,7 @@
 # this file lists every route the handlers register, and nothing else.
 openapi: 3.1.0
 info:
-  title: agentgw studio, admin and relay API
+  title: gamewarden studio, admin and relay API
   version: 0.1.0
   summary: The HTTP endpoints a game studio's backend and game client call on the gateway.
   description: |
@@ -504,7 +504,7 @@ paths:
         The studio backend hands the ticket to the game client, which opens the WebSocket with it.
         The signed `X-AG-Player` is the player. The ticket is signed with the relay secret and valid for
         `--relay-ticket-ttl` (60 seconds by default). It can be reused until it expires, and a newer
-        socket for the same player replaces the older one. Not mounted unless `AGENTGW_RELAY_SECRET` is set.
+        socket for the same player replaces the older one. Not mounted unless `GAMEWARDEN_RELAY_SECRET` is set.
       security: [{studioSignature: []}]
       parameters:
         - $ref: '#/components/parameters/KeyId'
@@ -728,7 +728,7 @@ components:
       in: header
       name: X-AG-Signature
       description: |
-        The same scheme, signed with the admin key (`--admin-key-id`, secret `AGENTGW_ADMIN_SECRET`), which
+        The same scheme, signed with the admin key (`--admin-key-id`, secret `GAMEWARDEN_ADMIN_SECRET`), which
         must differ from the studio key. `X-AG-Player` names the acting admin.
     relayTicket:
       type: http

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/bodylimit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/bodylimit"
 )
 
 func TestMiddleware(t *testing.T) {

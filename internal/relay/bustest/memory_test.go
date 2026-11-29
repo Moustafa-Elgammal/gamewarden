@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/relay"
-	"github.com/Moustafa-Elgammal/agentgw/internal/relay/bustest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/relay/bustest"
 )
 
 func TestMemoryBus(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // Reservation is a pending claim against daily caps. Pass it to Settle. The

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 // directRoute is how the gateway maps a tool of examples/city/manifest.yaml onto the fake city

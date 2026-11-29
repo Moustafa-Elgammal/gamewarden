@@ -11,17 +11,17 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit"
-	"github.com/Moustafa-Elgammal/agentgw/internal/audit/auditest"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit/auditest"
 )
 
 // These tests need a real Postgres: docker compose run --rm dev starts one and sets
-// AGENTGW_TEST_POSTGRES_URL. Without it they skip. Each test gets its own schema.
+// GAMEWARDEN_TEST_POSTGRES_URL. Without it they skip. Each test gets its own schema.
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	url := os.Getenv("AGENTGW_TEST_POSTGRES_URL")
+	url := os.Getenv("GAMEWARDEN_TEST_POSTGRES_URL")
 	if url == "" {
-		t.Skip("AGENTGW_TEST_POSTGRES_URL not set; run through docker compose run --rm dev")
+		t.Skip("GAMEWARDEN_TEST_POSTGRES_URL not set; run through docker compose run --rm dev")
 	}
 	ctx := context.Background()
 	b := make([]byte, 6)

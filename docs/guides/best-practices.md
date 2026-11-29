@@ -116,7 +116,7 @@ that player a way to talk to every other player's agent.
   The admin key signs manifest uploads and the admin feed. Give them different secrets, so a leak of
   one cannot change what agents may call.
 - **Secrets live in a secret manager**, passed as environment variables
-  (`AGENTGW_SIGNING_SECRET`, `AGENTGW_ADMIN_SECRET`, `AGENTGW_RELAY_SECRET`). Never in a manifest,
+  (`GAMEWARDEN_SIGNING_SECRET`, `GAMEWARDEN_ADMIN_SECRET`, `GAMEWARDEN_RELAY_SECRET`). Never in a manifest,
   a flag, a Helm values file or the repository.
 - **Rotate on a schedule.** Rotation has no downtime: add the new key to the key file, send
   SIGHUP, switch the signing side, remove the old key. The steps are in the

@@ -164,8 +164,8 @@ These flags are **not wired yet** (they need the verifier below; see "What is bu
 |---|---|
 | `--oidc-issuer` | The IdP's issuer URL. Setting it turns the feature on |
 | `--oidc-client-id` | The client id registered at the IdP |
-| `AGENTGW_OIDC_CLIENT_SECRET` | The client secret. Environment only, never a flag. Empty means a public client (PKCE only) |
-| `AGENTGW_OIDC_SESSION_SECRET` | At least 32 random bytes sealing the session cookie. Share it across replicas |
+| `GAMEWARDEN_OIDC_CLIENT_SECRET` | The client secret. Environment only, never a flag. Empty means a public client (PKCE only) |
+| `GAMEWARDEN_OIDC_SESSION_SECRET` | At least 32 random bytes sealing the session cookie. Share it across replicas |
 | `--oidc-player-claim` | The claim holding the player id. Default `sub` |
 | `--oidc-scopes` | Extra scopes besides `openid` |
 

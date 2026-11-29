@@ -14,7 +14,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // Token lifetimes and limits.

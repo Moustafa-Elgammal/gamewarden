@@ -2,16 +2,16 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ include "agentgw.fullname" . }}
+  name: {{ include "gamewarden.fullname" . }}
   labels:
-    {{- include "agentgw.labels" . | nindent 4 }}
+    {{- include "gamewarden.labels" . | nindent 4 }}
     {{- with .Values.serviceMonitor.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
 spec:
   selector:
     matchLabels:
-      {{- include "agentgw.selectorLabels" . | nindent 6 }}
+      {{- include "gamewarden.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: ops
   endpoints:
     - port: ops

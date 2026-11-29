@@ -51,10 +51,10 @@ func TestBuildOIDC(t *testing.T) {
 			return oidcOptions{Issuer: i, ClientID: "gw", Scopes: "openid profile", AllowHTTP: true}
 		}, good.URL, "client-secret", goodSession, false, nil},
 		{"missing client id", func(i string) oidcOptions { return oidcOptions{Issuer: i, AllowHTTP: true} }, good.URL, "client-secret", goodSession, true, []string{"--oidc-client-id"}},
-		{"missing client secret", func(i string) oidcOptions { return oidcOptions{Issuer: i, ClientID: "gw", AllowHTTP: true} }, good.URL, "", goodSession, true, []string{"AGENTGW_OIDC_CLIENT_SECRET"}},
-		{"missing session secret", func(i string) oidcOptions { return oidcOptions{Issuer: i, ClientID: "gw", AllowHTTP: true} }, good.URL, "client-secret", "", true, []string{"AGENTGW_OIDC_SESSION_SECRET", "32 bytes"}},
-		{"short session secret", func(i string) oidcOptions { return oidcOptions{Issuer: i, ClientID: "gw", AllowHTTP: true} }, good.URL, "client-secret", "too-short", true, []string{"AGENTGW_OIDC_SESSION_SECRET"}},
-		{"all problems at once", func(i string) oidcOptions { return oidcOptions{Issuer: i, AllowHTTP: true} }, good.URL, "", "", true, []string{"--oidc-client-id", "AGENTGW_OIDC_CLIENT_SECRET", "AGENTGW_OIDC_SESSION_SECRET"}},
+		{"missing client secret", func(i string) oidcOptions { return oidcOptions{Issuer: i, ClientID: "gw", AllowHTTP: true} }, good.URL, "", goodSession, true, []string{"GAMEWARDEN_OIDC_CLIENT_SECRET"}},
+		{"missing session secret", func(i string) oidcOptions { return oidcOptions{Issuer: i, ClientID: "gw", AllowHTTP: true} }, good.URL, "client-secret", "", true, []string{"GAMEWARDEN_OIDC_SESSION_SECRET", "32 bytes"}},
+		{"short session secret", func(i string) oidcOptions { return oidcOptions{Issuer: i, ClientID: "gw", AllowHTTP: true} }, good.URL, "client-secret", "too-short", true, []string{"GAMEWARDEN_OIDC_SESSION_SECRET"}},
+		{"all problems at once", func(i string) oidcOptions { return oidcOptions{Issuer: i, AllowHTTP: true} }, good.URL, "", "", true, []string{"--oidc-client-id", "GAMEWARDEN_OIDC_CLIENT_SECRET", "GAMEWARDEN_OIDC_SESSION_SECRET"}},
 		{"alg none is refused", func(i string) oidcOptions {
 			return oidcOptions{Issuer: i, ClientID: "gw", Algs: "none", AllowHTTP: true}
 		}, good.URL, "client-secret", goodSession, true, []string{"not allowed"}},

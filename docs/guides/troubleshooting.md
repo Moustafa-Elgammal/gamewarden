@@ -139,7 +139,7 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Symptom:** A relay tool says the game client is offline.
 - **Likely cause:** The player has no open socket on any replica, or the relay is off.
 - **Check:** The startup log `relay` shows `enabled=true`. `relay_connections` shows sockets per replica.
-- **Fix:** The player opens the game. Make sure the client got a ticket and connects with it. All replicas must share one Redis and one `AGENTGW_RELAY_SECRET`.
+- **Fix:** The player opens the game. Make sure the client got a ticket and connects with it. All replicas must share one Redis and one `GAMEWARDEN_RELAY_SECRET`.
 
 ### `client_busy`
 
@@ -236,7 +236,7 @@ These come back as `{"error":"<code>"}` with an HTTP status to your backend, not
 ### `invalid_ticket` (401)
 
 - **Likely cause:** the relay ticket expired (60 seconds), was signed with another relay secret, or is malformed.
-- **Fix:** mint a new ticket just before connecting. All replicas must share `AGENTGW_RELAY_SECRET`.
+- **Fix:** mint a new ticket just before connecting. All replicas must share `GAMEWARDEN_RELAY_SECRET`.
 
 ### `invalid_request` (400 or 413)
 
@@ -274,7 +274,7 @@ error.
 ### The gateway will not start with OIDC on
 
 **Cause:** the gateway checks everything at start. The message names the problem: a missing
-`AGENTGW_OIDC_CLIENT_SECRET`, a session secret under 32 bytes, an unsafe `--oidc-algs` (`none` and
+`GAMEWARDEN_OIDC_CLIENT_SECRET`, a session secret under 32 bytes, an unsafe `--oidc-algs` (`none` and
 the HS family are refused), `--oidc-issuer` with `--dev-auth`, an issuer that is not `https` (use
 `--oidc-allow-insecure-http` only for a loopback test provider), or discovery failing.
 **Check:** `curl <issuer>/.well-known/openid-configuration`. Its `issuer` field must equal
@@ -306,7 +306,7 @@ provider's status.
 
 **Cause:** the sign-in session was missing, expired (a few minutes), already used, or from another
 browser. Pressing back and reloading the callback also counts as a second use. **Fix:** start again
-from the agent. With several replicas, every replica must have the same `AGENTGW_OIDC_SESSION_SECRET`.
+from the agent. With several replicas, every replica must have the same `GAMEWARDEN_OIDC_SESSION_SECRET`.
 
 ## Still stuck
 

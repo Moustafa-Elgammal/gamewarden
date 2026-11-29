@@ -62,22 +62,22 @@ type PoolStats struct {
 
 // RegisterPgxPool adds Postgres pool metrics, refreshed at every scrape from stats:
 //
-//	agentgw_pgx_pool_acquired_conns, _idle_conns, _total_conns, _max_conns   gauges
-//	agentgw_pgx_pool_acquire_total                                           counter
-//	agentgw_pgx_pool_empty_acquire_total                                     counter (waited for a connection)
-//	agentgw_pgx_pool_canceled_acquire_total                                  counter
-//	agentgw_pgx_pool_acquire_duration_seconds_total                          counter (time spent acquiring)
+//	gamewarden_pgx_pool_acquired_conns, _idle_conns, _total_conns, _max_conns   gauges
+//	gamewarden_pgx_pool_acquire_total                                           counter
+//	gamewarden_pgx_pool_empty_acquire_total                                     counter (waited for a connection)
+//	gamewarden_pgx_pool_canceled_acquire_total                                  counter
+//	gamewarden_pgx_pool_acquire_duration_seconds_total                          counter (time spent acquiring)
 //
 // Saturation is acquired / max near 1 together with a rising empty_acquire rate.
 func RegisterPgxPool(r *Registry, stats func() PoolStats) {
-	acquired := r.NewGauge("agentgw_pgx_pool_acquired_conns", "Postgres connections in use by a query now.")
-	idle := r.NewGauge("agentgw_pgx_pool_idle_conns", "Postgres connections open and idle.")
-	total := r.NewGauge("agentgw_pgx_pool_total_conns", "Postgres connections open (in use, idle or being built).")
-	maxc := r.NewGauge("agentgw_pgx_pool_max_conns", "Largest number of Postgres connections the pool may open.")
-	acq := r.NewCounter("agentgw_pgx_pool_acquire_total", "Successful connection acquires.")
-	empty := r.NewCounter("agentgw_pgx_pool_empty_acquire_total", "Acquires that waited because no connection was idle.")
-	canceled := r.NewCounter("agentgw_pgx_pool_canceled_acquire_total", "Acquires abandoned because their context ended.")
-	dur := r.NewCounter("agentgw_pgx_pool_acquire_duration_seconds_total", "Total time spent acquiring connections, in seconds.")
+	acquired := r.NewGauge("gamewarden_pgx_pool_acquired_conns", "Postgres connections in use by a query now.")
+	idle := r.NewGauge("gamewarden_pgx_pool_idle_conns", "Postgres connections open and idle.")
+	total := r.NewGauge("gamewarden_pgx_pool_total_conns", "Postgres connections open (in use, idle or being built).")
+	maxc := r.NewGauge("gamewarden_pgx_pool_max_conns", "Largest number of Postgres connections the pool may open.")
+	acq := r.NewCounter("gamewarden_pgx_pool_acquire_total", "Successful connection acquires.")
+	empty := r.NewCounter("gamewarden_pgx_pool_empty_acquire_total", "Acquires that waited because no connection was idle.")
+	canceled := r.NewCounter("gamewarden_pgx_pool_canceled_acquire_total", "Acquires abandoned because their context ended.")
+	dur := r.NewCounter("gamewarden_pgx_pool_acquire_duration_seconds_total", "Total time spent acquiring connections, in seconds.")
 	r.OnScrape(func() {
 		s := stats()
 		acquired.Set(float64(s.Acquired))
@@ -98,14 +98,14 @@ type RedisPoolStats struct {
 }
 
 // RegisterRedisPool adds Redis pool metrics, refreshed at every scrape from stats:
-// agentgw_redis_pool_total_conns and _idle_conns (gauges), and _hits_total, _misses_total and
+// gamewarden_redis_pool_total_conns and _idle_conns (gauges), and _hits_total, _misses_total and
 // _timeouts_total (counters). A rising timeouts counter means the pool is too small.
 func RegisterRedisPool(r *Registry, stats func() RedisPoolStats) {
-	total := r.NewGauge("agentgw_redis_pool_total_conns", "Redis connections open.")
-	idle := r.NewGauge("agentgw_redis_pool_idle_conns", "Redis connections open and idle.")
-	hits := r.NewCounter("agentgw_redis_pool_hits_total", "Times an idle Redis connection was found.")
-	misses := r.NewCounter("agentgw_redis_pool_misses_total", "Times no idle Redis connection was found and one was dialed.")
-	timeouts := r.NewCounter("agentgw_redis_pool_timeouts_total", "Times waiting for a Redis connection timed out.")
+	total := r.NewGauge("gamewarden_redis_pool_total_conns", "Redis connections open.")
+	idle := r.NewGauge("gamewarden_redis_pool_idle_conns", "Redis connections open and idle.")
+	hits := r.NewCounter("gamewarden_redis_pool_hits_total", "Times an idle Redis connection was found.")
+	misses := r.NewCounter("gamewarden_redis_pool_misses_total", "Times no idle Redis connection was found and one was dialed.")
+	timeouts := r.NewCounter("gamewarden_redis_pool_timeouts_total", "Times waiting for a Redis connection timed out.")
 	r.OnScrape(func() {
 		s := stats()
 		total.Set(float64(s.Total))

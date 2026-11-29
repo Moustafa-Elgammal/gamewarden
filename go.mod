@@ -1,4 +1,4 @@
-module github.com/Moustafa-Elgammal/agentgw
+module github.com/Moustafa-Elgammal/gamewarden
 
 go 1.26.0
 

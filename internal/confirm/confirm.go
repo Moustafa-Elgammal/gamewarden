@@ -16,7 +16,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
 // TTL is how long a confirmation stays usable after it is requested.

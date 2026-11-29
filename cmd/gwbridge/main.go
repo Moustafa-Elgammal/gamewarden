@@ -15,7 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Moustafa-Elgammal/agentgw/internal/bridge"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/bridge"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".

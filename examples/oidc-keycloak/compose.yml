@@ -29,7 +29,7 @@ services:
     depends_on:
       keycloak: { condition: service_started }
     command:
-      - --manifest=/etc/agentgw/manifest.yaml
+      - --manifest=/etc/gamewarden/manifest.yaml
       - --backend-url=http://city-backend:9090
       - --backend-allow-private
       - --addr=0.0.0.0:8080
@@ -37,12 +37,12 @@ services:
       - --ops-addr=0.0.0.0:9091
       - --public-url=http://127.0.0.1:${KC_GW_PORT:-18109}
       - --tenant=city
-      - --oidc-issuer=http://127.0.0.1:15557/realms/agentgw
+      - --oidc-issuer=http://127.0.0.1:15557/realms/gamewarden
       - --oidc-allow-insecure-http
-      - --oidc-client-id=${KC_CLIENT_ID:-agentgw}
+      - --oidc-client-id=${KC_CLIENT_ID:-gamewarden}
       - --oidc-public-client=${KC_PUBLIC:-false}
       - --oidc-player-claim=preferred_username
       - --oidc-scopes=openid profile
     environment:
-      - AGENTGW_OIDC_CLIENT_SECRET=${KC_SECRET-dev-oidc-client-secret}
-      - AGENTGW_OIDC_SESSION_SECRET=dev-only-session-secret-0123456789abcdef-0123456789
+      - GAMEWARDEN_OIDC_CLIENT_SECRET=${KC_SECRET-dev-oidc-client-secret}
+      - GAMEWARDEN_OIDC_SESSION_SECRET=dev-only-session-secret-0123456789abcdef-0123456789
