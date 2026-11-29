@@ -56,7 +56,7 @@ Public history is permanent and indexed, so do this first.
 | `ci.yml` (exists) | format, vet, tests, build |
 | `lint.yml` | golangci-lint, on PR |
 | `vuln.yml` | govulncheck on PR and weekly schedule |
-| `codeql.yml` | CodeQL for Go, weekly and on PR |
+| `codeql.yml` | CodeQL for Go, on PR and push to main |
 | `release.yml` | on tag `v*`: build, test, publish |
 
 Pin third party actions by commit SHA. Keep `permissions: contents: read` by default and grant

@@ -1,7 +1,7 @@
 name: guides
 
 # Runs the commands of every tutorial against the compose stack, so a guide that stops working
-# fails the build. Also on a weekly schedule, to catch drift from outside (base images, Docker).
+# fails the build.
 on:
   pull_request:
     paths:
@@ -9,8 +9,6 @@ on:
       - "docs/guides/**"
       - "examples/**"
       - ".github/workflows/guides.yml"
-  schedule:
-    - cron: "17 5 * * 3"
   workflow_dispatch:
 
 permissions:
