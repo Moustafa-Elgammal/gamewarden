@@ -58,7 +58,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - id: syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - name: Binaries, checksums, archive SBOMs and signatures
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
@@ -101,13 +102,15 @@ jobs:
           subject-name: ghcr.io/moustafa-elgammal/gamewarden
           subject-digest: ${{ steps.push-gamewarden.outputs.digest }}
           push-to-registry: true
+      # syft writes the SBOM and gh attaches it to the release directly. --clobber makes a rerun safe.
       - name: SBOM for gamewarden
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ghcr.io/moustafa-elgammal/gamewarden@${{ steps.push-gamewarden.outputs.digest }}
-          format: spdx-json
-          output-file: gamewarden-image.spdx.json
-          upload-release-assets: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/moustafa-elgammal/gamewarden@${{ steps.push-gamewarden.outputs.digest }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          "$SYFT" "$IMAGE" -o spdx-json=gamewarden-image.spdx.json
+          gh release upload "$GITHUB_REF_NAME" gamewarden-image.spdx.json --clobber
 
       - id: meta-gamewarden-bridge
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -135,10 +138,12 @@ jobs:
           subject-name: ghcr.io/moustafa-elgammal/gamewarden-bridge
           subject-digest: ${{ steps.push-gamewarden-bridge.outputs.digest }}
           push-to-registry: true
+      # syft writes the SBOM and gh attaches it to the release directly. --clobber makes a rerun safe.
       - name: SBOM for gamewarden-bridge
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ghcr.io/moustafa-elgammal/gamewarden-bridge@${{ steps.push-gamewarden-bridge.outputs.digest }}
-          format: spdx-json
-          output-file: gamewarden-bridge-image.spdx.json
-          upload-release-assets: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/moustafa-elgammal/gamewarden-bridge@${{ steps.push-gamewarden-bridge.outputs.digest }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          "$SYFT" "$IMAGE" -o spdx-json=gamewarden-bridge-image.spdx.json
+          gh release upload "$GITHUB_REF_NAME" gamewarden-bridge-image.spdx.json --clobber
