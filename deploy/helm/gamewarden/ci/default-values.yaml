@@ -1,0 +1,8 @@
+existingSecret: gamewarden-credentials
+manifest: |
+  version: 1
+  tools:
+    - name: get_state
+      description: State.
+      tier: read
+      http: {method: GET, url: /state}
