@@ -89,6 +89,49 @@ services:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }
 
+  # HTTPS front for the gateway: https://gamewarden.test or https://localhost (loopback
+  # only, self-signed; map the domain to 127.0.0.1 in /etc/hosts). If 443 is
+  # taken, pick another host port: GAMEWARDEN_HTTPS_PORT=8443 docker compose up.
+  # tls-cert makes the certificate in the tls-certs volume; https (nginx) terminates
+  # TLS and proxies to gateway:8080. Config: deploy/nginx/gateway.conf. Trust the certificate
+  # or use curl -k; export it with:
+  #   docker compose cp https:/etc/nginx/certs/tls.crt ./gamewarden-dev.crt
+  # The certificate is for GAMEWARDEN_TLS_DOMAIN (default gamewarden.test) plus localhost,
+  # host.docker.internal, gateway and 127.0.0.1. It is made again when the domain changes.
+  tls-cert:
+    image: alpine/openssl:3.5.4
+    environment:
+      - TLS_DOMAIN=${GAMEWARDEN_TLS_DOMAIN:-gamewarden.test}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        test -s /certs/tls.key &&
+        openssl x509 -in /certs/tls.crt -noout -checkhost "$$TLS_DOMAIN" 2>/dev/null | grep -q "does match"
+        && exit 0;
+        openssl req -x509 -newkey rsa:2048 -nodes -days 825
+        -keyout /certs/tls.key -out /certs/tls.crt -subj "/CN=$$TLS_DOMAIN"
+        -addext "subjectAltName=DNS:$$TLS_DOMAIN,DNS:localhost,DNS:host.docker.internal,DNS:gateway,IP:127.0.0.1"
+        && chmod 600 /certs/tls.key
+    volumes:
+      - tls-certs:/certs
+
+  https:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./deploy/nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - tls-certs:/etc/nginx/certs:ro
+    ports:
+      - "127.0.0.1:${GAMEWARDEN_HTTPS_PORT:-443}:443"
+    # Containers on the compose network reach it by the certificate's name too.
+    networks:
+      default:
+        aliases:
+          - ${GAMEWARDEN_TLS_DOMAIN:-gamewarden.test}
+    depends_on:
+      tls-cert: { condition: service_completed_successfully }
+      gateway: { condition: service_started }
+
   # Load and soak driver (needs the gateway running with --dev-auth):
   #   docker compose up -d --build gateway
   #   docker compose run --rm load --url http://gateway:8080 --duration 30s --rate 200
@@ -279,6 +322,7 @@ services:
 
 volumes:
   pg-data:
+  tls-certs:
   go-mod:
   go-build:
   site-node-modules:

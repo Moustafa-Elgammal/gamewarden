@@ -53,6 +53,16 @@ example `invalid_arguments`, `rate_limited`, `daily_amount_cap`, `cooldown` or `
 The agent can read it and correct itself. The demo runs with `--dev-auth`, which trusts a
 header and must stay on loopback. Real deployments use OAuth (see the docs).
 
+The same stack also serves HTTPS on `https://gamewarden.test` and `https://localhost`
+(port 443; set `GAMEWARDEN_HTTPS_PORT` to use another host port). Point the domain at your machine
+with a `127.0.0.1 gamewarden.test` line in `/etc/hosts`, or pick another name with
+`GAMEWARDEN_TLS_DOMAIN`. An nginx service (`https`, config in `deploy/nginx/gateway.conf`)
+terminates TLS with a self-signed certificate that the `tls-cert` service creates in the
+`tls-certs` volume, and creates again when the domain changes. Use `curl -k`, or export the
+certificate with `docker compose cp https:/etc/nginx/certs/tls.crt ./gamewarden-dev.crt` and
+trust it. A container, such as the MCP bridge, can mount the volume and set
+`SSL_CERT_FILE=/certs/tls.crt`. Step by step: [docs/guides/local-https.md](docs/guides/local-https.md).
+
 Run the tests: `docker compose run --rm dev make test`. To connect Claude Desktop, see
 [docs/CLAUDE-DESKTOP.md](docs/CLAUDE-DESKTOP.md).
 

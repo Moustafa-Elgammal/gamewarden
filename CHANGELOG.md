@@ -7,6 +7,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Added
+
+- Local HTTPS for the compose stack: an nginx `https` service on `https://gamewarden.test` (port
+  443, `GAMEWARDEN_HTTPS_PORT`) with a self-signed certificate from the `tls-cert` service
+  (`GAMEWARDEN_TLS_DOMAIN`), and a guide on the local domain, copying and trusting the
+  certificate, and reaching it from containers.
+
 ## [0.1.0] - 2026-11-29
 
 First public release.

@@ -28,3 +28,6 @@ site/src/content/docs/project/*
 /bench-results/
 site/audit/node_modules/
 site/audit/out/
+
+# dev TLS certificate exported from the https service (docs/guides/local-https.md)
+/gamewarden-dev.crt
