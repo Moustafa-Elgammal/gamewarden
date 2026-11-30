@@ -76,7 +76,8 @@ undone by deleting it: publish `v0.1.1` and mark the bad release as a pre-releas
 ## Not covered by any local check
 
 - The release workflow itself, and every action version Dependabot bumped.
-- Unity players other than macOS (mobile, Windows, WebGL). The editor and Mono and IL2CPP macOS
-  players are covered by `examples/unity-relay-client/E2E~/unity/run.sh` and `player.sh`, which
-  need a Unity license and so are not in CI.
+- Unity mobile and Windows players, and WebGL in browsers other than Chromium. The editor, Mono
+  and IL2CPP macOS players and a WebGL player in headless Chromium are covered by
+  `examples/unity-relay-client/E2E~/unity/run.sh`, `player.sh` and `webgl.sh`, which need a Unity
+  license and so are not in CI.
 - A first-time reader following the guides without help.

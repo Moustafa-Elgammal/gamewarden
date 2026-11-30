@@ -44,6 +44,7 @@ The gateway server.
 | `--public-url` | string | `http://127.0.0.1:8080` | public base URL of this gateway: the OAuth issuer, and the MCP resource is &lt;public-url&gt;/mcp |
 | `--redis-addr` | string | from `GAMEWARDEN_REDIS_ADDR` | Redis address for the shared policy store (default: in-memory, single process) |
 | `--register-per-hour` | int | 10 | client registrations allowed per hour per client address (negative disables) |
+| `--relay-allowed-origins` | string | from `GAMEWARDEN_RELAY_ALLOWED_ORIGINS` | comma separated browser origins allowed to open the relay socket, for Unity WebGL games: hosts (game.example, *.game.example) or scheme://host[:port]. Native clients send no Origin and need none. Empty allows same origin only |
 | `--relay-max-frames-per-sec` | int | 100 | frames per second one game client may send before its socket is closed (burst is twice this) |
 | `--relay-max-in-flight` | int | 8 | calls that may wait on one player's game client at once; more get the denied result client_busy |
 | `--relay-ticket-ttl` | duration | 60s | how long a relay ticket stays valid (secret: GAMEWARDEN_RELAY_SECRET; unset disables the relay) |
@@ -61,6 +62,7 @@ Environment variables:
 | `GAMEWARDEN_MAX_SCOPE` | Default of `--max-scope`. |
 | `GAMEWARDEN_POSTGRES_URL` | Default of `--postgres-url`. |
 | `GAMEWARDEN_REDIS_ADDR` | Default of `--redis-addr`. |
+| `GAMEWARDEN_RELAY_ALLOWED_ORIGINS` | Default of `--relay-allowed-origins`. |
 | `GAMEWARDEN_RELAY_SECRET` | Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`. |
 | `GAMEWARDEN_SIGNING_SECRET` | Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`). |
 

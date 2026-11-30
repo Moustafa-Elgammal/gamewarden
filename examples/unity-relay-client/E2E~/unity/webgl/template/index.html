@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>gamewarden relay WebGL test</title>
+</head>
+<body style="margin:0;background:#222">
+  <!-- Minimal page for E2E~/unity/webgl.sh: loads the player and keeps its instance on window,
+       so the browser driver can call unityInstance.SendMessage. -->
+  <canvas id="unity-canvas" width="320" height="240" tabindex="-1"></canvas>
+  <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+  <script>
+    createUnityInstance(document.querySelector("#unity-canvas"), {
+      dataUrl: "Build/{{{ DATA_FILENAME }}}",
+      frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+      codeUrl: "Build/{{{ CODE_FILENAME }}}",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    }).then(function (instance) {
+      window.unityInstance = instance;
+      console.log("[page] unity loaded");
+    }).catch(function (err) {
+      console.error("[page] unity failed: " + err);
+    });
+  </script>
+</body>
+</html>

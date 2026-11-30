@@ -115,7 +115,8 @@ with a ticket your backend mints. Calls go down that socket. See the relay secti
 [PROTOCOL.md](../PROTOCOL.md) and [tutorial 10](../tutorials/10-connect-a-unity-game-through-the-relay.md).
 There is a C# client packaged for the Unity Package Manager (install it from the git URL in its
 README), with a sample that runs against the real gateway in the Unity 6.3 editor and in Mono and
-IL2CPP macOS players. Mobile, Windows and WebGL players have not been tried yet.
+IL2CPP macOS players, and in a WebGL player in headless Chromium (list your page's origin in
+`--relay-allowed-origins`). Mobile and Windows players have not been tried yet.
 
 ### Which backend languages are supported?
 

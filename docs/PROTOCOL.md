@@ -259,6 +259,11 @@ A ticket lives 60 seconds, is signed with the relay secret and names tenant and 
 expired ticket gives `401 {"error":"invalid_ticket"}` before any upgrade. One socket per player:
 a new connection closes the old one with code 4000.
 
+A browser (a Unity WebGL game) cannot set headers on a WebSocket, so it uses `?ticket=`, and it
+sends an `Origin`. The gateway accepts its own origin and the ones listed in
+`--relay-allowed-origins`; any other origin gets `403` after the ticket check, before the
+upgrade. Native clients send no `Origin`.
+
 **3. Frames.** JSON text frames, at most 1 MiB. Unknown `type` values and unknown fields are
 ignored, so the protocol can grow.
 
