@@ -4,6 +4,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/Moustafa-Elgammal/gamewarden.svg)](https://pkg.go.dev/github.com/Moustafa-Elgammal/gamewarden)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Moustafa-Elgammal/gamewarden?include_prereleases)](https://github.com/Moustafa-Elgammal/gamewarden/releases)
+[![gamewarden MCP server on Glama](https://glama.ai/mcp/servers/Moustafa-Elgammal/gamewarden/badges/score.svg)](https://glama.ai/mcp/servers/Moustafa-Elgammal/gamewarden)
 
 **An open-source gateway that lets a player's own AI agent act safely inside a game.**
 
