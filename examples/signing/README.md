@@ -14,6 +14,7 @@ into your backend. The walkthrough is [tutorial 3](../../docs/tutorials/03-accep
 | PHP | `php/SigVerify.php` (PHP 8.2+, standard library; bring an `IdempotencyStore` for production) | `docker compose run --rm sig-php` |
 | Ruby | `ruby/sigverify.rb` (Ruby 3.4, standard library) | `docker compose run --rm sig-ruby` |
 | Elixir | `elixir/sigverify.ex` (Elixir 1.18+, Erlang/OTP only) | `docker compose run --rm sig-elixir` |
+| Rust | `rust/src/lib.rs` (Cargo crate; `hmac` and `sha2`, because std has no HMAC) | `docker compose run --rm sig-rust` |
 
 Each test checks `vector.json`, the shared test vector (also printed in
 [docs/PROTOCOL.md](../../docs/PROTOCOL.md)), then a tampered signature, player, body and path, an

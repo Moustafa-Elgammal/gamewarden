@@ -39,8 +39,8 @@ done < <(awk '
 [ "$n" -gt 20 ] || fail "found only $n excerpt lines; the extraction is broken"
 echo "ok: $n excerpt lines match"
 
-step "3. The eight language examples pass their tests"
-for lang in go python typescript csharp java php ruby elixir; do
+step "3. The nine language examples pass their tests"
+for lang in go python typescript csharp java php ruby elixir rust; do
   out=$(docker compose run --rm "sig-$lang" 2>&1) || { echo "$out" | tail -30; fail "sig-$lang failed"; }
   echo "ok: sig-$lang"
 done

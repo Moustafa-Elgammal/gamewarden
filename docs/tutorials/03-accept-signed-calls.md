@@ -1,14 +1,14 @@
 # Tutorial 3: Make your backend accept signed calls
 
 Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
-The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the eight language
+The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the nine language
 examples, checks that this page quotes them correctly, and replays a signed request against
 the Go, Python, TypeScript, Java and PHP pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
-Go, Python, TypeScript, C#, Java, PHP, Ruby or Elixir (pick yours), test it against a published vector,
-and watch it refuse a forged request and an idempotent replay.
+Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir or Rust (pick yours), test it against a
+published vector, and watch it refuse a forged request and an idempotent replay.
 
 ## Prerequisites
 
@@ -72,8 +72,8 @@ off in either direction, then proves that a repeated idempotency key runs the ac
 ## 4. Pick your language
 
 Each example is one file with no dependencies beyond the language's standard library (Go also
-uses `pkg/agentsig` from this repository). Copy the file into your backend. The excerpts show
-the heart of each; the files have the rest. Each `sig-*` command pulls its language's image the
+uses `pkg/agentsig` from this repository, and Rust uses the `hmac` and `sha2` crates). Copy the
+file into your backend. The excerpts show the heart of each; the files have the rest. Each `sig-*` command pulls its language's image the
 first time you run it, so run only the one for your language.
 
 ### Go
@@ -250,7 +250,31 @@ stored answers live in a small GenServer. The test uses ExUnit and runs as a pla
 docker compose run --rm sig-elixir
 ```
 
-All eight print passing tests. If you use another language, the signed string and the four
+### Rust
+
+`examples/signing/rust/src/lib.rs`. A small Cargo crate. Rust's standard library has no HMAC, so
+this example uses two crates, `hmac` and `sha2`, and nothing else. `verify_slice` from `hmac`
+compares in constant time. The versions are pinned in `Cargo.toml` and `Cargo.lock`. The test is
+`cargo test`, run with the `rust:1.91-slim-bookworm` image.
+
+<!-- from: examples/signing/rust/src/lib.rs -->
+```rust
+        if ((self.now)() - ts).abs() > MAX_SKEW {
+            return Err(Rejected("timestamp outside the allowed skew"));
+        }
+        let secret = self.secrets.get(get("x-ag-key-id")).ok_or(Rejected("unknown key"))?;
+        let signed = signed_string(ts, get("x-ag-key-id"), method, path, get("x-ag-player"), get("x-ag-idempotency-key"), body);
+        let got = unhex(get("x-ag-signature")).ok_or(Rejected("signature mismatch"))?;
+        // Constant time: verify_slice does not stop at the first differing byte, and it
+        // refuses a signature of the wrong length.
+        mac(secret, &signed).verify_slice(&got).map_err(|_| Rejected("signature mismatch"))?;
+```
+
+```bash
+docker compose run --rm sig-rust
+```
+
+All nine print passing tests. If you use another language, the signed string and the four
 rules above are all you need, and the vector tells you when you got it right.
 
 ## 5. Put it in a real backend

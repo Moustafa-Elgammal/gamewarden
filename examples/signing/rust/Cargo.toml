@@ -1,0 +1,12 @@
+[package]
+name = "sigverify"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "Verify the gateway's signed calls. Copy src/lib.rs into your backend."
+
+# Rust's standard library has no HMAC, so this example uses exactly these two crates.
+[dependencies]
+hmac = "=0.13.0"
+sha2 = "=0.11.3"
