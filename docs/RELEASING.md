@@ -49,6 +49,11 @@ Only this job has write permissions. Third party actions are pinned by commit SH
 Replace `v0.1.0` and the file name with yours. Signatures are keyless, so you check who signed:
 this repository's `release` workflow, run for a `v*` tag.
 
+Use cosign 3 or later. The workflow signs with cosign 3, which keeps image signatures as OCI
+referrers and writes a v0.3 Sigstore bundle: cosign 2 reports "no signatures found" for the images,
+and before 2.6 it cannot read the bundle either. Without a local install,
+`docker run --rm gcr.io/projectsigstore/cosign:v3.0.2 verify ...` works for the images.
+
 ```bash
 ID='^https://github.com/Moustafa-Elgammal/gamewarden/\.github/workflows/release\.yml@refs/tags/v.*$'
 ISSUER=https://token.actions.githubusercontent.com
