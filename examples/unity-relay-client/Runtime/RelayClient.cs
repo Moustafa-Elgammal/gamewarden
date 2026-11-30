@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -62,6 +61,9 @@ namespace GameWarden.Relay
 
         void Log(string m) { try { o.Log?.Invoke(m); } catch { } }
 
+        // false everywhere but WebGL, where continuations must stay on the main thread.
+        static readonly bool Ctx = RelayPlatform.KeepContext;
+
         /// <summary>Connects and keeps the connection until <see cref="StopAsync"/> or the token is cancelled.</summary>
         public async Task RunAsync(CancellationToken ct = default)
         {
@@ -75,14 +77,13 @@ namespace GameWarden.Relay
                     string why;
                     try
                     {
-                        var ticket = await o.GetTicket(run.Token).ConfigureAwait(false);
-                        using (var ws = new ClientWebSocket())
+                        var ticket = await o.GetTicket(run.Token).ConfigureAwait(Ctx);
+                        using (var ws = RelaySockets.Create())
                         {
-                            ws.Options.SetRequestHeader("Authorization", "Bearer " + ticket);
-                            await ws.ConnectAsync(o.Url, run.Token).ConfigureAwait(false);
+                            await ws.ConnectAsync(o.Url, ticket, run.Token).ConfigureAwait(Ctx);
                             var s = new Session(this, ws);
                             lock (sync) current = s;
-                            try { closeCode = await s.RunAsync(run.Token).ConfigureAwait(false); }
+                            try { closeCode = await s.RunAsync(run.Token).ConfigureAwait(Ctx); }
                             finally { lock (sync) current = null; }
                         }
                         why = closeCode == 0 ? "connection ended" : "closed with code " + closeCode;
@@ -105,7 +106,7 @@ namespace GameWarden.Relay
                     // 1008: the gateway thought we misbehaved. Do not hammer it either.
                     var wait = closeCode == RelayProtocol.CloseReplaced || closeCode == 1008 ? o.Backoff.Max : o.Backoff.Delay(attempt++);
                     Log("reconnecting in " + (int)wait.TotalMilliseconds + " ms");
-                    try { await Task.Delay(wait, run.Token).ConfigureAwait(false); }
+                    try { await RelayPlatform.Delay(wait, run.Token).ConfigureAwait(Ctx); }
                     catch (OperationCanceledException) { break; }
                 }
             }
@@ -117,7 +118,7 @@ namespace GameWarden.Relay
             stopping = true;
             Session s;
             lock (sync) s = current;
-            if (s != null) await s.ByeAsync(reason).ConfigureAwait(false);
+            if (s != null) await s.ByeAsync(reason).ConfigureAwait(Ctx);
             stop.Cancel();
         }
 
@@ -127,7 +128,7 @@ namespace GameWarden.Relay
         sealed class Session
         {
             readonly RelayClient c;
-            readonly ClientWebSocket ws;
+            readonly IRelaySocket ws;
             readonly SemaphoreSlim sendLock = new SemaphoreSlim(1, 1);
             readonly CallDeduper dedupe;
             readonly CancellationTokenSource conn = new CancellationTokenSource();
@@ -135,7 +136,7 @@ namespace GameWarden.Relay
             ServerHello hello = new ServerHello();
             int inFlight;
 
-            public Session(RelayClient c, ClientWebSocket ws)
+            public Session(RelayClient c, IRelaySocket ws)
             {
                 this.c = c;
                 this.ws = ws;
@@ -146,13 +147,13 @@ namespace GameWarden.Relay
             {
                 try
                 {
-                    while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+                    while (!ct.IsCancellationRequested && ws.IsOpen)
                     {
-                        var text = await ReceiveAsync(ct).ConfigureAwait(false);
+                        var text = await ws.ReceiveTextAsync(ct).ConfigureAwait(Ctx);
                         if (text == null) break; // closed
                         var frame = RelayJson.Parse(text);
                         if (frame == null) { c.Log("ignoring a frame that is not JSON"); continue; }
-                        await OnFrameAsync(frame).ConfigureAwait(false);
+                        await OnFrameAsync(frame).ConfigureAwait(Ctx);
                     }
                 }
                 finally
@@ -160,9 +161,9 @@ namespace GameWarden.Relay
                     conn.Cancel(); // stops calls that are still running
                     Task[] tasks;
                     lock (running) tasks = running.ToArray();
-                    try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+                    try { await Task.WhenAll(tasks).ConfigureAwait(Ctx); } catch { }
                 }
-                return ws.CloseStatus.HasValue ? (int)ws.CloseStatus.Value : 0;
+                return ws.CloseStatus ?? 0;
             }
 
             async Task OnFrameAsync(JToken root)
@@ -172,7 +173,7 @@ namespace GameWarden.Relay
                     case "hello":
                         hello = RelayJson.ParseHello(root);
                         try { c.Connected?.Invoke(hello); } catch { }
-                        await SendAsync(RelayJson.ClientHello(c.o.ClientName), conn.Token).ConfigureAwait(false);
+                        await SendAsync(RelayJson.ClientHello(c.o.ClientName), conn.Token).ConfigureAwait(Ctx);
                         break;
                     case "call":
                         StartCall(RelayJson.ParseCall(root));
@@ -193,7 +194,7 @@ namespace GameWarden.Relay
                     _ = SendResultAsync(call.Id, CallResult.Busy());
                     return;
                 }
-                var t = Task.Run(() => RunCallAsync(call));
+                var t = RelayPlatform.Start(() => RunCallAsync(call));
                 lock (running) { running.RemoveAll(x => x.IsCompleted); running.Add(t); }
             }
 
@@ -201,9 +202,9 @@ namespace GameWarden.Relay
             {
                 using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(conn.Token))
                 {
-                    if (call.DeadlineMs > 0) deadline.CancelAfter(call.DeadlineMs);
+                    if (call.DeadlineMs > 0) RelayPlatform.CancelAfter(deadline, call.DeadlineMs);
                     CallResult result;
-                    try { result = await c.handler.HandleAsync(call, deadline.Token).ConfigureAwait(false); }
+                    try { result = await c.handler.HandleAsync(call, deadline.Token).ConfigureAwait(Ctx); }
                     catch (OperationCanceledException) { result = null; }
                     catch (Exception e)
                     {
@@ -218,7 +219,7 @@ namespace GameWarden.Relay
                         c.Log("no result sent: the deadline passed or the socket closed");
                         return;
                     }
-                    await SendResultAsync(call.Id, result).ConfigureAwait(false);
+                    await SendResultAsync(call.Id, result).ConfigureAwait(Ctx);
                 }
             }
 
@@ -226,12 +227,15 @@ namespace GameWarden.Relay
 
             public async Task ByeAsync(string reason)
             {
-                if (ws.State != WebSocketState.Open) return;
+                if (!ws.IsOpen) return;
                 try
                 {
-                    await SendAsync(RelayJson.Bye(reason), CancellationToken.None).ConfigureAwait(false);
-                    using (var t = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
-                        await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", t.Token).ConfigureAwait(false);
+                    await SendAsync(RelayJson.Bye(reason), CancellationToken.None).ConfigureAwait(Ctx);
+                    using (var t = new CancellationTokenSource())
+                    {
+                        RelayPlatform.CancelAfter(t, 2000);
+                        await ws.CloseOutputAsync(1000, "bye", t.Token).ConfigureAwait(Ctx);
+                    }
                 }
                 catch (Exception) { /* already closing */ }
             }
@@ -240,45 +244,17 @@ namespace GameWarden.Relay
             {
                 try
                 {
-                    await sendLock.WaitAsync(ct).ConfigureAwait(false); // ClientWebSocket allows one send at a time
+                    await sendLock.WaitAsync(ct).ConfigureAwait(Ctx); // a socket takes one send at a time
                     try
                     {
-                        if (ws.State == WebSocketState.Open)
-                            await ws.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
+                        if (ws.IsOpen)
+                            await ws.SendTextAsync(frame, ct).ConfigureAwait(Ctx);
                     }
                     finally { sendLock.Release(); }
                 }
                 catch (OperationCanceledException) { }
                 catch (WebSocketException) { }
                 catch (ObjectDisposedException) { }
-            }
-
-            /// <summary>Reads one whole text message, or null when the socket closed.</summary>
-            async Task<string> ReceiveAsync(CancellationToken ct)
-            {
-                var buf = new byte[8192];
-                using (var ms = new MemoryStream())
-                {
-                    while (true)
-                    {
-                        WebSocketReceiveResult r;
-                        try { r = await ws.ReceiveAsync(new ArraySegment<byte>(buf), ct).ConfigureAwait(false); }
-                        catch (WebSocketException) { return null; }
-                        if (r.MessageType == WebSocketMessageType.Close)
-                        {
-                            try { await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).ConfigureAwait(false); } catch { }
-                            return null;
-                        }
-                        ms.Write(buf, 0, r.Count);
-                        if (ms.Length > RelayProtocol.MaxFrame)
-                        {
-                            await ws.CloseAsync(WebSocketCloseStatus.MessageTooBig, "frame too large", CancellationToken.None).ConfigureAwait(false);
-                            return null;
-                        }
-                        if (r.EndOfMessage) break;
-                    }
-                    return System.Text.Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-                }
             }
         }
     }

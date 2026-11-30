@@ -1,11 +1,12 @@
 // A Unity sample. It runs against the real gateway in the Unity 6.3 editor (E2E~/unity/run.sh
-// in the package) and in Mono and IL2CPP macOS players (E2E~/unity/player.sh). Mobile, Windows
-// and WebGL players have not been tried.
+// in the package), in Mono and IL2CPP macOS players (E2E~/unity/player.sh) and in a WebGL player
+// in headless Chromium (E2E~/unity/webgl.sh). Mobile and Windows players have not been tried.
 //
 // What it shows:
 //   * connect when the scene starts, leave with a bye when it ends;
 //   * answer tools on the MAIN thread (the relay calls the handler on a thread pool thread,
-//     and Unity objects may only be touched on the main thread);
+//     and Unity objects may only be touched on the main thread; a WebGL player has only the
+//     main thread, and the same code works there);
 //   * fetch a fresh ticket from your own backend before every connect.
 using System;
 using System.Collections.Concurrent;
@@ -51,21 +52,50 @@ public class RelayBehaviour : MonoBehaviour
         cts?.Cancel();
     }
 
+    // Ask YOUR backend, which signs a studio request to the gateway (the game never holds the
+    // studio key) and answers {"ticket":"..."}. The client calls this before every connect. Add
+    // your player's session to the request so your backend knows whose ticket to mint.
+#if UNITY_WEBGL && !UNITY_EDITOR
+    // WebGL: HttpClient does not work in a browser, so UnityWebRequest asks (the client calls this
+    // on the main thread there). A page served from another origin than your backend needs CORS.
+    Task<string> FetchTicketAsync(CancellationToken ct)
+    {
+        var tcs = new TaskCompletionSource<string>();
+        var req = UnityEngine.Networking.UnityWebRequest.Get(ticketUrl);
+        ct.Register(() => tcs.TrySetCanceled());
+        req.SendWebRequest().completed += _ =>
+        {
+            try
+            {
+                if (req.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
+                    tcs.TrySetException(new InvalidOperationException("the ticket request failed: " + req.responseCode));
+                else
+                    tcs.TrySetResult(ParseTicket(req.downloadHandler.text));
+            }
+            catch (Exception e) { tcs.TrySetException(e); }
+            finally { req.Dispose(); }
+        };
+        return tcs.Task;
+    }
+#else
     static readonly HttpClient http = new HttpClient();
 
-    // Ask YOUR backend, which signs a studio request to the gateway (the game never holds the
-    // studio key) and answers {"ticket":"..."}. The client calls this before every connect, off
-    // the main thread, so it uses HttpClient rather than UnityWebRequest. Add your player's
-    // session to the request so your backend knows whose ticket to mint.
+    // Called off the main thread, so it uses HttpClient rather than UnityWebRequest.
     async Task<string> FetchTicketAsync(CancellationToken ct)
     {
         using (var res = await http.GetAsync(ticketUrl, ct))
         {
             res.EnsureSuccessStatusCode();
-            var ticket = (string)JObject.Parse(await res.Content.ReadAsStringAsync())["ticket"];
-            if (string.IsNullOrEmpty(ticket)) throw new InvalidOperationException("the ticket endpoint returned no ticket");
-            return ticket;
+            return ParseTicket(await res.Content.ReadAsStringAsync());
         }
+    }
+#endif
+
+    static string ParseTicket(string json)
+    {
+        var ticket = (string)JObject.Parse(json)["ticket"];
+        if (string.IsNullOrEmpty(ticket)) throw new InvalidOperationException("the ticket endpoint returned no ticket");
+        return ticket;
     }
 
     Task<CallResult> HandleOnMainThread(CallRequest call, CancellationToken ct)
