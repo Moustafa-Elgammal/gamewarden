@@ -698,3 +698,37 @@ live clients from the store first, which is a separate change.
 
 **Tested.** Two gateway replicas on one Redis, 12 registrations from one address alternating
 between them: 10 got `201`, the 11th and 12th got `429`. Before, all 12 passed.
+
+## The relay in the browser (Unity WebGL)
+
+**Problem.** A Unity WebGL player cannot use `System.Net.WebSockets.ClientWebSocket`: a page may
+only open sockets through the browser's `WebSocket`, which cannot set an `Authorization` header.
+The gateway already accepted the ticket as `?ticket=` ("where headers are not possible", relay
+v1), and `relay.WithOriginPatterns` existed, but `cmd/gateway` never set it, so a page on its own
+origin could not connect at all.
+
+- **No protocol change.** A WebGL client sends the ticket in the query, as relay v1 allows. The
+  ticket lives 60 seconds and only opens a socket for its one player. The cost is that it can
+  appear in the access logs of proxies in front of the gateway: keep the TTL short and do not log
+  query strings on that path. The subprotocol header (`Sec-WebSocket-Protocol`) was not used: it
+  would need a protocol change for no gain in what the ticket can do.
+- **Browser origins are a flag, empty by default.** `--relay-allowed-origins` (or
+  `GAMEWARDEN_RELAY_ALLOWED_ORIGINS`) lists hosts (`game.example`, `*.game.example`) or
+  `scheme://host[:port]` patterns. A request with an `Origin` that is neither the gateway's own
+  nor listed gets `403` before the upgrade. Native clients send no `Origin` and are unaffected.
+  `*` alone, paths and malformed patterns stop the gateway at startup. The ticket is checked
+  first, so a bad ticket is `401` whatever the origin.
+- **The C# client keeps one code path with a small transport seam.** `IRelaySocket` (internal)
+  has two implementations: `ClientWebSocket` (editor, desktop, mobile; unchanged behavior) and,
+  under `UNITY_WEBGL && !UNITY_EDITOR`, the browser's `WebSocket` through
+  `Runtime/Plugins/WebGL/RelaySocket.jslib`. WebGL runs C# on one thread: calls start inline
+  instead of with `Task.Run`, timers (backoff, call deadlines) use the browser's `setTimeout`, and
+  awaits keep Unity's synchronization context. The public API does not change.
+- **The Basic sample fetches its ticket with `UnityWebRequest` on WebGL**, where `HttpClient`
+  does not work and the client runs on the main thread anyway.
+- **Tested in a real browser.** `E2E~/unity/webgl.sh` builds the sample for WebGL and drives it
+  in headless Chromium (Playwright's image) against the real gateway. The page and its ticket
+  endpoint share one origin; the gateway lists only that origin, and the script checks that
+  another origin gets `403` with a good ticket.
+
+**Compatibility.** Additive: a new optional flag, and no change for clients that send no `Origin`.

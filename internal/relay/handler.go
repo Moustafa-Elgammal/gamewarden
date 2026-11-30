@@ -3,7 +3,9 @@ package relay
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"path"
 	"strings"
 
 	"github.com/coder/websocket"
@@ -16,9 +18,40 @@ type HandlerOption func(*websocket.AcceptOptions)
 
 // WithOriginPatterns allows browser clients (for example Unity WebGL) from these origins.
 // Without it, requests that carry an Origin header must be same origin. Native game
-// clients send no Origin and are unaffected.
+// clients send no Origin and are unaffected. A pattern is a host ("game.example",
+// "*.game.example", "127.0.0.1:8000") or, to pin the scheme too, an origin
+// ("https://game.example"). Check patterns with ParseOriginPatterns first.
 func WithOriginPatterns(p ...string) HandlerOption {
 	return func(o *websocket.AcceptOptions) { o.OriginPatterns = p }
+}
+
+// ParseOriginPatterns splits a comma separated list of origin patterns (the
+// --relay-allowed-origins flag) and rejects malformed ones, so a typo fails at startup
+// instead of refusing every browser. "*" alone is refused: it would let any page open a
+// socket with a ticket it got hold of.
+func ParseOriginPatterns(list string) ([]string, error) {
+	var out []string
+	for _, p := range strings.Split(list, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if p == "*" || p == "*://*" {
+			return nil, fmt.Errorf("origin pattern %q allows every page; list your game's origins", p)
+		}
+		host := p
+		if i := strings.Index(p, "://"); i >= 0 {
+			host = p[i+3:]
+		}
+		if host == "" || strings.Contains(host, "/") {
+			return nil, fmt.Errorf("origin pattern %q: use a host or scheme://host[:port], no path", p)
+		}
+		if _, err := path.Match(p, ""); err != nil {
+			return nil, fmt.Errorf("origin pattern %q: %w", p, err)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 func reply(w http.ResponseWriter, status int, v any) {

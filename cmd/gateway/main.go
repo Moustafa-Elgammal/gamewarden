@@ -140,16 +140,17 @@ func newPGPool(ctx context.Context, log *slog.Logger, url string, maxConns, minC
 // version labels gamewarden_build_info. Release builds set it with -ldflags "-X main.version=...".
 var version = "dev"
 
-func mountRelay(log *slog.Logger, mux *http.ServeMux, hub *relay.Hub, tenant string, sv *studiosig.Verifier, ttl time.Duration) {
+// origins are the browser origins (Unity WebGL pages) allowed to open the relay socket.
+func mountRelay(log *slog.Logger, mux *http.ServeMux, hub *relay.Hub, tenant string, sv *studiosig.Verifier, ttl time.Duration, origins []string) {
 	rs := os.Getenv("GAMEWARDEN_RELAY_SECRET")
 	if rs == "" {
 		log.Info("relay", "enabled", false, "note", "set GAMEWARDEN_RELAY_SECRET to serve game clients")
 		return
 	}
 	tickets := relay.NewTickets([]byte(rs), ttl, nil)
-	mux.Handle("/v1/relay/connect", relay.Handler(hub, tickets))
+	mux.Handle("/v1/relay/connect", relay.Handler(hub, tickets, relay.WithOriginPatterns(origins...)))
 	mux.Handle("/v1/studio/relay/tickets", relay.MintHandler(tickets, sv, tenant))
-	log.Info("relay", "enabled", true, "ticket_ttl", ttl.String())
+	log.Info("relay", "enabled", true, "ticket_ttl", ttl.String(), "browser_origins", strings.Join(origins, ","))
 }
 
 // reloadKeys loads the key set into v and registers a reload for SIGHUP. The set is the flag key
@@ -267,6 +268,7 @@ func main() {
 		relayTTL      = flag.Duration("relay-ticket-ttl", 60*time.Second, "how long a relay ticket stays valid (secret: GAMEWARDEN_RELAY_SECRET; unset disables the relay)")
 		relayInFlight = flag.Int("relay-max-in-flight", 8, "calls that may wait on one player's game client at once; more get the denied result client_busy")
 		relayFrames   = flag.Int("relay-max-frames-per-sec", 100, "frames per second one game client may send before its socket is closed (burst is twice this)")
+		relayOrigins  = flag.String("relay-allowed-origins", os.Getenv("GAMEWARDEN_RELAY_ALLOWED_ORIGINS"), "comma separated browser origins allowed to open the relay socket, for Unity WebGL games: hosts (game.example, *.game.example) or scheme://host[:port]. Native clients send no Origin and need none. Empty allows same origin only")
 		opsAddr       = flag.String("ops-addr", "127.0.0.1:9090", "listen address for /healthz, /readyz and /metrics. Keep it off public networks (empty disables)")
 		maxScope      = flag.String("max-scope", os.Getenv("GAMEWARDEN_MAX_SCOPE"), "the most any player may grant: coach (read only, recommended for a first pilot) or operator. Empty means operator")
 		oidcIssuer    = flag.String("oidc-issuer", "", "turn on sign in with your identity provider at the consent page: its OIDC issuer URL. Needs --oidc-client-id and the secrets GAMEWARDEN_OIDC_CLIENT_SECRET and GAMEWARDEN_OIDC_SESSION_SECRET (not with --dev-auth)")
@@ -314,6 +316,11 @@ func main() {
 	}
 	if scopeCap == core.ScopeCoach {
 		log.Info("max-scope is coach", "note", "every grant is read only, whatever the player chose")
+	}
+	allowedOrigins, err := relay.ParseOriginPatterns(*relayOrigins)
+	if err != nil {
+		log.Error("usage: --relay-allowed-origins", "err", err)
+		os.Exit(2)
 	}
 	m, err := manifest.LoadFile(*manifestPath)
 	if err != nil {
@@ -555,7 +562,7 @@ func main() {
 		mux.Handle("/v1/studio/confirmations/", studio)
 		// The player's own activity feed: what their agents did, signed by the studio.
 		mux.Handle(activity.PlayerPath, activity.PlayerHandler(auditStore, *tenant, sv))
-		mountRelay(log, mux, relayHub, *tenant, sv, *relayTTL)
+		mountRelay(log, mux, relayHub, *tenant, sv, *relayTTL, allowedOrigins)
 		if adminSecret := os.Getenv("GAMEWARDEN_ADMIN_SECRET"); adminSecret != "" || *adminKeys != "" {
 			av := studiosig.New(studiosig.Config{MaxBody: manifeststore.MaxUpload, Replay: adminReplay})
 			if switchapi.MaxBody > manifeststore.MaxUpload {
