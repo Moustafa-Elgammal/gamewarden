@@ -1,0 +1,10 @@
+{
+  "name": "gamewarden-unity-webgl-driver",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Headless Chromium driver for the Unity WebGL relay test. Runs only in the browser container.",
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}

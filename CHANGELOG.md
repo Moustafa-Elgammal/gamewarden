@@ -12,6 +12,17 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - Shared link code and registration limits. With `--redis-addr`, every gateway replica counts
   against one budget per client address, instead of one budget per replica. A limiter error fails
   closed with `503`. Without Redis nothing changes. New limiters must pass `limittest.Run`.
+- The Unity relay client works in WebGL players. Under `UNITY_WEBGL` it uses the browser's
+  WebSocket through `Runtime/Plugins/WebGL/RelaySocket.jslib`, sends the ticket as `?ticket=`,
+  and runs on the one thread a page has (no `Task.Run`, timers on `setTimeout`). Other platforms
+  keep `ClientWebSocket` unchanged. The Basic sample fetches its ticket with `UnityWebRequest` on
+  WebGL. `examples/unity-relay-client/E2E~/unity/webgl.sh` builds it for WebGL and runs it in
+  headless Chromium against the real gateway.
+- `--relay-allowed-origins` (or `GAMEWARDEN_RELAY_ALLOWED_ORIGINS`): the browser origins allowed to
+  open the relay socket. Other origins get `403`; native clients send no origin and are not
+  affected. Empty (the default) keeps same origin only. No protocol change: see
+  [docs/DECISIONS.md](docs/DECISIONS.md), "The relay in the browser".
+
 - A shared replay cache for studio-signed and admin-signed requests. With `--redis-addr`, every
   gateway replica on that Redis refuses a captured request another replica already accepted.
   A Redis error fails closed with `503`. Without Redis nothing changes. New replay stores must

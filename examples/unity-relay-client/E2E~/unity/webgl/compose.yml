@@ -1,0 +1,39 @@
+# The WebGL leg of the Unity tests (E2E~/unity/webgl.sh), on top of ../compose.yml. Dev only.
+#
+#   web      serves the WebGL build and, at /ticket, plays the game's web backend
+#   browser  headless Chromium that opens the page (profile tools: started by the script)
+#
+# The browser reaches the page as http://web:8000 and the gateway as ws://gateway:8080 on the
+# compose network, so the page's origin is http://web:8000. The gateway allows that origin and
+# no other, as a real deployment lists its game's origins in --relay-allowed-origins.
+services:
+  gateway:
+    environment:
+      - GAMEWARDEN_RELAY_ALLOWED_ORIGINS=http://web:8000
+
+  web:
+    image: python:3.12-slim
+    volumes:
+      - ${WEBGL_BUILD:?set WEBGL_BUILD to the WebGL build folder}:/site:ro
+      - ./examples/unity-relay-client/E2E~/unity/webgl:/webgl:ro
+    command: ["python", "-I", "/webgl/server.py", "/site", "8000", "http://host.docker.internal:${WEBGL_TICKET_PORT:-18182}/"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports:
+      - "127.0.0.1:${WEBGL_PAGE_PORT:-18181}:8000"
+
+  browser:
+    image: mcr.microsoft.com/playwright:v1.49.1-noble
+    profiles: [tools]
+    init: true
+    ipc: host
+    environment:
+      - PAGE_URL=http://web:8000/?relay=ws%3A%2F%2Fgateway%3A8080%2Fv1%2Frelay%2Fconnect&ticket=http%3A%2F%2Fweb%3A8000%2Fticket
+    volumes:
+      - ./examples/unity-relay-client/E2E~/unity/webgl/driver:/driver
+      - webgl-driver-node-modules:/driver/node_modules
+      - ${WEBGL_STATE:?set WEBGL_STATE to the state folder}:/state
+    entrypoint: ["sh", "/driver/run.sh"]
+    depends_on: [web]
+
+volumes:
+  webgl-driver-node-modules:

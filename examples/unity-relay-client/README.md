@@ -10,7 +10,8 @@ an AI agent makes for the player. The game runs them and answers.
 in-process fake gateway and against the real gateway (see below), and the Basic sample runs in
 Unity against the real gateway on macOS (Unity 6.3): in the editor in play mode, installed from
 the git URL into a fresh project, and in standalone macOS players built with Mono and with IL2CPP
-(default stripping, no `link.xml` needed). Mobile, Windows and WebGL players have not been tried.
+(default stripping, no `link.xml` needed), and in a WebGL player in headless Chromium. Mobile and
+Windows players have not been tried.
 
 ## What it does
 
@@ -32,7 +33,7 @@ the git URL into a fresh project, and in standalone macOS players built with Mon
 | `ConsoleGame~/` | a console game (two tools, in-memory state) |
 | `Tests~/` | 16 tests against an in-process fake gateway, Newtonsoft.Json only |
 | `E2E~/run.sh` | the console game against the real gateway in Docker |
-| `E2E~/unity/` | the Basic sample in the Unity editor (`run.sh`) and in macOS players (`player.sh`) against the real gateway |
+| `E2E~/unity/` | the Basic sample in the Unity editor (`run.sh`), in macOS players (`player.sh`) and in a WebGL player in headless Chromium (`webgl.sh`) against the real gateway |
 | `package.json` | Unity package manifest (`com.gamewarden.relay-client`) |
 
 Folders ending in `~` are skipped by Unity, so a project that installs the package imports only
@@ -49,14 +50,16 @@ installed from git is read only, and Unity ignores files without one.
    `package.json` declares it, so the Package Manager installs it with the client. If you copy
    `Runtime/` instead, add that package yourself. Arguments arrive as a `JObject` in `call.Args`:
    read them with `(int?)call.Args["count"]` or `call.Args.ToObject<MyArgs>()`.
-3. `ClientWebSocket` works in the Unity editor and on desktop and mobile players. It does not work
-   in WebGL builds: they need the browser's WebSocket, which needs a small adapter, and the gateway
-   must allow your page's origin (`WithOriginPatterns`).
+3. The client uses `ClientWebSocket` in the Unity editor and on desktop and mobile players. In a
+   WebGL player it uses the browser's WebSocket instead (`Runtime/Plugins/WebGL/RelaySocket.jslib`,
+   picked at build time, nothing to configure in the game). See "WebGL" below for what the
+   gateway and your backend need.
 4. Get a ticket from **your own game backend** before every connect. The backend calls
    `POST /v1/studio/relay/tickets`, signed with the studio key, and returns the ticket to the
    game. The game never holds the studio key.
-5. Handlers run on a thread pool thread. Hand the work to the main thread and await it, as
-   `Samples~/Basic/RelayBehaviour.cs` does.
+5. Handlers run on a thread pool thread (on the main thread in WebGL, which has no other). Hand
+   the work to the main thread and await it, as `Samples~/Basic/RelayBehaviour.cs` does: that
+   works on every platform.
 6. IL2CPP can strip reflection that `CallResult.Success(object)` uses. If a build fails to
    serialize, pass raw JSON: `CallResult.Success("{\"wood\":3}")`.
 
@@ -74,6 +77,29 @@ _ = client.RunAsync(cancellationToken);
 // ...
 await client.StopAsync("app quit");
 ```
+
+## WebGL
+
+The same code runs in a WebGL player. What differs:
+
+- **The ticket goes in the URL.** A browser cannot set headers on a WebSocket, so the client sends
+  `?ticket=<ticket>` instead of `Authorization: Bearer` (relay protocol 1.1 allows both). Tickets
+  last 60 seconds and open one player's socket only. If a proxy in front of the gateway logs query
+  strings, turn that off for `/v1/relay/connect`.
+- **The gateway must allow your page's origin.** Start it with
+  `--relay-allowed-origins=https://play.mygame.example` (or `GAMEWARDEN_RELAY_ALLOWED_ORIGINS`;
+  comma separated, hosts like `*.mygame.example` work too). Any other origin gets `403`. Native
+  players send no origin and are not affected.
+- **Fetch the ticket with `UnityWebRequest`.** `HttpClient` does not work in a browser. The sample
+  switches on `UNITY_WEBGL`. Serve the ticket endpoint over https from your page's origin, or give
+  it CORS headers for that origin. Unity 6 refuses plain http in `UnityWebRequest` unless "Allow
+  downloads over HTTP" is set; the WebGL test sets it because its page is http on a local network.
+- **One thread.** The client starts calls on the main thread and uses the browser's `setTimeout`
+  for backoff and deadlines, so it needs no thread pool. A handler that blocks the main thread
+  blocks the whole page: keep tool work short, as you would in `Update`.
+- **Leave with a bye.** Destroying the object (`OnDestroy` in the sample) says bye. A browser tab
+  that is closed may not run `OnDestroy`; the gateway then sees the socket drop, and the next call
+  answers `client_offline` all the same.
 
 ## Rules for handlers
 
@@ -137,6 +163,22 @@ bash 'examples/unity-relay-client/E2E~/unity/player.sh' il2cpp
 It builds a one-scene project in which `E2E~/unity/player/PlayerBootstrap.cs` adds the unchanged
 `RelayBehaviour`, runs the player against the gateway with the same agent calls, and checks that the
 player saw the wood change, said bye and quit cleanly.
+
+The same sample in a WebGL player, in a real browser (needs WebGL Build Support):
+
+```bash
+bash 'examples/unity-relay-client/E2E~/unity/webgl.sh'
+```
+
+Unity builds the player on the host; everything else runs in Docker. A `web` container serves the
+build and a `/ticket` endpoint on one origin, `http://web:8000`, as a web game's backend would. The
+gateway allows that origin only (`--relay-allowed-origins`), and the script first checks that
+another origin gets `403` even with a good ticket. Headless Chromium (Playwright's image) opens the
+page, where `E2E~/unity/webgl/WebGLBootstrap.cs` reads the relay and ticket URLs from the query
+string and adds the unchanged `RelayBehaviour`. The script plays the agent with the same calls,
+then the page tells the player to finish: it reports the wood it saw, the sample says bye, and the
+script checks the `bye` and `client_offline`. Ports 18180 to 18182 and 19180 (override with
+`WEBGL_GATEWAY_PORT`, `WEBGL_PAGE_PORT`, `WEBGL_TICKET_PORT`, `WEBGL_OPS_PORT`).
 
 To point the console game at your own gateway:
 

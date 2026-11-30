@@ -204,8 +204,10 @@ Add the client as a local package (Package Manager, "Add package from disk", pic
 `examples/unity-relay-client/package.json`), or copy the `Runtime/` folder into `Assets/`. The
 client uses Newtonsoft.Json, which Unity ships as `com.unity.nuget.newtonsoft-json`: the package
 declares it, so the Package Manager installs it for you. If you copy `Runtime/` instead, add that
-package yourself. `ClientWebSocket` works in the editor and on desktop and mobile players, **not in
-WebGL builds**.
+package yourself. The client uses `ClientWebSocket` in the editor and on desktop and mobile
+players, and the browser's WebSocket in WebGL players. A WebGL page sends the ticket as `?ticket=`
+and an `Origin`, so start the gateway with `--relay-allowed-origins` set to your page's origin (see
+the client's README, "WebGL").
 
 Your game has **three jobs**:
 
@@ -392,9 +394,10 @@ makes the next call fail with `client_offline`. The client's own test suite (16 
 and `client_busy`.
 
 **Verified outside this tutorial:** the package import, the sample `MonoBehaviour` in the Unity
-editor, and Mono and IL2CPP macOS players (`examples/unity-relay-client/E2E~/unity/`). **Not
-verified:** mobile, Windows and WebGL players, a ticket endpoint on a real backend, and a
-multi-replica deployment.
+editor, Mono and IL2CPP macOS players, and a WebGL player in headless Chromium with an allowed
+origin (`examples/unity-relay-client/E2E~/unity/`). **Not verified:** mobile and Windows players,
+WebGL in browsers other than Chromium, a ticket endpoint on a real backend, and a multi-replica
+deployment.
 
 ## What you learned
 
