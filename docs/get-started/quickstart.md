@@ -1,6 +1,6 @@
 # Quickstart
 
-Run the whole demo in about five minutes. You need Docker with Compose v2 and nothing else.
+Run the whole demo in about five minutes. You need Docker with Compose v2.20 or newer and nothing else.
 Nothing is installed on your machine, and every port binds to `127.0.0.1`.
 
 **Before you start**
