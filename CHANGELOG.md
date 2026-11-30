@@ -7,6 +7,12 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+The Unity relay client becomes a package you can install from a git URL, and its sample runs in
+the Unity editor. Signature verifier examples now cover seven languages and pet shop backends
+five. No manifest, signed request or policy changes.
+
 ### Added
 
 - A Ruby signature verifier example (`sig-ruby`), and Java and PHP pet shop backends
@@ -30,11 +36,18 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   Newtonsoft.Json (`com.unity.nuget.newtonsoft-json`, declared in `package.json`). Breaking:
   `CallRequest.Args` is now a `JObject`, and `CallResult.Success(object)` serializes with
   Newtonsoft. Date-like argument strings stay strings.
+- The README opens with what an agent cannot talk its way past: attempts that count before
+  validation, failed calls that release their caps, player confirmations, kill switches, and an
+  audit log that keeps only a hash of the arguments.
 
 ### Fixed
 
+- The MCP endpoint and `gwbridge` report the release version to MCP clients. Both said `0.1.0`
+  whatever the build.
 - The `dev` image marks `/src` as a safe git directory, so `go build` can stamp VCS info when
   the mounted source belongs to another user. In CI this broke six tutorial scripts.
+- Tutorial 6 runs its gateway and fake backend as the owner of its key files (`KEYS_UID`,
+  `KEYS_GID`). On Linux the gateway stopped with "permission denied" on its `chmod 600` keys.
 - Unity relay client: installed from a git URL, Unity ignored every file in the package because
   none had a `.meta`. The package now ships them, and moves its tests, console game and end to end
   script into `Tests~`, `ConsoleGame~` and `E2E~` so Unity skips them. The Basic sample fetches its
@@ -119,5 +132,6 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Moustafa-Elgammal/gamewarden/releases/tag/v0.1.0
