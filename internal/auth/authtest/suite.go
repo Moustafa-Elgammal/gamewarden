@@ -62,6 +62,10 @@ func Run(t *testing.T, f Factory) {
 		{"RefreshExpiresAndRespectsRevocation", refreshExpiry},
 		{"ConcurrentRotationHasOneWinner", refreshConcurrent},
 		{"ARevokedGrantStartsFresh", regrantAfterRevoke},
+		{"ClientCapIsRespected", clientCap},
+		{"LiveClientsAreGrantedOrYoung", liveClients},
+		{"PruneRemovesOnlyDeadClients", pruneClients},
+		{"ConcurrentRegistrationsNeverExceedTheCap", clientCapConcurrent},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, f) })
@@ -333,5 +337,215 @@ func regrantAfterRevoke(t *testing.T, f Factory) {
 	g2, err := s.UpsertGrant(ctx, grant("alice", "c1", "r", auth.ScopeCoach))
 	if err != nil || g2.ID == g1.ID || g2.Scope != auth.ScopeCoach {
 		t.Fatalf("a revoked grant must not come back: %+v vs %+v, %v", g2, g1, err)
+	}
+}
+
+func client(id string) auth.Client {
+	return auth.Client{ID: id, Name: "Agent " + id, RedirectURIs: []string{"http://127.0.0.1/cb"}}
+}
+
+func liveCount(t *testing.T, s auth.Store) int {
+	t.Helper()
+	n, err := s.CountLiveClients(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func clientCap(t *testing.T, f Factory) {
+	s := f(t, newClock().now)
+	for i := 0; i < 3; i++ {
+		if err := s.RegisterClientCapped(ctx, client(fmt.Sprintf("c%d", i)), 3); err != nil {
+			t.Fatalf("registration %d under the cap: %v", i, err)
+		}
+	}
+	if err := s.RegisterClientCapped(ctx, client("over"), 3); !errors.Is(err, auth.ErrClientCap) {
+		t.Fatalf("over the cap: want ErrClientCap, got %v", err)
+	}
+	_, err := s.Client(ctx, "over")
+	mustNotFound(t, err, "a refused client must not be stored")
+	if n := liveCount(t, s); n != 3 {
+		t.Fatalf("live clients = %d, want 3", n)
+	}
+	got, err := s.Client(ctx, "c1")
+	if err != nil || got.Name != "Agent c1" || len(got.RedirectURIs) != 1 {
+		t.Fatalf("a capped registration stores the client: %+v, %v", got, err)
+	}
+	// Clients registered without the cap count too.
+	if err := s.RegisterClient(ctx, client("plain")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterClientCapped(ctx, client("over2"), 4); !errors.Is(err, auth.ErrClientCap) {
+		t.Fatalf("cap 4 with 4 live: want ErrClientCap, got %v", err)
+	}
+	// limit <= 0 is no cap.
+	for _, limit := range []int{0, -1} {
+		if err := s.RegisterClientCapped(ctx, client(fmt.Sprintf("free%d", limit)), limit); err != nil {
+			t.Fatalf("limit %d means no cap: %v", limit, err)
+		}
+	}
+}
+
+func liveClients(t *testing.T, f Factory) {
+	c := newClock()
+	s := f(t, c.now)
+	if n := liveCount(t, s); n != 0 {
+		t.Fatalf("empty store: %d live", n)
+	}
+	for _, id := range []string{"granted", "idle", "revoked"} {
+		if err := s.RegisterClient(ctx, client(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := liveCount(t, s); n != 3 {
+		t.Fatalf("new clients are live: %d, want 3", n)
+	}
+	ag, _ := s.UpsertGrant(ctx, grant("alice", "granted", "r", auth.ScopeCoach))
+	rg, _ := s.UpsertGrant(ctx, grant("bob", "revoked", "r", auth.ScopeCoach))
+	if err := s.RevokeGrant(ctx, "t", "bob", rg.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	c.advance(auth.DefaultClientGrace - time.Second)
+	if n := liveCount(t, s); n != 3 {
+		t.Fatalf("inside the grace period all are live: %d, want 3", n)
+	}
+	c.advance(time.Second)
+	if n := liveCount(t, s); n != 1 {
+		t.Fatalf("after the grace period only the granted client is live: %d, want 1", n)
+	}
+	// Dead clients free their slots: cap 2 has room for one more.
+	if err := s.RegisterClientCapped(ctx, client("new"), 2); err != nil {
+		t.Fatalf("dead clients must not hold the cap: %v", err)
+	}
+	if err := s.RegisterClientCapped(ctx, client("new2"), 2); !errors.Is(err, auth.ErrClientCap) {
+		t.Fatalf("want ErrClientCap, got %v", err)
+	}
+	// A grant brings an old client back, a revocation takes it away.
+	g, _ := s.UpsertGrant(ctx, grant("carol", "idle", "r", auth.ScopeCoach))
+	if n := liveCount(t, s); n != 3 {
+		t.Fatalf("a grant keeps a client live: %d, want 3", n)
+	}
+	if err := s.RevokeGrant(ctx, "t", "carol", g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := liveCount(t, s); n != 2 {
+		t.Fatalf("revoking the only grant ends liveness after the grace period: %d, want 2", n)
+	}
+	// Refresh token reuse revokes the grant, and with it the client's liveness.
+	_ = s.PutRefresh(ctx, "r1", ag.ID, c.now().Add(auth.RefreshTTL))
+	if _, err := s.RotateRefresh(ctx, "r1", "r2", c.now().Add(auth.RefreshTTL)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RotateRefresh(ctx, "r1", "evil", c.now().Add(auth.RefreshTTL)); !errors.Is(err, auth.ErrReuse) {
+		t.Fatalf("want ErrReuse, got %v", err)
+	}
+	if n := liveCount(t, s); n != 1 {
+		t.Fatalf("a grant revoked by reuse no longer counts: %d, want 1 (the young client)", n)
+	}
+}
+
+func pruneClients(t *testing.T, f Factory) {
+	c := newClock()
+	s := f(t, c.now)
+	for _, id := range []string{"granted", "dead", "revoked"} {
+		if err := s.RegisterClient(ctx, client(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, _ := s.UpsertGrant(ctx, grant("alice", "granted", "r", auth.ScopeCoach))
+	_ = s.PutAccess(ctx, "acc", g.ID, c.now().Add(48*time.Hour))
+	_ = s.PutRefresh(ctx, "ref", g.ID, c.now().Add(auth.RefreshTTL))
+	rg, _ := s.UpsertGrant(ctx, grant("bob", "revoked", "r", auth.ScopeCoach))
+	_ = s.RevokeGrant(ctx, "t", "bob", rg.ID)
+
+	if n, err := s.Prune(ctx); err != nil || n != 0 {
+		t.Fatalf("prune inside the grace period = %d, %v; every client is live", n, err)
+	}
+	for _, id := range []string{"granted", "dead", "revoked"} {
+		if _, err := s.Client(ctx, id); err != nil {
+			t.Fatalf("young client %s pruned: %v", id, err)
+		}
+	}
+
+	c.advance(auth.DefaultClientGrace + time.Hour)
+	if err := s.RegisterClient(ctx, client("young")); err != nil {
+		t.Fatal(err)
+	}
+	// Unexpired codes when the prune runs: one for the dead client, one for the live one.
+	dc := code(c, "dead-code")
+	dc.ClientID = "dead"
+	gc := code(c, "granted-code")
+	gc.ClientID = "granted"
+	if err := s.PutCode(ctx, dc); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutCode(ctx, gc); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := s.Prune(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Fatalf("pruned %d rows, want 3 (2 clients, 1 code)", n)
+	}
+	for _, id := range []string{"dead", "revoked"} {
+		_, err := s.Client(ctx, id)
+		mustNotFound(t, err, "dead client "+id+" after prune")
+	}
+	for _, id := range []string{"granted", "young"} {
+		if _, err := s.Client(ctx, id); err != nil {
+			t.Fatalf("live client %s pruned: %v", id, err)
+		}
+	}
+	_, err = s.TakeCode(ctx, "dead-code")
+	mustNotFound(t, err, "a code of a pruned client")
+	if _, err := s.TakeCode(ctx, "granted-code"); err != nil {
+		t.Fatalf("a code of a live client must survive: %v", err)
+	}
+	if got, err := s.Access(ctx, "acc"); err != nil || got.ID != g.ID {
+		t.Fatalf("the live grant's token must keep working: %+v, %v", got, err)
+	}
+	if _, err := s.RotateRefresh(ctx, "ref", "ref2", c.now().Add(auth.RefreshTTL)); err != nil {
+		t.Fatalf("the live grant's refresh token must keep working: %v", err)
+	}
+	if n := liveCount(t, s); n != 2 {
+		t.Fatalf("live clients after prune = %d, want 2", n)
+	}
+	if n, err := s.Prune(ctx); err != nil || n != 0 {
+		t.Fatalf("a second prune = %d, %v; want nothing", n, err)
+	}
+}
+
+func clientCapConcurrent(t *testing.T, f Factory) {
+	s := f(t, newClock().now)
+	const n, limit = 20, 5
+	var wg sync.WaitGroup
+	var ok, capped, other atomic.Int32
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			err := s.RegisterClientCapped(ctx, client(fmt.Sprintf("c%d", i)), limit)
+			switch {
+			case err == nil:
+				ok.Add(1)
+			case errors.Is(err, auth.ErrClientCap):
+				capped.Add(1)
+			default:
+				other.Add(1)
+				t.Errorf("registration %d: %v", i, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if ok.Load() != limit || capped.Load() != n-limit {
+		t.Fatalf("%d registered, %d capped, %d failed; want %d and %d", ok.Load(), capped.Load(), other.Load(), limit, n-limit)
+	}
+	if got := liveCount(t, s); got != limit {
+		t.Fatalf("live clients = %d, want %d", got, limit)
 	}
 }

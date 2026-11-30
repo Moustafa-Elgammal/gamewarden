@@ -9,6 +9,10 @@ import (
 
 // Memory is an in-process Store for tests and single-process use.
 type Memory struct {
+	// ClientGrace is how long a client without a grant stays live. Zero means
+	// DefaultClientGrace. Set it before the store is used.
+	ClientGrace time.Duration
+
 	mu      sync.Mutex
 	now     func() time.Time
 	clients map[string]Client
@@ -32,7 +36,8 @@ type codeEntry struct {
 
 type grantEntry struct {
 	Grant
-	revoked bool
+	revoked   bool
+	revokedAt time.Time
 }
 
 type tokenEntry struct {
@@ -84,6 +89,58 @@ func (m *Memory) RegisterClient(_ context.Context, c Client) error {
 	}
 	m.clients[c.ID] = c
 	return nil
+}
+
+// RegisterClientCapped implements Store. The mutex makes the count and the insert one step.
+func (m *Memory) RegisterClientCapped(_ context.Context, c Client, limit int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit > 0 && m.liveClients() >= limit {
+		return ErrClientCap
+	}
+	if c.CreatedAt.IsZero() {
+		c.CreatedAt = m.now()
+	}
+	m.clients[c.ID] = c
+	return nil
+}
+
+// CountLiveClients implements Store.
+func (m *Memory) CountLiveClients(_ context.Context) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.liveClients(), nil
+}
+
+func (m *Memory) grace() time.Duration {
+	if m.ClientGrace > 0 {
+		return m.ClientGrace
+	}
+	return DefaultClientGrace
+}
+
+// liveClients counts live clients. The caller holds mu.
+func (m *Memory) liveClients() int {
+	granted := m.grantedClients()
+	since := m.now().Add(-m.grace())
+	n := 0
+	for id, c := range m.clients {
+		if granted[id] || c.CreatedAt.After(since) {
+			n++
+		}
+	}
+	return n
+}
+
+// grantedClients is the set of client ids with an active grant. The caller holds mu.
+func (m *Memory) grantedClients() map[string]bool {
+	out := map[string]bool{}
+	for _, g := range m.grants {
+		if !g.revoked {
+			out[g.ClientID] = true
+		}
+	}
+	return out
 }
 
 // Client implements Store.
@@ -164,7 +221,7 @@ func (m *Memory) RevokeGrant(_ context.Context, tenant, player, grantID string) 
 	if !ok || e.revoked || e.Tenant != tenant || e.Player != player {
 		return ErrNotFound
 	}
-	e.revoked = true
+	e.revoked, e.revokedAt = true, m.now()
 	return nil
 }
 
@@ -220,7 +277,8 @@ func (m *Memory) RotateRefresh(_ context.Context, oldHash, newHash string, newEx
 		return Grant{}, ErrNotFound
 	}
 	if r.rotated {
-		m.grants[r.grantID].revoked = true // a stolen token was replayed: kill the grant
+		e := m.grants[r.grantID] // a stolen token was replayed: kill the grant
+		e.revoked, e.revokedAt = true, m.now()
 		return Grant{}, ErrReuse
 	}
 	if !m.now().Before(r.expires) {
@@ -229,4 +287,70 @@ func (m *Memory) RotateRefresh(_ context.Context, oldHash, newHash string, newEx
 	r.rotated = true
 	m.refresh[newHash] = &refreshEntry{grantID: r.grantID, expires: newExpires}
 	return g, nil
+}
+
+// Prune implements Store, with the same rules as the Postgres store.
+func (m *Memory) Prune(_ context.Context) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	var n int64
+	for h, t := range m.tickets {
+		if !now.Before(t.expires) {
+			delete(m.tickets, h)
+			n++
+		}
+	}
+	for h, c := range m.codes {
+		if !now.Before(c.Expires) {
+			delete(m.codes, h)
+			n++
+		}
+	}
+	for h, t := range m.access {
+		if !now.Before(t.expires) {
+			delete(m.access, h)
+			n++
+		}
+	}
+	for h, t := range m.refresh {
+		if !now.Before(t.expires) {
+			delete(m.refresh, h)
+			n++
+		}
+	}
+	old := now.Add(-RevokedRetention)
+	for id, g := range m.grants {
+		if g.revoked && !g.revokedAt.After(old) {
+			delete(m.grants, id)
+			n++
+			// Tokens go with the grant, like ON DELETE CASCADE. They are not counted, as in Postgres.
+			for h, t := range m.access {
+				if t.grantID == id {
+					delete(m.access, h)
+				}
+			}
+			for h, t := range m.refresh {
+				if t.grantID == id {
+					delete(m.refresh, h)
+				}
+			}
+		}
+	}
+	granted := m.grantedClients()
+	since := now.Add(-m.grace())
+	for id, c := range m.clients {
+		if granted[id] || c.CreatedAt.After(since) {
+			continue
+		}
+		delete(m.clients, id)
+		n++
+		for h, code := range m.codes {
+			if code.ClientID == id {
+				delete(m.codes, h)
+				n++
+			}
+		}
+	}
+	return n, nil
 }

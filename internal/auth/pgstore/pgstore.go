@@ -10,7 +10,9 @@
 //   - a partial unique index allows one active grant per
 //     (tenant, player, client, resource) and UpsertGrant is one INSERT ... ON
 //     CONFLICT, so concurrent consents share a row;
-//   - RotateRefresh locks the refresh row (see its comment).
+//   - RotateRefresh locks the refresh row (see its comment);
+//   - RegisterClientCapped counts and inserts under a transaction scoped advisory
+//     lock, so every replica on the database shares one client cap.
 //
 // Time comes from the caller's clock so tests control expiry. Replicas need
 // reasonably synchronized clocks. Expired rows accumulate until Prune runs;
@@ -30,7 +32,15 @@ import (
 )
 
 // RevokedRetention is how long Prune keeps a revoked grant before deleting it.
-const RevokedRetention = 30 * 24 * time.Hour
+const RevokedRetention = auth.RevokedRetention
+
+// clientCapLockKey is the advisory lock key that serializes capped registrations. Arbitrary but
+// fixed: every replica must use the same key, so never change it.
+const clientCapLockKey int64 = 0x63_6c_69_65_6e_74_63
+
+// liveClientWhere selects live clients from oauth_clients c, with $1 the start of the grace period.
+const liveClientWhere = `c.created_at > $1 OR EXISTS (
+  SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id AND g.revoked_at IS NULL)`
 
 // Schema creates the tables and indexes. It is idempotent, so Migrate can run on every start.
 const Schema = `
@@ -88,12 +98,29 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
   rotated  boolean NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS oauth_refresh_grant ON oauth_refresh_tokens (grant_id);
+CREATE INDEX IF NOT EXISTS oauth_clients_created ON oauth_clients (created_at);
+CREATE INDEX IF NOT EXISTS oauth_grants_client
+  ON oauth_grants (client_id)
+  WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS oauth_codes_client ON oauth_codes (client_id);
 `
 
 // Store implements auth.Store on Postgres.
 type Store struct {
+	// ClientGrace is how long a client without a grant stays live. Zero means
+	// auth.DefaultClientGrace. Set it before the store is used, the same on every replica.
+	ClientGrace time.Duration
+
 	db  *pgxpool.Pool
 	now func() time.Time
+}
+
+func (s *Store) graceStart() time.Time {
+	g := s.ClientGrace
+	if g <= 0 {
+		g = auth.DefaultClientGrace
+	}
+	return s.now().Add(-g)
 }
 
 var _ auth.Store = (*Store)(nil)
@@ -163,6 +190,65 @@ func (s *Store) RegisterClient(ctx context.Context, c auth.Client) error {
 		return fmt.Errorf("auth pgstore: register client: %w", err)
 	}
 	return nil
+}
+
+// RegisterClientCapped implements auth.Store.
+//
+// One transaction takes pg_advisory_xact_lock on a fixed key, counts the live clients and
+// inserts. Registrations from every replica queue on that lock, and under READ COMMITTED each
+// statement after the lock sees what earlier holders committed, so the cap cannot be overshot.
+// A conditional INSERT ... SELECT alone would not do: two concurrent transactions could both see
+// room. The lock is released at commit, rollback or a lost connection, and lock_timeout bounds
+// the wait so a stuck holder fails registrations closed instead of piling them up.
+func (s *Store) RegisterClientCapped(ctx context.Context, c auth.Client, limit int) error {
+	if c.CreatedAt.IsZero() {
+		c.CreatedAt = s.now()
+	}
+	uris := c.RedirectURIs
+	if uris == nil {
+		uris = []string{}
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("auth pgstore: register client: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // no-op after Commit
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
+		return fmt.Errorf("auth pgstore: register client: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, clientCapLockKey); err != nil {
+		return fmt.Errorf("auth pgstore: register client: lock: %w", err)
+	}
+	if limit > 0 {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM oauth_clients c WHERE `+liveClientWhere,
+			s.graceStart()).Scan(&n); err != nil {
+			return fmt.Errorf("auth pgstore: register client: count: %w", err)
+		}
+		if n >= limit {
+			return auth.ErrClientCap
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO oauth_clients (id, name, redirect_uris, created_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, redirect_uris = EXCLUDED.redirect_uris,
+		  created_at = EXCLUDED.created_at`, c.ID, c.Name, uris, c.CreatedAt); err != nil {
+		return fmt.Errorf("auth pgstore: register client: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("auth pgstore: register client: %w", err)
+	}
+	return nil
+}
+
+// CountLiveClients implements auth.Store.
+func (s *Store) CountLiveClients(ctx context.Context) (int, error) {
+	var n int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM oauth_clients c WHERE `+liveClientWhere,
+		s.graceStart()).Scan(&n); err != nil {
+		return 0, fmt.Errorf("auth pgstore: count live clients: %w", err)
+	}
+	return n, nil
 }
 
 // Client implements auth.Store.
@@ -375,10 +461,12 @@ func (s *Store) RotateRefresh(ctx context.Context, oldHash, newHash string, newE
 	return g, nil
 }
 
-// Prune deletes expired tickets, codes and tokens, and grants revoked more than
-// RevokedRetention ago (their tokens go with them). It returns the number of rows
-// deleted. Rotated refresh tokens are kept until they expire so that reuse is still
-// detected. Call it periodically from the caller; the store runs no goroutines.
+// Prune implements auth.Store. It deletes expired tickets, codes and tokens, grants revoked
+// more than RevokedRetention ago (their tokens go with them), and clients that are not live
+// together with their codes, in one statement so a code cannot outlive its client. It returns
+// the number of rows deleted directly (cascaded tokens are not counted). Rotated refresh tokens
+// are kept until they expire so that reuse is still detected. Call it periodically from the
+// caller; the store runs no goroutines.
 func (s *Store) Prune(ctx context.Context) (int64, error) {
 	now := s.now()
 	var total int64
@@ -398,5 +486,16 @@ func (s *Store) Prune(ctx context.Context) (int64, error) {
 		}
 		total += tag.RowsAffected()
 	}
-	return total, nil
+	var n int64
+	err := s.db.QueryRow(ctx, `WITH dead AS (
+		  DELETE FROM oauth_clients c WHERE NOT (`+liveClientWhere+`)
+		  RETURNING c.id),
+		codes AS (
+		  DELETE FROM oauth_codes WHERE client_id IN (SELECT id FROM dead)
+		  RETURNING 1)
+		SELECT (SELECT count(*) FROM dead) + (SELECT count(*) FROM codes)`, s.graceStart()).Scan(&n)
+	if err != nil {
+		return total, fmt.Errorf("auth pgstore: prune clients: %w", err)
+	}
+	return total + n, nil
 }
