@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.WebSockets;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 
 namespace GameWarden.Relay
 {
@@ -150,10 +150,9 @@ namespace GameWarden.Relay
                     {
                         var text = await ReceiveAsync(ct).ConfigureAwait(false);
                         if (text == null) break; // closed
-                        JsonDocument doc;
-                        try { doc = JsonDocument.Parse(text); }
-                        catch (JsonException) { c.Log("ignoring a frame that is not JSON"); continue; }
-                        using (doc) await OnFrameAsync(doc.RootElement).ConfigureAwait(false);
+                        var frame = RelayJson.Parse(text);
+                        if (frame == null) { c.Log("ignoring a frame that is not JSON"); continue; }
+                        await OnFrameAsync(frame).ConfigureAwait(false);
                     }
                 }
                 finally
@@ -166,7 +165,7 @@ namespace GameWarden.Relay
                 return ws.CloseStatus.HasValue ? (int)ws.CloseStatus.Value : 0;
             }
 
-            async Task OnFrameAsync(JsonElement root)
+            async Task OnFrameAsync(JToken root)
             {
                 switch (RelayJson.FrameType(root))
                 {

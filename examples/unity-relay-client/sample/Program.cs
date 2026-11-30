@@ -5,8 +5,8 @@
 //   RELAY_TICKET  a ticket to use once (for a quick try), or
 //   TICKET_URL    an HTTP endpoint of your backend that returns {"ticket":"..."} (used on every
 //                 connect, so reconnects get a fresh ticket)
-using System.Text.Json;
 using GameWarden.Relay;
+using Newtonsoft.Json.Linq;
 
 var url = Environment.GetEnvironmentVariable("RELAY_URL") ?? "ws://127.0.0.1:8080/v1/relay/connect";
 var fixedTicket = Environment.GetEnvironmentVariable("RELAY_TICKET");
@@ -25,8 +25,8 @@ async Task<string> GetTicket(CancellationToken ct)
 {
     if (!string.IsNullOrEmpty(ticketUrl))
     {
-        using var doc = JsonDocument.Parse(await http.GetStringAsync(ticketUrl, ct));
-        return doc.RootElement.GetProperty("ticket").GetString();
+        var body = JObject.Parse(await http.GetStringAsync(ticketUrl, ct));
+        return (string)body["ticket"];
     }
     return fixedTicket;
 }

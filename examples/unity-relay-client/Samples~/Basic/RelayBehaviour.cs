@@ -8,10 +8,10 @@
 //   * fetch a fresh ticket from your own backend before every connect.
 using System;
 using System.Collections.Concurrent;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using GameWarden.Relay;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 public class RelayBehaviour : MonoBehaviour
@@ -72,9 +72,9 @@ public class RelayBehaviour : MonoBehaviour
             case "get_wood":
                 return CallResult.Success(new { wood });
             case "chop_tree":
-                if (!call.Args.TryGetProperty("count", out var n) || n.ValueKind != JsonValueKind.Number)
-                    return CallResult.Fail("invalid_arguments", "count must be a number");
-                wood += n.GetInt32();
+                if (!(call.Args["count"] is JValue n) || n.Type != JTokenType.Integer)
+                    return CallResult.Fail("invalid_arguments", "count must be a whole number");
+                wood += (int)n;
                 return CallResult.Success(new { wood });
             default:
                 return CallResult.Fail("unknown_tool", "this game has no tool " + call.Tool);
