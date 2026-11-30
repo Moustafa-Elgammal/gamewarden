@@ -51,6 +51,7 @@ printf '{"studio-a":"golive-demo-studio-a-secret-0001"}\n' > .tutorial-keys/stud
 printf '{"id":"backend-a","secret":"golive-demo-backend-a-secret-0001"}\n' > .tutorial-keys/backend-key.json
 printf '{"backend-a":"golive-demo-backend-a-secret-0001"}\n' > .tutorial-keys/backend-keys.json
 chmod 600 .tutorial-keys/*.json
+export KEYS_UID=$(id -u) KEYS_GID=$(id -g)   # the gateway runs as you, so it can read them
 
 dc() {
   docker compose -f docker-compose.yml -f examples/tutorials/compose.oauth.yml \
@@ -59,7 +60,9 @@ dc() {
 dc up -d --build gateway
 ```
 
-In production the file comes from your secret manager. Never commit it.
+Only the owner can read a file with mode `600`, so the gateway must run as the user that owns it:
+`compose.golive.yml` runs it as `KEYS_UID:KEYS_GID`. In production the file comes from your secret
+manager, owned by the gateway's user. Never commit it.
 
 Build the helpers and define the three signers the tutorial needs. The toolchain container plays
 your backend, so it knows the secrets as environment variables:

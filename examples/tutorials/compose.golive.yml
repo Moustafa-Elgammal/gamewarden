@@ -5,8 +5,12 @@
 #
 # Adds the admin key (manifest upload and rollback), key files for rotating the studio key and
 # the key that signs backend calls (no restart), and a trusted client address header. Dev only: every secret here is a placeholder.
+# The key files are readable by their owner only (chmod 600), so the gateway and the fake backend
+# run as the user who wrote them: export KEYS_UID=$(id -u) KEYS_GID=$(id -g). Unset, they run as the
+# images' nonroot user (65532).
 services:
   gateway:
+    user: "${KEYS_UID:-65532}:${KEYS_GID:-65532}"
     command:
       - --manifest=/etc/gamewarden/manifest.yaml
       - --backend-url=http://city-backend:9090
@@ -28,6 +32,7 @@ services:
   # The fake city backend verifies the gateway's signature with every key in this file, so the
   # tutorial can add a second key, switch the gateway to it and then drop the first.
   city-backend:
+    user: "${KEYS_UID:-65532}:${KEYS_GID:-65532}"
     environment:
       - GAMEWARDEN_SIGNING_KEYS_FILE=/etc/gamewarden-keys/backend-keys.json
     volumes:

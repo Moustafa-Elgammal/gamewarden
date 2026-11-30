@@ -32,8 +32,10 @@ chmod 600 "$TUTORIAL_KEYS_DIR/studio-keys.json"
 printf '{"id":"backend-a","secret":"golive-demo-backend-a-secret-0001"}\n' > "$TUTORIAL_KEYS_DIR/backend-key.json"
 printf '{"backend-a":"golive-demo-backend-a-secret-0001"}\n' > "$TUTORIAL_KEYS_DIR/backend-keys.json"
 chmod 600 "$TUTORIAL_KEYS_DIR"/*.json
+export KEYS_UID=$(id -u) KEYS_GID=$(id -g)   # the gateway runs as you, so it can read them
 dc up -d --build gateway
 for _ in $(seq 1 60); do curl -sf http://127.0.0.1:$OPS/readyz >/dev/null && break; sleep 1; done
+curl -sf http://127.0.0.1:$OPS/readyz >/dev/null || { dc logs --tail 20 gateway; fail "the gateway did not become ready"; }
 dc build --quiet dev
 dc run --rm -T dev go build -o bin/ ./examples/studiocall ./examples/oauthclient
 studio_a() { dc run --rm -T dev bin/studiocall --key-id studio-a --secret-env STUDIO_A_SECRET "$@"; }
