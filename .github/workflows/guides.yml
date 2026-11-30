@@ -8,6 +8,8 @@ on:
       - "docs/tutorials/**"
       - "docs/guides/**"
       - "examples/**"
+      - "Dockerfile"
+      - "docker-compose.yml"
       - ".github/workflows/guides.yml"
   workflow_dispatch:
 
