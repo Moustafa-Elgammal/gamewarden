@@ -1,7 +1,9 @@
 package auth_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -171,6 +173,70 @@ func TestRegisterTotalCap(t *testing.T) {
 	}
 	if w := postRegister(h2, "198.51.100.1:1", nil, regBody("App", cb)); w.Code != 201 {
 		t.Fatalf("invalid request used a slot: %d", w.Code)
+	}
+}
+
+// The cap counts live clients in the store, not registrations made by one Server: a second
+// Server on the same store (another replica, or a restart) sees the same count, and a client that
+// never linked frees its slot once the grace period ends and the prune runs.
+func TestRegisterCapIsTheStoresLiveCount(t *testing.T) {
+	clk := &clock{t: time.Now()}
+	st := auth.NewMemory(clk.now)
+	mk := func() http.Handler {
+		return auth.NewServer(auth.ServerConfig{
+			Store: st, Issuer: testIssuer, Resource: testResource, Tenant: "t1",
+			StudioKeyID: studioKey, StudioSecret: studioSecret, Now: clk.now,
+			MaxClients: 2, RegisterPerHour: -1,
+		}).Handler()
+	}
+	a, b := mk(), mk()
+	if w := postRegister(a, "198.51.100.1:1", nil, regBody("App", cb)); w.Code != 201 {
+		t.Fatalf("first on replica a: %d", w.Code)
+	}
+	if w := postRegister(b, "198.51.100.2:1", nil, regBody("App", cb)); w.Code != 201 {
+		t.Fatalf("second on replica b: %d", w.Code)
+	}
+	for _, h := range []http.Handler{a, b, mk()} {
+		w := postRegister(h, "198.51.100.3:1", nil, regBody("App", cb))
+		if w.Code != 503 || !strings.Contains(w.Body.String(), "not accepting new client registrations") {
+			t.Fatalf("over the shared cap: %d %s", w.Code, w.Body)
+		}
+	}
+	clk.add(auth.DefaultClientGrace)
+	if n, err := st.Prune(t.Context()); err != nil || n != 2 {
+		t.Fatalf("prune = %d, %v; want the 2 clients that never linked", n, err)
+	}
+	if w := postRegister(b, "198.51.100.3:1", nil, regBody("App", cb)); w.Code != 201 {
+		t.Fatalf("after the prune: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestRegisterCapDisabled(t *testing.T) {
+	s, _ := newHardEnv(t, func(c *auth.ServerConfig) { c.MaxClients = -1; c.RegisterPerHour = -1 })
+	h := s.Handler()
+	for i := 0; i < 20; i++ {
+		if w := postRegister(h, fmt.Sprintf("198.51.100.%d:1", i), nil, regBody("App", cb)); w.Code != 201 {
+			t.Fatalf("registration %d with the cap off: %d", i, w.Code)
+		}
+	}
+}
+
+// failingRegister is a store whose capped registration cannot reach its database.
+type failingRegister struct{ auth.Store }
+
+func (failingRegister) RegisterClientCapped(context.Context, auth.Client, int) error {
+	return errors.New("connection refused")
+}
+
+func TestRegisterStoreErrorFailsClosed(t *testing.T) {
+	st := failingRegister{auth.NewMemory(nil)}
+	s, _ := newHardEnv(t, func(c *auth.ServerConfig) { c.Store = st; c.RegisterPerHour = -1 })
+	w := postRegister(s.Handler(), "198.51.100.1:1", nil, regBody("App", cb))
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "temporarily_unavailable") {
+		t.Fatalf("store error: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "connection refused") || strings.Contains(w.Body.String(), "client_id") {
+		t.Fatalf("the error must not leak or register: %s", w.Body)
 	}
 }
 
