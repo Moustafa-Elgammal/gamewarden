@@ -225,14 +225,46 @@ manifest invalid:
   - tools[0] ("x"): http.url must be a path starting with /
 ```
 
-To run the gateway on your manifest, change `--manifest` (a `.yaml`, `.yml` or `.json` file) and `--backend-url` in the `gateway`
-service of `docker-compose.yml` and mount your file. The full format is in the
-[manifest reference](../MANIFEST.md).
+To run the gateway on it, put the file in a folder (`mygame/manifest.yaml`) and add an override
+file next to `docker-compose.yml`, `compose.mygame.yml`, that points the gateway at your file and
+your backend:
+
+```yaml
+services:
+  gateway:
+    command:
+      - --manifest=/etc/mygame/manifest.yaml
+      - --backend-url=http://host.docker.internal:3000   # your backend
+      - --backend-allow-private
+      - --addr=0.0.0.0:8080
+      - --redis-addr=redis:6379
+      - --ops-addr=0.0.0.0:9091
+      - --dev-auth
+    volumes:
+      - ./mygame:/etc/mygame:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+Start it under its own project name, so it gets its own database:
+
+```bash
+docker compose down
+docker compose -p mygame -f docker-compose.yml -f compose.mygame.yml up --build -d
+curl -s -H 'X-Dev-Player: p1' http://127.0.0.1:8080/v1/tools
+```
+
+One thing catches everyone once: `--manifest` only seeds an empty manifest store. After the first
+start the stored version wins, so editing the file and restarting changes nothing. On your
+machine, reset with `down -v`. In production, upload new versions with the admin key.
+[Add your manifest to the gateway](../guides/add-your-manifest.md) explains both, and the full
+format is in the [manifest reference](../MANIFEST.md).
 
 ## 8. Clean up
 
 ```bash
 docker compose down
+docker compose -p mygame down -v   # if you started your own manifest in step 7
 ```
 
 ## Next

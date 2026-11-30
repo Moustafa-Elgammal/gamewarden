@@ -2,6 +2,7 @@
 
 A running gateway takes its manifest from the store: `--manifest` only seeds a fresh deployment.
 After that, upload new versions and roll back through `/v1/studio/manifest` (see PROTOCOL.md).
+[Add your manifest to the gateway](guides/add-your-manifest.md) walks through both, step by step.
 
 A manifest lists the tools a game exposes. Write it in YAML, which is the authoring format
 used in every example and tutorial. The gateway also reads JSON, which is what it stores and what

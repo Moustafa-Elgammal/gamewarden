@@ -305,4 +305,7 @@ prefers. Here is `get_shop` in JSON:
 
 ## Next
 
+To run the gateway on your own manifest and backend, see
+[Add your manifest to the gateway](../guides/add-your-manifest.md).
+
 [Tutorial 3: make your backend accept signed calls](03-accept-signed-calls.md).

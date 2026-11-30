@@ -22,6 +22,7 @@ fails the build.
 
 ## Reference guides
 
+- [Add your manifest to the gateway](add-your-manifest.md): run the gateway on your own manifest locally, then change it in production without a restart.
 - [Best practices](best-practices.md): design tools for an agent, tiers, caps, confirmation, keys, operations.
 - [Cookbook](cookbook.md): manifests and recipes you can paste.
 - [Troubleshooting](troubleshooting.md): every result code, with cause, check and fix.

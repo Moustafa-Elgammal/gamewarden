@@ -14,7 +14,16 @@ export GW_PORT=18102
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 expect() { case "$2" in *"$3"*) printf 'ok: %s\n' "$1" ;; *) fail "$1: wanted [$3] in [$2]" ;; esac; }
-cleanup() { "${DC[@]}" down -v >/dev/null 2>&1 || true; rm -rf .tutorial-tmp/t02; }
+# Section 7 runs the override from docs/guides/add-your-manifest.md on the main compose stack.
+GUIDE=docs/guides/add-your-manifest.md
+P2=gamewarden-t02b
+GW2=http://127.0.0.1:18112
+DC2=(docker compose -p "$P2" -f docker-compose.yml -f "$WORK/compose.mygame.yml" -f "$WORK/ports.yml")
+cleanup() {
+  "${DC[@]}" down -v >/dev/null 2>&1 || true
+  [ -f "$WORK/compose.mygame.yml" ] && "${DC2[@]}" down -v >/dev/null 2>&1 || true
+  rm -rf .tutorial-tmp/t02
+}
 trap cleanup EXIT
 mkdir -p "$WORK"
 
@@ -78,5 +87,35 @@ id=$(printf '%s' "$out" | sed -n 's/.*"confirmation_id":"\([0-9a-f]*\)".*/\1/p')
 out=$(curl -s -X POST -H 'X-Dev-Player: p1' "$GW/v1/confirmations/$id/approve"); expect "approved" "$out" '"result":"approved"'
 out=$(call adopt_pet '{"arguments":{"name":"milo","species":"cat"}}')
 expect "adopted" "$out" '"adopted":"milo"'; expect "paid 50" "$out" '"coins":40'
+
+step "7. Add your manifest to the main stack (docs/guides/add-your-manifest.md)"
+"${DC[@]}" down -v >/dev/null 2>&1
+mkdir -p "$WORK/mygame"
+cp "$WORK/pets.yaml" "$WORK/mygame/manifest.yaml"
+# The guide's override, pointed at this run's folder and at a backend on the compose network.
+awk '$0 == "```yaml compose" { on = 1; next } on && $0 == "```" { exit } on { print }' "$GUIDE" \
+  | sed -e "s#\./mygame:#./$WORK/mygame:#" -e 's#http://host.docker.internal:3000#http://city-backend:9090#' \
+  > "$WORK/compose.mygame.yml"
+grep -q -- '--manifest=/etc/mygame/manifest.yaml' "$WORK/compose.mygame.yml" || fail "could not extract the override from $GUIDE"
+printf 'services:\n  gateway:\n    ports: !override\n      - "127.0.0.1:18112:8080"\n      - "127.0.0.1:18113:9091"\n' > "$WORK/ports.yml"
+waitgw() { for _ in $(seq 1 60); do curl -fs "$GW2/healthz" >/dev/null 2>&1 && return 0; sleep 1; done; fail "gateway did not come up"; }
+tools() { curl -s -H 'X-Dev-Player: p1' "$GW2/v1/tools"; }
+
+"${DC2[@]}" up --build -d >/dev/null; waitgw
+out=$("${DC2[@]}" logs gateway 2>&1 | grep '"msg":"manifest"' | tail -n 1); expect "seeded from the file" "$out" '"seeded_from_file":true'
+out=$(tools); expect "serves the pet tools" "$out" '"name":"adopt_pet"'
+
+# Edit the file and restart: the stored version still wins.
+printf 'version: 1\ntools:\n  - name: get_shop\n    description: The shop.\n    tier: read\n    http: {method: GET, url: /api/v1/shop}\n' > "$WORK/mygame/manifest.yaml"
+"${DC2[@]}" up -d --force-recreate gateway >/dev/null; waitgw
+out=$("${DC2[@]}" logs gateway 2>&1 | grep '"msg":"manifest"' | tail -n 1); expect "restart keeps the store" "$out" '"seeded_from_file":false'
+out=$(tools); expect "old tools after a restart" "$out" '"name":"adopt_pet"'
+
+# down -v resets the store, so the edited file seeds it.
+"${DC2[@]}" down -v >/dev/null 2>&1
+"${DC2[@]}" up -d >/dev/null; waitgw
+out=$(tools); expect "new tools after down -v" "$out" '"name":"get_shop"'
+case "$out" in *adopt_pet*) fail "adopt_pet still served after down -v: $out" ;; esac
+echo "ok: adopt_pet is gone"
 
 printf '\nPASSED: 02-describe-your-actions\n'

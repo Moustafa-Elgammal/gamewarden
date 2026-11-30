@@ -73,3 +73,4 @@ New words? The [glossary](glossary.md) explains each one in a sentence.
 2. [Connect an agent](connect-an-agent.md).
 3. [How a call flows](../concepts/pipeline.md).
 4. [The manifest format](../MANIFEST.md).
+5. [Add your manifest to the gateway](../guides/add-your-manifest.md).
