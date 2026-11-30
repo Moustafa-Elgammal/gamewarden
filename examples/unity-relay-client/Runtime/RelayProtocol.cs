@@ -1,5 +1,5 @@
 using System;
-using System.Text.Json;
+using Newtonsoft.Json.Linq;
 
 namespace GameWarden.Relay
 {
@@ -35,8 +35,11 @@ namespace GameWarden.Relay
         public string Player { get; set; }
         /// <summary>A fresh unique key for this call. The gateway never resends a call.</summary>
         public string Idem { get; set; }
-        /// <summary>The tool arguments as a JSON object (validated by the gateway against the manifest).</summary>
-        public JsonElement Args { get; set; }
+        /// <summary>
+        /// The tool arguments as a JSON object, validated by the gateway against the manifest.
+        /// Read them with <c>(int?)call.Args["count"]</c> or <c>call.Args.ToObject&lt;T&gt;()</c>.
+        /// </summary>
+        public JObject Args { get; set; } = new JObject();
         /// <summary>How long the gateway waits, from when it sent the frame. 0 means not announced.</summary>
         public int DeadlineMs { get; set; }
     }
@@ -55,8 +58,8 @@ namespace GameWarden.Relay
         /// <summary>Success with raw JSON data (for example <c>{"built":1}</c>).</summary>
         public static CallResult Success(string dataJson = null) => new CallResult { Ok = true, DataJson = dataJson };
 
-        /// <summary>Success with an object that System.Text.Json can serialize.</summary>
-        public static CallResult Success(object data) => new CallResult { Ok = true, DataJson = JsonSerializer.Serialize(data) };
+        /// <summary>Success with an object that Newtonsoft.Json can serialize (anonymous types work).</summary>
+        public static CallResult Success(object data) => new CallResult { Ok = true, DataJson = RelayJson.Serialize(data) };
 
         /// <summary>
         /// A failure the agent can read. Use a stable <paramref name="code"/> such as

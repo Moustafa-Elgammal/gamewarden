@@ -8,5 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Runtime/*.cs" LinkBase="Runtime" />
+    <!-- Unity ships the same library as com.unity.nuget.newtonsoft-json 3.2.1 (Newtonsoft.Json 13.0.2). -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
   </ItemGroup>
 </Project>

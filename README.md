@@ -20,6 +20,17 @@ runs in the client can use a WebSocket relay instead.
 
 ![gamewarden demo: a sale succeeds, then a daily cap and a cooldown stop the agent](site/public/demo.gif)
 
+## What an agent cannot talk its way past
+
+- **Every attempt counts.** Rate limits run before argument checks, so an agent that keeps sending
+  bad calls is throttled like any other.
+- **Failures cost nothing.** A backend call that fails releases its reserved cap and starts no
+  cooldown.
+- **The player approves risky actions.** Tools marked `confirm: true` wait for the player.
+- **The studio has an off switch.** Kill switches per tool, per player or for the whole game,
+  signed with an admin key.
+- **The audit log keeps no arguments.** It stores a hash, so a log leak is not a data leak.
+
 ## Two modes for players
 
 - **Coach**: read-only. State, prices, advice.

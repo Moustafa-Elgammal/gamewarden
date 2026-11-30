@@ -202,9 +202,9 @@ and write the message for the agent, because it is the agent's only feedback.
 
 Add the client as a local package (Package Manager, "Add package from disk", pick
 `examples/unity-relay-client/package.json`), or copy the `Runtime/` folder into `Assets/`. The
-client reads and writes its frames with `System.Text.Json`, which Unity does not ship: add it (for
-example with NuGetForUnity) or swap the single file `Runtime/RelayJson.cs` for a version that uses
-Newtonsoft.Json. `ClientWebSocket` works in the editor and on desktop and mobile players, **not in
+client uses Newtonsoft.Json, which Unity ships as `com.unity.nuget.newtonsoft-json`: the package
+declares it, so the Package Manager installs it for you. If you copy `Runtime/` instead, add that
+package yourself. `ClientWebSocket` works in the editor and on desktop and mobile players, **not in
 WebGL builds**.
 
 Your game has **three jobs**:
@@ -299,6 +299,8 @@ Rules that keep a handler honest:
 - **Validate again.** The gateway checks arguments against the manifest, but the game owns its rules.
 - **The gateway never resends a call.** `call.Idem` is for your own bookkeeping. If a call was running
   when the socket dropped, the agent was told `outcome_unknown`, so keep your state consistent either way.
+- **Read arguments from `call.Args`**, a Newtonsoft `JObject`: `(int?)call.Args["count"]`, or
+  `call.Args.ToObject<MyArgs>()`.
 - On IL2CPP, reflection used by `CallResult.Success(object)` can be stripped. If a build fails to
   serialize, pass raw JSON: `CallResult.Success("{\"wood\":3}")`.
 
@@ -385,7 +387,7 @@ The script checks, against a real gateway: a call before any connection gives `c
 ticket is minted; the game connects and shows the gateway's hello (protocol 1.1, 8 calls at once,
 10000 ms); the agent's calls reach the game and its answers come back, including a refusal that
 the game makes; a second connection for the same player closes the first with 4000; and a goodbye
-makes the next call fail with `client_offline`. The client's own test suite (15 tests, in
+makes the next call fail with `client_offline`. The client's own test suite (16 tests, in
 `examples/unity-relay-client/tests`) covers reconnecting with a fresh ticket, backoff, deadlines
 and `client_busy`.
 

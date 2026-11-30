@@ -1,5 +1,5 @@
 // Tests for the relay client against an in-process fake gateway (HttpListener plus a managed
-// WebSocket). No packages, no real gateway: run them with
+// WebSocket). Newtonsoft.Json only, no real gateway: run them with
 //   docker compose run --rm unity-client-test
 // Exit code 0 when every test passes. The fake gateway speaks protocol 1.1 as docs/PROTOCOL.md
 // describes it, so these tests check the client against the spec, not against the Go code.
@@ -20,6 +20,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("calls over the gateway's limit get client_busy", CallTests.Busy),
     ("a handler exception does not leak its message", CallTests.Exception),
     ("a 200 KB call is read whole", CallTests.LargeFrame),
+    ("args reach the handler as sent, raw data goes back as sent", CallTests.ArgsAsSent),
     ("a failed result carries code and retry_after_ms", CallTests.FailWithRetry),
     ("unknown frame types are ignored", CallTests.UnknownFrames),
     ("reconnect uses a fresh ticket each time", ConnectionTests.FreshTicket),
@@ -311,11 +312,25 @@ static class CallTests
 
     public static async Task LargeFrame()
     {
-        using var rig = new Rig((c, ct) => Task.FromResult(CallResult.Success(new { length = c.Args.GetProperty("blob").GetString().Length })));
+        using var rig = new Rig((c, ct) => Task.FromResult(CallResult.Success(new { length = ((string)c.Args["blob"]).Length })));
         var conn = await rig.Gw.Accept();
         await conn.Send(Rig.Call("big", args: "{\"blob\":\"" + new string('x', 200_000) + "\"}"));
         var r = await conn.NextOfType("result");
         T.Check(r != null && r.Value.GetProperty("data").GetProperty("length").GetInt32() == 200_000, "the whole blob arrived");
+    }
+
+    public static async Task ArgsAsSent()
+    {
+        // Newtonsoft turns date-like strings into DateTime by default; the client must not.
+        using var rig = new Rig((c, ct) => Task.FromResult(CallResult.Success(
+            "{\"when\":" + Newtonsoft.Json.JsonConvert.ToString((string)c.Args["when"]) + ",\"n\":" + (long)c.Args["n"] + ",\"big\":12345678901234}")));
+        var conn = await rig.Gw.Accept();
+        await conn.Send(Rig.Call("args", args: "{\"when\":\"2026-11-30T10:00:00Z\",\"n\":7}"));
+        var r = await conn.NextOfType("result");
+        T.Check(r != null, "a result arrives");
+        var d = r.Value.GetProperty("data");
+        T.Check(d.GetProperty("when").GetString() == "2026-11-30T10:00:00Z", "a date-like string stays a string");
+        T.Check(d.GetProperty("n").GetInt32() == 7 && d.GetProperty("big").GetInt64() == 12345678901234, "numbers keep their value");
     }
 
     public static async Task FailWithRetry()

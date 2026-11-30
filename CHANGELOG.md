@@ -17,6 +17,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   (`GAMEWARDEN_TLS_DOMAIN`), and a guide on the local domain, copying and trusting the
   certificate, and reaching it from containers.
 
+### Changed
+
+- Unity relay client 0.2.0: JSON moved from `System.Text.Json`, which Unity does not ship, to
+  Newtonsoft.Json (`com.unity.nuget.newtonsoft-json`, declared in `package.json`). Breaking:
+  `CallRequest.Args` is now a `JObject`, and `CallResult.Success(object)` serializes with
+  Newtonsoft. Date-like argument strings stay strings.
+
 ## [0.1.0] - 2026-11-29
 
 First public release.

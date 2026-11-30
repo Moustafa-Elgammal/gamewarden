@@ -599,3 +599,21 @@ alternative to the link code. It is off unless `--oidc-issuer` is set.
   a callback without the starting browser's cookie both end without a grant. Also run end to end
   against two real servers: Dex (tutorial 8) and Keycloak (`scripts/oidc-keycloak-check.sh`). Not yet
   tested against a hosted provider.
+
+## Unity relay client uses Newtonsoft.Json
+
+- **Why.** The C# relay client used `System.Text.Json`, which Unity does not ship, so a Unity
+  project needed NuGetForUnity before the package would compile. Newtonsoft.Json is what Unity
+  ships itself (`com.unity.nuget.newtonsoft-json`), so the package now declares it as a dependency
+  and the Package Manager installs it with the client.
+- **Breaking for the client's API, not the protocol.** `CallRequest.Args` is a `JObject` instead of
+  a `JsonElement`, and `CallResult.Success(object)` serializes with Newtonsoft. The relay wire
+  protocol does not change. The package version goes to 0.2.0.
+- **Arguments stay as sent.** Newtonsoft turns date-like strings into `DateTime` by default; the
+  client reads every frame with `DateParseHandling.None`, and a test checks it.
+- **Options not taken.** A library-neutral API (arguments as a raw string) still left Unity users
+  installing `System.Text.Json`. Leaving the code and documenting NuGetForUnity kept the hardest
+  install step for every game developer.
+- The .NET tests and console sample reference the NuGet package `Newtonsoft.Json` 13.0.2, the
+  version inside `com.unity.nuget.newtonsoft-json` 3.2.1. The asmdef references
+  `Newtonsoft.Json.dll`; that is checked only once the package is imported in Unity.

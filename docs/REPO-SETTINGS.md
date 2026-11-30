@@ -28,6 +28,7 @@ gh repo edit Moustafa-Elgammal/gamewarden \
   --add-topic game-development --add-topic gateway --add-topic oauth \
   --add-topic golang --add-topic rate-limiting --add-topic audit-log \
   --add-topic websocket --add-topic kubernetes --add-topic helm \
+  --add-topic mcp-server --add-topic agentic-ai --add-topic llm-security --add-topic game-server \
   --enable-discussions --enable-issues --enable-wiki=false
 gh repo edit Moustafa-Elgammal/gamewarden --visibility public --accept-visibility-change-consequences
 ```
