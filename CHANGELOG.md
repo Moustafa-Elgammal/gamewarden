@@ -11,6 +11,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 - A Ruby signature verifier example (`sig-ruby`), and Java and PHP pet shop backends
   (`examples/pet-backend-java`, `examples/pet-backend-php`). Tutorial 3 runs all of them.
+- A Unity editor test for the relay client: `examples/unity-relay-client/E2E~/unity/run.sh`
+  creates a fresh project, installs the package and runs the Basic sample in play mode against the
+  real gateway. It passes in Unity 6.3 (6000.3.23f1) on macOS, from a checkout and from the git URL.
 - Signature verifier examples in Java and PHP (`sig-java`, `sig-php`), and a TypeScript pet shop
   backend (`examples/pet-backend-typescript`). Tutorial 3 runs all of them.
 - Guide: add your manifest to the gateway (startup file, upload, the seed rule).
@@ -32,6 +35,10 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 - The `dev` image marks `/src` as a safe git directory, so `go build` can stamp VCS info when
   the mounted source belongs to another user. In CI this broke six tutorial scripts.
+- Unity relay client: installed from a git URL, Unity ignored every file in the package because
+  none had a `.meta`. The package now ships them, and moves its tests, console game and end to end
+  script into `Tests~`, `ConsoleGame~` and `E2E~` so Unity skips them. The Basic sample fetches its
+  ticket from `ticketUrl` instead of throwing.
 
 ## [0.1.0] - 2026-11-29
 

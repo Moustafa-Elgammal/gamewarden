@@ -1,5 +1,5 @@
-// A Unity sample. It has NOT been run inside Unity: it is written against the public API of
-// GameWarden.Relay and the Unity 2021.3 scripting API, and needs checking in your project.
+// A Unity sample. It runs in the Unity 6.3 editor in play mode against the real gateway
+// (E2E~/unity/run.sh in the package). Player builds, IL2CPP and mobile have not been tried.
 //
 // What it shows:
 //   * connect when the scene starts, leave with a bye when it ends;
@@ -8,6 +8,7 @@
 //   * fetch a fresh ticket from your own backend before every connect.
 using System;
 using System.Collections.Concurrent;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using GameWarden.Relay;
@@ -49,9 +50,22 @@ public class RelayBehaviour : MonoBehaviour
         cts?.Cancel();
     }
 
+    static readonly HttpClient http = new HttpClient();
+
     // Ask YOUR backend, which signs a studio request to the gateway (the game never holds the
-    // studio key). Replace with your own HTTP call (UnityWebRequest, HttpClient).
-    Task<string> FetchTicketAsync(CancellationToken ct) => throw new NotImplementedException("call your backend here");
+    // studio key) and answers {"ticket":"..."}. The client calls this before every connect, off
+    // the main thread, so it uses HttpClient rather than UnityWebRequest. Add your player's
+    // session to the request so your backend knows whose ticket to mint.
+    async Task<string> FetchTicketAsync(CancellationToken ct)
+    {
+        using (var res = await http.GetAsync(ticketUrl, ct))
+        {
+            res.EnsureSuccessStatusCode();
+            var ticket = (string)JObject.Parse(await res.Content.ReadAsStringAsync())["ticket"];
+            if (string.IsNullOrEmpty(ticket)) throw new InvalidOperationException("the ticket endpoint returned no ticket");
+            return ticket;
+        }
+    }
 
     Task<CallResult> HandleOnMainThread(CallRequest call, CancellationToken ct)
     {

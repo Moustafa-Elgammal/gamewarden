@@ -110,7 +110,7 @@ dc build --quiet dev
 dc run --rm -T dev go build -o bin/ ./examples/studiocall ./examples/oauthclient
 mkdir -p .relay-tutorial-out
 dc run --rm -T -v "$PWD/.relay-tutorial-out:/out" --entrypoint sh unity-client-sample \
-  -c 'cp -r /s /tmp/s && cd /tmp/s/sample && dotnet publish -c Release -o /out >/dev/null'
+  -c 'cp -r /s /tmp/s && cd /tmp/s/ConsoleGame~ && dotnet publish -c Release -o /out >/dev/null'
 ```
 
 ## 4. Before the game connects
@@ -220,8 +220,8 @@ Your game has **three jobs**:
 The one Unity-specific trap is threads. The client calls your handler on a **thread pool thread**,
 and Unity objects may only be touched on the **main thread**. Queue the work and drain the queue in
 `Update`. This is a sketch for the tutorial's two tools, **not compiled in this tutorial** (the
-repository has a longer one in `examples/unity-relay-client/Samples~/Basic/RelayBehaviour.cs`, also
-not run in Unity):
+repository has a longer one in `examples/unity-relay-client/Samples~/Basic/RelayBehaviour.cs`,
+which `E2E~/unity/run.sh` runs in the Unity editor against the real gateway):
 
 ```csharp
 using System;
@@ -388,7 +388,7 @@ ticket is minted; the game connects and shows the gateway's hello (protocol 1.1,
 10000 ms); the agent's calls reach the game and its answers come back, including a refusal that
 the game makes; a second connection for the same player closes the first with 4000; and a goodbye
 makes the next call fail with `client_offline`. The client's own test suite (16 tests, in
-`examples/unity-relay-client/tests`) covers reconnecting with a fresh ticket, backoff, deadlines
+`examples/unity-relay-client/Tests~`) covers reconnecting with a fresh ticket, backoff, deadlines
 and `client_busy`.
 
 **Not verified:** anything inside the Unity editor (the package import, the `MonoBehaviour`, a
