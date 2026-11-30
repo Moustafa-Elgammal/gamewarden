@@ -106,9 +106,10 @@ is full, back off and retry with a fresh key.
 The gateway keeps each accepted pair for twice the skew window (10 minutes), because a
 timestamp up to 5 minutes in the future is accepted. The cache holds at most 100000 pairs
 and only grows from requests whose signature verified. At the cap the gateway fails closed
-with `503 {"error":"temporarily_unavailable"}` and never forgets a pair early. The cache is
-per process: with several gateway replicas, replay protection is per replica until the cache
-moves to a shared store.
+with `503 {"error":"temporarily_unavailable"}` and never forgets a pair early. Without Redis the
+cache is per process. With `--redis-addr` it lives in Redis and every replica on that Redis
+shares it, so a captured request is accepted once in total, not once per replica. If Redis
+cannot answer, the gateway fails closed with the same `503`.
 
 ## Studio grant endpoints
 

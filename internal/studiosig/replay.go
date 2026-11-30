@@ -1,0 +1,74 @@
+package studiosig
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+)
+
+// ReplayStore records accepted (key id, idempotency key) pairs, so each is accepted once.
+//
+// Claim records key for ttl and reports whether this call was the first to claim it. It must
+// be atomic across every process that shares the store: of any number of concurrent claims of
+// one key, exactly one returns true. It must never forget a key before ttl, because that would
+// reopen replay. An error means the store could not answer, and the Verifier fails closed.
+//
+// MemoryReplay is the default and protects one process. A shared store (redisreplay) protects
+// every gateway replica that uses it. New stores must pass replaytest.Run.
+type ReplayStore interface {
+	Claim(ctx context.Context, key string, ttl time.Duration) (first bool, err error)
+}
+
+// errReplayFull is returned by MemoryReplay at its cap. The Verifier turns every store error
+// into ErrBusy.
+var errReplayFull = errors.New("studiosig: replay cache full")
+
+type replayEntry struct {
+	key    string
+	expiry time.Time
+}
+
+// MemoryReplay is a ReplayStore for one process. It holds at most max keys. At the cap, after
+// dropping expired keys, Claim fails (the Verifier answers 503) and never evicts a key early.
+type MemoryReplay struct {
+	now     func() time.Time
+	max     int
+	mu      sync.Mutex
+	seen    map[string]struct{}
+	pending []replayEntry // FIFO by insertion time; with one ttl, expiry is non-decreasing
+}
+
+// NewMemoryReplay builds a MemoryReplay. max <= 0 means DefaultMaxEntries; a nil now means
+// time.Now.
+func NewMemoryReplay(max int, now func() time.Time) *MemoryReplay {
+	if max <= 0 {
+		max = DefaultMaxEntries
+	}
+	if now == nil {
+		now = time.Now
+	}
+	return &MemoryReplay{now: now, max: max, seen: map[string]struct{}{}}
+}
+
+// Claim implements ReplayStore.
+func (m *MemoryReplay) Claim(_ context.Context, key string, ttl time.Duration) (bool, error) {
+	now := m.now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := 0
+	for i < len(m.pending) && !m.pending[i].expiry.After(now) {
+		delete(m.seen, m.pending[i].key)
+		i++
+	}
+	m.pending = m.pending[i:] // append reallocates as the head advances, so old slots are freed
+	if _, dup := m.seen[key]; dup {
+		return false, nil
+	}
+	if len(m.seen) >= m.max {
+		return false, errReplayFull
+	}
+	m.seen[key] = struct{}{}
+	m.pending = append(m.pending, replayEntry{key: key, expiry: now.Add(ttl)})
+	return true, nil
+}
