@@ -10,6 +10,8 @@ into your backend. The walkthrough is [tutorial 3](../../docs/tutorials/03-accep
 | Python | `python/sigverify.py` (standard library) | `docker compose run --rm sig-python` |
 | TypeScript | `typescript/sigverify.ts` (Node 22, no build step) | `docker compose run --rm sig-typescript` |
 | C# | `csharp/SigVerify.cs` (.NET 8, no NuGet packages) | `docker compose run --rm sig-csharp` |
+| Java | `java/SigVerify.java` (Java 21, standard library) | `docker compose run --rm sig-java` |
+| PHP | `php/SigVerify.php` (PHP 8.2+, standard library; bring an `IdempotencyStore` for production) | `docker compose run --rm sig-php` |
 
 Each test checks `vector.json`, the shared test vector (also printed in
 [docs/PROTOCOL.md](../../docs/PROTOCOL.md)), then a tampered signature, player, body and path, an

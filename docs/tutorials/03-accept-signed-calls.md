@@ -1,9 +1,9 @@
 # Tutorial 3: Make your backend accept signed calls
 
 Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
-The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the four language
+The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the six language
 examples, checks that this page quotes them correctly, and replays a signed request against
-the Go and Python pet shops. CI runs that script.
+the Go, Python and TypeScript pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
@@ -161,12 +161,52 @@ program, so it needs no NuGet packages and runs offline. It was run with the .NE
 docker compose run --rm sig-csharp
 ```
 
-All four print passing tests. If you use another language, the signed string and the four
+### Java
+
+`examples/signing/java/SigVerify.java`. Java 21 standard library only. The test is a plain
+`main`, so it needs no build tool. It was run with the `eclipse-temurin:21-jdk` image.
+
+<!-- from: examples/signing/java/SigVerify.java -->
+```java
+        if (Math.abs(now.getAsLong() - ts) > MAX_SKEW) throw new Rejected("timestamp outside the allowed skew");
+        byte[] secret = secrets.get(h.get("x-ag-key-id"));
+        if (secret == null) throw new Rejected("unknown key");
+        String want = sign(secret, ts, h.get("x-ag-key-id"), method, path, h.get("x-ag-player"), h.get("x-ag-idempotency-key"), body);
+        // Constant time: String.equals would leak how many leading characters matched.
+```
+
+```bash
+docker compose run --rm sig-java
+```
+
+### PHP
+
+`examples/signing/php/SigVerify.php`. PHP 8.2 or later, standard library only. PHP usually starts
+fresh for every request, so stored answers for repeated idempotency keys cannot live in memory:
+implement its `IdempotencyStore` interface with your database, Redis or APCu.
+
+<!-- from: examples/signing/php/SigVerify.php -->
+```php
+        $secret = $this->secrets[$h['x-ag-key-id']] ?? null;
+        if ($secret === null) {
+            throw new Rejected('unknown key');
+        }
+        $want = self::sign($secret, $ts, $h['x-ag-key-id'], $method, $path, $h['x-ag-player'], $h['x-ag-idempotency-key'], $body);
+        // Constant time: === would leak how many leading characters matched.
+        if (!hash_equals($want, $h['x-ag-signature'])) {
+```
+
+```bash
+docker compose run --rm sig-php
+```
+
+All six print passing tests. If you use another language, the signed string and the four
 rules above are all you need, and the vector tells you when you got it right.
 
 ## 5. Put it in a real backend
 
-`examples/pet-backend-go` and `examples/pet-backend-python` are the pet shop from tutorial 2,
+`examples/pet-backend-go`, `examples/pet-backend-python` and `examples/pet-backend-typescript` are
+the pet shop from tutorial 2,
 each with the verifier in front of every route. Run one behind a gateway:
 
 ```bash
@@ -224,8 +264,8 @@ signature covers the body.
 The idempotency key `replay-1` is fixed, so on a second run of this block the first call is already
 a replay. Change `replay-1` to a new key to see the first call run for real.
 
-Clean up with `docker compose -f examples/pet-backend-go/compose.yml down`. The Python
-backend works the same way with `examples/pet-backend-python/compose.yml`.
+Clean up with `docker compose -f examples/pet-backend-go/compose.yml down`. The Python and
+TypeScript backends work the same way with their own `compose.yml`.
 
 ## What you learned
 
