@@ -158,16 +158,20 @@ back-channel logout is a possible later addition and is not part of this design.
 
 ## Configuration
 
-These flags are **not wired yet** (they need the verifier below; see "What is built"). Planned:
+These flags are built and checked at start (see "What is built"). The generated
+[flags reference](../reference/flags.md) is the source of truth for their exact help text.
 
 | Flag or variable | Meaning |
 |---|---|
-| `--oidc-issuer` | The IdP's issuer URL. Setting it turns the feature on |
+| `--oidc-issuer` | The IdP's issuer URL. Setting it turns the feature on. Not with `--dev-auth` |
 | `--oidc-client-id` | The client id registered at the IdP |
-| `GAMEWARDEN_OIDC_CLIENT_SECRET` | The client secret. Environment only, never a flag. Empty means a public client (PKCE only) |
+| `GAMEWARDEN_OIDC_CLIENT_SECRET` | The client secret. Environment only, never a flag. Required unless `--oidc-public-client` |
+| `--oidc-public-client` | Register as a public client: no client secret, PKCE only. The secret must then be unset |
 | `GAMEWARDEN_OIDC_SESSION_SECRET` | At least 32 random bytes sealing the session cookie. Share it across replicas |
-| `--oidc-player-claim` | The claim holding the player id. Default `sub` |
-| `--oidc-scopes` | Extra scopes besides `openid` |
+| `--oidc-player-claim` | The claim holding the player id. Default `sub`. It must be stable for a person for ever |
+| `--oidc-scopes` | Scopes to request. `openid` is always included |
+| `--oidc-algs` | Accepted ID token algorithms. Default `RS256,ES256`; `none` and the HS family are refused |
+| `--oidc-allow-insecure-http` | Dev only: allow an `http` issuer on a loopback address |
 
 Register `<public-url>/authorize/oidc/callback` at the IdP as the redirect URI.
 
