@@ -798,3 +798,73 @@ calls to be traced. Set `OTEL_TRACES_SAMPLER=traceidratio` to sample by trace id
 
 **Compatibility.** Additive: one new flag, off by default, and one extra header on backend
 requests when tracing is on. The signed request format does not change.
+
+## A shared client cap from live clients
+
+**Problem.** `--max-clients` counted the clients one process had registered. With several
+replicas each one allowed the full cap, and a restart reset the count to zero while the store kept
+every client. It could not simply move to Redis or Postgres: nothing ever removed a client, so a
+shared counter would only grow and, once at the cap, close registration for every replica for good
+(see "Shared link code and registration limits").
+
+**Decision.** The cap counts live clients in the auth store, and the hourly prune removes clients
+that are not live. This changes what the cap means: it bounds the clients in use, not the clients
+ever registered.
+
+- **Live.** A client is live while it has at least one grant that is not revoked, or while it was
+  registered less than the grace period ago. Grants do not expire on their own in the store: a
+  grant stays until the player or the studio revokes it, or refresh token reuse revokes it. A
+  grant whose tokens have all expired is still listed for the player and still keeps its client.
+- **Grace period.** `--client-grace`, default `24h` (`auth.DefaultClientGrace`). A new client has
+  no grant until a player consents, and that can take a while: the player adds the connector,
+  then goes to the game for a link code or signs in at the identity provider. A day covers that
+  comfortably. It is also short enough that a burst of registrations that never link frees its
+  slots within a day and one prune. With the defaults (10 an hour per address, cap 10000) filling
+  the cap inside one grace period takes about 42 addresses registering without pause, and the
+  slots come back a day later instead of never.
+- **Prune.** The hourly prune that already deletes expired tickets, codes and tokens also deletes
+  clients registered more than the grace period ago with no active grant, in both stores. The
+  memory store gains the same `Prune` as Postgres, and `cmd/gateway` runs the loop for it too.
+  Nothing breaks when a client goes: tokens point at grants, never at clients, and a pruned
+  client has no active grant by definition. Its revoked grants stay until their own retention,
+  and token lookups already treat them as not found. Codes carry a client id without a foreign
+  key, so the prune deletes the codes of the clients it removes in the same transaction; a code
+  that outlived its client cannot be exchanged. There are no foreign keys to clients in the
+  schema, and none are added: grants and codes are written without a client row in the store
+  tests, and a key would make the prune order matter for nothing.
+- **One known race.** A player on the consent page of a client that is older than the grace
+  period and has no grant, at the moment the prune runs, can end up with a grant for a deleted
+  client. The grant and its tokens keep working (nothing looks the client up after consent), the
+  studio list shows it without a name, and the player can revoke it. Starting a new link with that
+  client id fails with `unknown client_id`, as for any pruned client.
+- **Atomic.** `auth.Store` gains `RegisterClientCapped(ctx, c, max)`, which stores the client only
+  when fewer than `max` clients are live and returns `auth.ErrClientCap` otherwise, and
+  `CountLiveClients`. The check and the insert are one step, so concurrent registrations never
+  overshoot. Memory does both under its mutex. Postgres runs them in one transaction that first
+  takes `pg_advisory_xact_lock` on a fixed key, with a 5 second `lock_timeout`. An advisory lock
+  was chosen over the alternatives: a conditional `INSERT ... SELECT WHERE count < max` lets two
+  concurrent transactions both see room under `READ COMMITTED`; `SERIALIZABLE` needs retry loops;
+  `SELECT ... FOR UPDATE` on a counter row needs a counter kept in step with grants, revocations
+  and the prune. The lock serializes registrations only, which are rare and rate limited, and it
+  is released at commit, rollback or a lost connection. Every replica on the same Postgres shares
+  one cap.
+- **Not strictly a ceiling on live clients.** The lock covers registration, not consent. A client
+  past its grace period that is not yet pruned becomes live again when a player consents to it,
+  which can take the live count over the cap. Registration then refuses until clients are pruned.
+  The cap still bounds what anonymous registration can create.
+- **Fail closed.** A store error on registration answers `503 temporarily_unavailable`, as before.
+  The cap answers the same `503` with "not accepting new client registrations".
+- **Memory store.** It works as before for one process; the cap now also counts clients that the
+  process holds, and the hourly prune frees them.
+- **Cost.** Each capped registration counts the live clients: one indexed scan of
+  `oauth_clients`, with new indexes on `oauth_clients (created_at)` and active grants by
+  `client_id`. At the default cap of 10000 that is small, and registrations are rate limited.
+- Stores pass new contract cases in `authtest.Run`: the cap holds, a grant keeps a client live and
+  the grace period ends, the prune removes only dead clients and their codes, and 20 concurrent
+  registrations against a cap of 5 store exactly 5.
+
+**Compatibility.** No wire change. `ServerConfig.MaxClients` and `--max-clients` keep their name
+and default and now count live clients in the shared store. New optional flag `--client-grace`.
+Clients registered before this change that never linked are pruned at the first prune after
+upgrade if they are older than the grace period. `auth.Store` gains three methods
+(`RegisterClientCapped`, `CountLiveClients`, `Prune`); out of tree stores must add them.
