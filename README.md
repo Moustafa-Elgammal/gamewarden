@@ -96,7 +96,8 @@ Version `0.2` (before 1.0; latest release `v0.2.0`, see the [CHANGELOG](CHANGELO
 manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optional OIDC sign-in
 at consent, the project site and twelve tutorials are built. The tutorial scripts run in CI,
 except the two Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
-and tutorial 9 (kind) runs with `make k8s-tutorial-check` and has not been run yet. OIDC sign-in has been run against Dex and Keycloak. Not yet: a hosted offering, a
+and tutorial 9 passes with `make k8s-tutorial-check` on kind v0.33.0 (Kubernetes v1.37.0, Docker
+29.9.3), with kind, kubectl and helm in a container. OIDC sign-in has been run against Dex and Keycloak. Not yet: a hosted offering, a
 hosted identity provider, and Unity players other than macOS for the relay client (its sample runs
 in the Unity editor and in Mono and IL2CPP macOS players; see [docs/ROADMAP.md](docs/ROADMAP.md)).
 

@@ -1,6 +1,7 @@
 # Tutorial 9: Run it on Kubernetes
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
+Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)) on kind v0.33.0
+(Kubernetes v1.37.0) with Docker 29.9.3. About 25 minutes.
 The script [`09-run-it-on-kubernetes.sh`](09-run-it-on-kubernetes.sh) runs every command below
 against a local cluster. Unlike the other tutorials it needs a Kubernetes cluster, so it is not part
 of `make guides-check`. It runs with `make k8s-tutorial-check`.
@@ -12,25 +13,37 @@ restart the deployment, and see that nothing was lost.
 
 ## Prerequisites
 
-- Docker, the repository (`git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`),
-  and `curl` and `openssl`.
-- `kubectl` and `helm`. On macOS: `brew install kubectl helm`. Other systems: see
-  [kubernetes.io](https://kubernetes.io/docs/tasks/tools/) and [helm.sh](https://helm.sh/docs/intro/install/).
-- [kind](https://kind.sigs.k8s.io) (Kubernetes in Docker): `brew install kind`. Then create a
-  cluster: `kind create cluster`. Its context is `kind-kind`. (On Docker Desktop's built in
-  Kubernetes, follow [tutorial 11](11-run-it-on-docker-desktop-kubernetes.md) instead.)
+- Docker with Compose v2, the repository
+  (`git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`), and `make`.
+- Nothing else on your machine. [kind](https://kind.sigs.k8s.io) (Kubernetes in Docker), `kubectl`
+  and `helm` run in the `k8s` tools container (Dockerfile target `k8s`). It reaches your Docker
+  through its socket, so kind creates the cluster's node as a container next to your others.
 
-Check which cluster you are about to use:
+Start a shell in that container with a fresh cluster:
+
+```bash
+make k8s-shell
+```
+
+`make k8s-shell` runs `scripts/kind-run.sh`. It creates a kind cluster called `gamewarden-t09`
+(set `KIND_CLUSTER` for another name), points `kubectl` at it, and deletes that cluster, and only
+that one, when you leave the shell. It refuses to start if a cluster with that name already exists.
+The kubeconfig lives in the container, so your own `~/.kube/config` is never changed. Every command
+below runs in this shell. Check which cluster you are about to use:
 
 ```bash
 kubectl config current-context
 kubectl get nodes
 ```
 
-The script refuses to run unless the context is `kind-kind`. If you named your cluster something
-else, set `K8S_CONTEXT`, for example `K8S_CONTEXT=kind-demo make k8s-tutorial-check`. Do not point
-this at a cluster you care about: the tutorial uses its own namespace, `gamewarden-tutorial`, and
-deletes it at the end, but it also loads two images into the cluster's nodes.
+The context is `kind-gamewarden-t09`. `make k8s-tutorial-check` does the same and runs the script
+in place of the shell. The script refuses to run unless the context is `kind-kind`, or the one in
+`K8S_CONTEXT`, which `scripts/kind-run.sh` sets. To run it against a kind cluster of your own, with
+your own `kind`, `kubectl` and `helm`, use `K8S_CONTEXT=kind-<name> bash docs/tutorials/09-run-it-on-kubernetes.sh`.
+Do not point this at a cluster you care about: the tutorial uses its own namespace,
+`gamewarden-tutorial`, and deletes it at the end, but it also loads two images into the cluster's
+nodes. (On Docker Desktop's built in Kubernetes, follow
+[tutorial 11](11-run-it-on-docker-desktop-kubernetes.md) instead.)
 
 ## What you are building
 
@@ -59,10 +72,10 @@ docker build --target city-backend -t city-backend:$TAG .
 A kind cluster has its own image store, separate from Docker's, so load the images into it:
 
 ```bash
-kind load docker-image gamewarden:$TAG city-backend:$TAG
+kind load docker-image gamewarden:$TAG city-backend:$TAG --name gamewarden-t09
 ```
 
-(Add `--name <cluster>` if your cluster is not called `kind`.) The manifests use
+(Use your cluster's name if you set `KIND_CLUSTER`.) The manifests use
 `imagePullPolicy: IfNotPresent`, so Kubernetes uses the loaded image and never looks for
 `gamewarden:<tag>` on a public registry. A cloud cluster pulls from a registry instead: push the
 images there and set `image.repository` and `image.tag`. On Docker Desktop's Kubernetes no loading
@@ -236,7 +249,8 @@ helm uninstall gamewarden --namespace gamewarden-tutorial
 kubectl delete namespace gamewarden-tutorial
 ```
 
-Stop the port forwards (`kill %1 %2`, or close the terminal).
+Stop the port forwards (`kill %1 %2`), then leave the shell with `exit`. That deletes the kind
+cluster.
 
 ## In production
 
