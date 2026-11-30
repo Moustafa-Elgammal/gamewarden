@@ -23,7 +23,16 @@ docker compose run --rm site check          # project site (site/): build, warni
 docker compose run --rm site dev            # preview at http://127.0.0.1:4321/gamewarden/
 docker compose up --build                  # gateway (dev API on 127.0.0.1:8080) + fake city backend
 docker compose down
+docker compose run --rm dev make docs-gen   # regenerate docs/reference from code (a test fails when stale)
 ```
+
+The compose stack also serves HTTPS on `https://gamewarden.test` and `https://localhost` (nginx
+`https` service, self-signed cert from `tls-cert`; needs `127.0.0.1 gamewarden.test` in `/etc/hosts`).
+
+Binaries in `cmd/`: `gateway` (the server), `gwctl` (validate and list manifest tools), `gwbridge`
+(stdio MCP to the gateway's `/mcp` for stdio-only desktop clients; logic in `internal/bridge`, holds no
+policy), `docgen` (writes `docs/reference`). Non-unit tests live in `test/`: `conformance`, `docs`
+(manifest fences and guide checks), `load`.
 
 Guides: `docs/guides/` (index, best practices, cookbook, troubleshooting, FAQ) and `docs/tutorials/NN-slug.md` with a matching `NN-slug.sh` holding the commands CI runs. `make guides-lint` checks the Markdown (tutorial pairs, a `Verified against` line, links, manifest blocks, one troubleshooting heading per result code in `core.Codes`). `make guides-check` runs every tutorial script against the compose stack (`docs/tutorials/run-all.sh`, `--only NN` for one). Change behavior, change the guide.
 
@@ -76,45 +85,25 @@ transport is stateless on purpose: identity is resolved per request, never carri
 9. Anything that needs a service or tool gets a Dockerfile target or compose service. Never ask
    the user to install it on the host.
 
-## Current focus: M12 (audit and integration hardening) (see `docs/ROADMAP.md`)
+## Current focus: M12 (audit and integration hardening)
 
-M10: `internal/switchapi` (admin-signed kill switches), `--max-scope`, `internal/bodylimit` (`--max-body`).
+Status and history for every milestone live in `docs/ROADMAP.md`. M12 work: audit batching writer
+(soak done, see `docs/RUNBOOK.md`), audit table partitioning with a retention job (deferred proposal,
+`docs/design/audit-partitioning.md`), OIDC against Keycloak and public-client mode (done,
+`make oidc-keycloak-check`), Helm chart on a real cluster (done), and the C# relay client in Unity
+packaged for the Unity Package Manager (open).
 
-M6: `internal/obs` (metrics, `--ops-addr`), SSRF-safe connector (`--backend-allow-private`), `deploy/` (Helm, Grafana, alerts), `docs/RUNBOOK.md`, `test/load`. Check deploy files with `make deploy-check`.
+Standing rules from earlier milestones:
 
-M5: `internal/relay` (Hub, signed tickets, `Handler`, `MintHandler`, `Bus` with Memory and `redisbus`, contract suite `bustest`), `backend: relay` tools via `connector.Mux`; enabled by `GAMEWARDEN_RELAY_SECRET`. Decisions in `docs/DECISIONS.md`.
-
-M4 so far: versioned manifests (`internal/manifeststore`, memory plus `pgstore`), hot swap in
-`gateway.Service.SetManifest`, and admin-signed `/v1/studio/manifest` endpoints (separate admin key,
-`GAMEWARDEN_ADMIN_SECRET`). Key rotation for studio and admin keys is done (key files, SIGHUP). The activity feed is done (`internal/activity`, `internal/audit` Store and `pgstore`, `--audit-retention`): a player feed on the studio key and an admin feed on the admin key. M4 exit criterion met. The M3 notes below still apply.
-
-M0 to M2 are done. Pipeline and signing; MCP endpoint (`internal/mcpserver`, stateless streamable
-HTTP); JSON or YAML manifests; conformance suite v0 (`test/conformance`); kill switches
-(`policy.Switch`); Redis policy store (`internal/policy/redisstore`, `--redis-addr`); player
-confirmations for tools with `confirm: true` (`internal/confirm`, Postgres store `pgstore`,
-`--postgres-url`; flow in `docs/DECISIONS.md`). New policy or confirmation stores must pass
-`policytest.Run` or `confirmtest.Run`. The `dev` service starts `redis` and `postgres` and sets
-`GAMEWARDEN_TEST_REDIS_ADDR` and `GAMEWARDEN_TEST_POSTGRES_URL`; those tests skip without them, CI runs
-them with service containers.
-
-M3 progress: the auth store (`internal/auth`, memory plus `internal/auth/pgstore` for Postgres),
-bearer validation with audience binding (`ResourceServer`), the embedded authorization server
-(`server.go`, `authorize.go`, `token.go`: DCR, PKCE S256, consent page, link tickets, rotating
-refresh), and the studio-signed grant list and revoke endpoints (`studio.go`, `StudioHandler`) are
-built and tested, with the scripted PKCE conformance test in `test/conformance/auth_test.go`.
-`cmd/gateway` uses OAuth unless `--dev-auth` is set; compose keeps `--dev-auth` for the demo.
-
-`cmd/gateway` shares one Postgres pool (`--postgres-url`) between the confirmation and auth stores,
-prunes expired OAuth rows hourly, and mounts `StudioHandler`.
-
-Studio-signed confirmation endpoints (`confirm.StudioHandler`) are the player's approve and deny path
-in OAuth mode. OIDC login at consent is built (`internal/auth/oidc`, `cmd/gateway/oidc.go`, `--oidc-*` flags; go-oidc does the signature check). Still open: a shared replay cache across
-replicas (studio-signed requests are replay checked per process by `internal/studiosig`, one
-verifier shared by every studio endpoint). Registration limits, trusted client
-address header and narrow CORS are done (`--register-per-hour`, `--max-clients`,
-`--client-ip-header`; limiters are per process until M6). MCP result
-polish is done: results carry `structuredContent` and a permissive `outputSchema`, and a cancelled
-call stops the backend request (see `docs/DECISIONS.md`).
+- New policy, confirmation or relay bus stores must pass their contract suite: `policytest.Run`,
+  `confirmtest.Run`, `bustest`.
+- Redis and Postgres tests read `GAMEWARDEN_TEST_REDIS_ADDR` and `GAMEWARDEN_TEST_POSTGRES_URL`
+  (set by the `dev` service) and skip without them. CI runs them with service containers.
+- `cmd/gateway` uses OAuth unless `--dev-auth` is set; compose keeps `--dev-auth` for the demo.
+- Studio and admin endpoints are signed with separate keys (`GAMEWARDEN_SIGNING_SECRET`,
+  `GAMEWARDEN_ADMIN_SECRET`), rotated by key files and SIGHUP. Replay checks are per process
+  (`internal/studiosig`); a shared cache across replicas is still open.
+- Check deploy files (`deploy/`, Helm, Grafana, alerts) with `make deploy-check`.
 
 ## Testing against a game
 
