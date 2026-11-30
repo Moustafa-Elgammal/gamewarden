@@ -1,14 +1,14 @@
 # Tutorial 3: Make your backend accept signed calls
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the seven language
 examples, checks that this page quotes them correctly, and replays a signed request against
 the Go, Python, TypeScript, Java and PHP pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
-Go, Python, TypeScript or C# (pick yours), test it against a published vector, and watch it
-refuse a forged request and an idempotent replay.
+Go, Python, TypeScript, C#, Java, PHP or Ruby (pick yours), test it against a published vector,
+and watch it refuse a forged request and an idempotent replay.
 
 ## Prerequisites
 
@@ -73,7 +73,8 @@ off in either direction, then proves that a repeated idempotency key runs the ac
 
 Each example is one file with no dependencies beyond the language's standard library (Go also
 uses `pkg/agentsig` from this repository). Copy the file into your backend. The excerpts show
-the heart of each; the files have the rest.
+the heart of each; the files have the rest. Each `sig-*` command pulls its language's image the
+first time you run it, so run only the one for your language.
 
 ### Go
 
@@ -173,6 +174,9 @@ docker compose run --rm sig-csharp
         if (secret == null) throw new Rejected("unknown key");
         String want = sign(secret, ts, h.get("x-ag-key-id"), method, path, h.get("x-ag-player"), h.get("x-ag-idempotency-key"), body);
         // Constant time: String.equals would leak how many leading characters matched.
+        if (!MessageDigest.isEqual(want.getBytes(StandardCharsets.UTF_8), h.get("x-ag-signature").getBytes(StandardCharsets.UTF_8))) {
+            throw new Rejected("signature mismatch");
+        }
 ```
 
 ```bash
