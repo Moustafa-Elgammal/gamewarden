@@ -36,12 +36,14 @@ func ParseOriginPatterns(list string) ([]string, error) {
 		if p == "" {
 			continue
 		}
-		if p == "*" || p == "*://*" {
-			return nil, fmt.Errorf("origin pattern %q allows every page; list your game's origins", p)
-		}
 		host := p
 		if i := strings.Index(p, "://"); i >= 0 {
 			host = p[i+3:]
+		}
+		// A host of only wildcards, dots and colons ("*", "*.*", "*:*") matches almost every
+		// page: it would let any site open a socket with a ticket it got hold of.
+		if strings.Trim(host, "*?.:") == "" {
+			return nil, fmt.Errorf("origin pattern %q allows almost every page; list your game's origins", p)
 		}
 		if host == "" || strings.Contains(host, "/") {
 			return nil, fmt.Errorf("origin pattern %q: use a host or scheme://host[:port], no path", p)
