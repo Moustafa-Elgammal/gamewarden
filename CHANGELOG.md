@@ -28,6 +28,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   `CallRequest.Args` is now a `JObject`, and `CallResult.Success(object)` serializes with
   Newtonsoft. Date-like argument strings stay strings.
 
+### Fixed
+
+- The `dev` image marks `/src` as a safe git directory, so `go build` can stamp VCS info when
+  the mounted source belongs to another user. In CI this broke six tutorial scripts.
+
 ## [0.1.0] - 2026-11-29
 
 First public release.
