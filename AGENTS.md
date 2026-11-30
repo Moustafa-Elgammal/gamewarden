@@ -103,7 +103,8 @@ Standing rules from earlier milestones:
 - Studio and admin endpoints are signed with separate keys (`GAMEWARDEN_SIGNING_SECRET`,
   `GAMEWARDEN_ADMIN_SECRET`), rotated by key files and SIGHUP. Replay checks use
   `studiosig.ReplayStore`: in memory per process, or Redis (`redisreplay`) shared by every replica
-  when `--redis-addr` is set. New replay stores must pass `replaytest.Run`.
+  when `--redis-addr` is set. New replay stores must pass `replaytest.Run`, and
+  new `auth.RateLimiter`s (link code and registration limits; Redis: `redislimit`) `limittest.Run`.
 - Check deploy files (`deploy/`, Helm, Grafana, alerts) with `make deploy-check`.
 
 ## Testing against a game

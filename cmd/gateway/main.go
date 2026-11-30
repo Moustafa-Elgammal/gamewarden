@@ -28,6 +28,7 @@ import (
 	auditpg "github.com/Moustafa-Elgammal/gamewarden/internal/audit/pgstore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 	authpg "github.com/Moustafa-Elgammal/gamewarden/internal/auth/pgstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/redislimit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/bodylimit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm/pgstore"
@@ -328,6 +329,9 @@ func main() {
 	// Replay caches for studio-signed and admin-signed requests. Nil keeps them per process;
 	// with Redis every replica shares them, so a captured request is accepted once in total.
 	var studioReplay, adminReplay studiosig.ReplayStore
+	// Link code and registration limits. Nil keeps them per process; with Redis every replica
+	// counts against one budget per client address.
+	var attemptLimiter, registerLimiter auth.RateLimiter
 	if *redisAddr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: *redisAddr})
 		defer func() { _ = rdb.Close() }()
@@ -343,16 +347,23 @@ func main() {
 		relayBus = redisbus.New(rdb, "gamewarden:relay:")
 		studioReplay = redisreplay.New(rdb, "gamewarden:replay:studio:")
 		adminReplay = redisreplay.New(rdb, "gamewarden:replay:admin:")
+		attemptLimiter = redislimit.New(rdb, "gamewarden:limit:attempts:", auth.AttemptsPerMinute, time.Minute)
+		if n := *registerHour; n >= 0 {
+			if n == 0 {
+				n = 10 // auth.ServerConfig's default
+			}
+			registerLimiter = redislimit.New(rdb, "gamewarden:limit:register:", n, time.Hour)
+		}
 		obs.RegisterRedisPool(metrics.Reg, func() obs.RedisPoolStats {
 			s := rdb.PoolStats()
 			return obs.RedisPoolStats{Total: s.TotalConns, Idle: s.IdleConns, Hits: s.Hits, Misses: s.Misses, Timeouts: s.Timeouts}
 		})
 		ready = append(ready, obs.Check{Name: "redis", Fn: func(ctx context.Context) error { return rdb.Ping(ctx).Err() }})
 		log.Info("policy store", "kind", "redis", "addr", *redisAddr)
-		log.Info("studio replay cache", "kind", "redis", "note", "shared by every replica on this Redis")
+		log.Info("studio replay cache and auth limits", "kind", "redis", "note", "shared by every replica on this Redis")
 	} else {
 		log.Warn("policy store", "kind", "memory", "note", "limits are per process and reset on restart")
-		log.Warn("studio replay cache", "kind", "memory", "note", "per process: with several replicas, a captured signed request is accepted once per replica")
+		log.Warn("studio replay cache and auth limits", "kind", "memory", "note", "per process: with several replicas, a captured signed request is accepted once per replica and each replica grants its own attempt and registration budget")
 	}
 
 	switches, _ := pol.(policy.Switchboard) // Memory and Redis both implement it
@@ -527,6 +538,7 @@ func main() {
 			Store: authStore, Issuer: issuer, Resource: rs.Resource, Tenant: *tenant, MaxScope: scopeCap,
 			StudioKeyID: *studioKeyID, StudioSecret: []byte(secret), Verifier: sv,
 			RegisterPerHour: *registerHour, MaxClients: *maxClients, ClientIPHeader: *clientIPHdr,
+			AttemptLimiter: attemptLimiter, RegisterLimiter: registerLimiter,
 		})
 		mux.Handle("/mcp", mcpserver.Handler(svc, rs.Authenticate))
 		mux.Handle("GET /.well-known/oauth-protected-resource", rs.MetadataHandler(issuer))

@@ -70,9 +70,12 @@ header-trusting dev API is not mounted.
   (503) and never evicts early. With `--redis-addr` the pairs live in Redis, shared by every
   replica, and a Redis error fails closed (503). A captured approve, deny or revoke cannot be
   replayed, on any replica.
-- Known limits: the authorization server state is in memory (lost on restart), the ticket
-  limiter is per process, and dynamic client registration is unauthenticated (rate limited and
-  capped, see below, but the cap is per process).
+- Known limits: the authorization server state is in memory (lost on restart) unless it uses
+  Postgres, and dynamic client registration is unauthenticated (rate limited and capped, see
+  below). The link code limiter and the registration rate limit are per client address; with
+  `--redis-addr` they are counted in Redis, so every replica shares one budget. The client cap
+  (`--max-clients`) stays per process: nothing removes registered clients, so a shared counter
+  would only grow and close registration for good.
 
 ## Manifest uploads (M4)
 
