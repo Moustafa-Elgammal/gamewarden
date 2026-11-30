@@ -1,0 +1,14 @@
+name: sigverify
+description: Verify the gateway's signed calls. Copy lib/sigverify.dart into your backend.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+# Dart's core libraries have no HMAC, so this example uses exactly one package for it.
+dependencies:
+  crypto: 3.0.8
+
+dev_dependencies:
+  test: 1.31.1

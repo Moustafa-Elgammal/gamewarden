@@ -31,6 +31,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   Tutorial 3 runs it.
 - A Rust signature verifier example (`sig-rust`, `examples/signing/rust`). Rust's standard library
   has no HMAC, so it uses the `hmac` and `sha2` crates, pinned in `Cargo.lock`. Tutorial 3 runs it.
+- A Dart signature verifier example (`sig-dart`, `examples/signing/dart`). Dart's core libraries
+  have no HMAC, so it uses `package:crypto`, pinned in `pubspec.lock`, and compares in constant
+  time itself. Tutorial 3 runs it.
 - A standalone player test for the Unity relay client: `examples/unity-relay-client/E2E~/unity/player.sh`
   builds the Basic sample into a macOS player with Mono or IL2CPP and runs it against the real
   gateway. Both pass in Unity 6000.3.23f1 with default stripping and no `link.xml`.
