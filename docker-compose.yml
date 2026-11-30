@@ -305,7 +305,7 @@ services:
     volumes:
       - ./examples/unity-relay-client:/s:ro
     # Copied to /tmp so the read-only source tree stays clean.
-    command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/tests && dotnet run -c Release"]
+    command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/Tests~ && dotnet run -c Release"]
 
   unity-client-sample:
     image: mcr.microsoft.com/dotnet/sdk:8.0
@@ -318,7 +318,7 @@ services:
       - TICKET_URL
     volumes:
       - ./examples/unity-relay-client:/s:ro
-    command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/sample && dotnet run -c Release"]
+    command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/ConsoleGame~ && dotnet run -c Release"]
 
   #   docker compose run --rm actionlint
   actionlint:

@@ -7,9 +7,9 @@ an AI agent makes for the player. The game runs them and answers.
 
 **Status.** Plain C# with Newtonsoft.Json and no engine references, written against relay protocol 1.1
 ([docs/PROTOCOL.md](../../docs/PROTOCOL.md), "Relay"). It is tested with .NET 8 against an
-in-process fake gateway and against the real gateway (see below). **It has not been run inside
-Unity.** Treat the Unity package layout and the sample MonoBehaviour as a starting point to check
-in your project.
+in-process fake gateway and against the real gateway (see below), and the Basic sample runs in
+the Unity editor against the real gateway: installed from the git URL into a fresh Unity 6.3
+project, in play mode, on macOS. Player builds, IL2CPP, mobile and Windows have not been tried.
 
 ## What it does
 
@@ -27,16 +27,23 @@ in your project.
 | Path | What |
 |---|---|
 | `Runtime/` | the library (`GameWarden.Relay` asmdef): `RelayClient`, `IRelayHandler`, `CallRequest`, `CallResult`, `Backoff`, `CallDeduper`, `RelayJson` |
-| `Samples~/Basic/` | a Unity `MonoBehaviour` that answers two tools on the main thread (**not run in Unity**) |
-| `sample/` | a console game (two tools, in-memory state) |
-| `tests/` | 16 tests against an in-process fake gateway, Newtonsoft.Json only |
-| `e2e.sh` | the console game against the real gateway in Docker |
+| `Samples~/Basic/` | a Unity `MonoBehaviour` that fetches a ticket and answers two tools on the main thread |
+| `ConsoleGame~/` | a console game (two tools, in-memory state) |
+| `Tests~/` | 16 tests against an in-process fake gateway, Newtonsoft.Json only |
+| `E2E~/run.sh` | the console game against the real gateway in Docker |
+| `E2E~/unity/` | the Basic sample in the Unity editor against the real gateway |
 | `package.json` | Unity package manifest (`com.gamewarden.relay-client`) |
+
+Folders ending in `~` are skipped by Unity, so a project that installs the package imports only
+`Runtime/` and the sample you choose. Every file Unity imports has a `.meta` next to it: a package
+installed from git is read only, and Unity ignores files without one.
 
 ## Use it in Unity
 
-1. Add the folder as a local package (Package Manager, "Add package from disk", pick
-   `package.json`), or copy `Runtime/` into `Assets/`.
+1. In the Package Manager, choose "Install package from git URL" and enter
+   `https://github.com/Moustafa-Elgammal/gamewarden.git?path=examples/unity-relay-client` (add
+   `#v0.2.0` or another tag to pin a version). Or use "Install package from disk" on a checkout, or
+   copy `Runtime/` into `Assets/`. To try the sample, select the package and import "Basic".
 2. The client uses Newtonsoft.Json, which Unity ships as `com.unity.nuget.newtonsoft-json`.
    `package.json` declares it, so the Package Manager installs it with the client. If you copy
    `Runtime/` instead, add that package yourself. Arguments arrive as a `JObject` in `call.Args`:
@@ -92,13 +99,31 @@ it: hello, calls, results, dedupe, deadlines, busy, reconnect with a fresh ticke
 ## Try it against the real gateway
 
 ```bash
-bash examples/unity-relay-client/e2e.sh
+bash 'examples/unity-relay-client/E2E~/run.sh'
 ```
 
 It starts the gateway with the relay on (OAuth mode, as production would), publishes the console
 game, mints a relay ticket for a player, connects, then links an agent and calls the game's tools
 over MCP. It checks a success, a refusal that comes from the game, a clean `bye` (counted in
 `relay_socket_closes_total{reason="bye"}`) and `client_offline` afterwards.
+
+## Run the Basic sample in Unity
+
+With a licensed Unity editor on the machine (macOS paths are found on their own; set `UNITY`
+elsewhere):
+
+```bash
+bash 'examples/unity-relay-client/E2E~/unity/run.sh'                  # this checkout
+PACKAGE_REF=main bash 'examples/unity-relay-client/E2E~/unity/run.sh'  # from the git URL
+```
+
+It creates a fresh project, installs the package, imports the Basic sample and runs a play mode
+test (`E2E~/unity/RelayPlayModeTests.cs`) that adds `RelayBehaviour` to a scene. The script plays
+the game's backend, serving a fresh relay ticket on every request to the sample's `ticketUrl`, and
+then the agent: `get_wood`, `chop_tree` with a count of 3, a refused count of 0, and `get_wood`
+again. The test checks that the wood changed on the main thread, destroys the object, and the
+script checks the `bye` and `client_offline`. It fails if Unity skipped a package file for want
+of a `.meta`. CI cannot run it, because it needs a Unity license.
 
 To point the console game at your own gateway:
 

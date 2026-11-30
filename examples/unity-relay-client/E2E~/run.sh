@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# End to end: the C# console game (examples/unity-relay-client/sample) plays through the REAL
+# End to end: the C# console game (examples/unity-relay-client/ConsoleGame~) plays through the REAL
 # gateway. An agent calls a tool over MCP, the gateway sends it down the game's WebSocket, the
 # game answers. Run from the repository root:
-#   bash examples/unity-relay-client/e2e.sh
+#   bash 'examples/unity-relay-client/E2E~/run.sh'
 # Needs Docker (Compose v2) and curl. Starts its own stack and removes it on exit.
 set -euo pipefail
 
@@ -13,7 +13,7 @@ expect() { case "$1" in *"$2"*) printf 'ok: found %s\n' "$2" ;; *) fail "expecte
 export TUTORIAL_PORT=18110 TUTORIAL_OPS_PORT=19110
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
 OUT="$PWD/.unity-out"
-dc() { docker compose --progress quiet -p gamewarden-unity -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml -f examples/unity-relay-client/e2e/compose.yml "$@"; }
+dc() { docker compose --progress quiet -p gamewarden-unity -f docker-compose.yml -f examples/tutorials/compose.ports.yml -f examples/tutorials/compose.oauth.yml -f 'examples/unity-relay-client/E2E~/compose.yml' "$@"; }
 trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$OUT"' EXIT
 
 step "1. Start the gateway with the relay on"
@@ -28,7 +28,7 @@ dc run --rm -T dev go build -o bin/ ./examples/studiocall ./examples/oauthclient
 studio() { dc run --rm -T dev bin/studiocall "$@"; }
 oauth() { dc run --rm -T dev bin/oauthclient "$@"; }
 mkdir -p "$OUT"
-dc run --rm -T -v "$OUT:/out" --entrypoint sh unity-client-sample -c 'cp -r /s /tmp/s && cd /tmp/s/sample && dotnet publish -c Release -o /out >/dev/null'
+dc run --rm -T -v "$OUT:/out" --entrypoint sh unity-client-sample -c 'cp -r /s /tmp/s && cd /tmp/s/ConsoleGame~ && dotnet publish -c Release -o /out >/dev/null'
 [ -f "$OUT/ConsoleGame.dll" ] || fail "the console game did not build"
 
 step "3. The studio backend mints a relay ticket for alice and the game connects with it"

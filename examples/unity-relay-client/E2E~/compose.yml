@@ -1,8 +1,8 @@
 # Adds the relay to the OAuth demo stack and swaps in a manifest with two relay tools.
-# Used by examples/unity-relay-client/e2e.sh. Dev only: the relay secret is a placeholder.
+# Used by examples/unity-relay-client/E2E~/run.sh. Dev only: the relay secret is a placeholder.
 services:
   gateway:
     environment:
       - GAMEWARDEN_RELAY_SECRET=dev-relay-secret
     volumes:
-      - ./examples/unity-relay-client/e2e:/etc/gamewarden:ro
+      - ./examples/unity-relay-client/E2E~:/etc/gamewarden:ro

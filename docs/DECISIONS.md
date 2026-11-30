@@ -354,8 +354,8 @@ Hardening for a Unity client. All additive: a v1 client works unchanged.
 - **Metrics.** `relay_busy_total` and `relay_socket_closes_total{reason}` through an optional
   second observer (`relay.ExtObserver`), so the existing `Observer` did not change.
 - **Reference client.** `examples/unity-relay-client` (C#, `System.Net.WebSockets`, no
-  dependencies). It is tested against the real gateway and a console game. It has not been run
-  inside Unity.
+  dependencies). It is tested against the real gateway and a console game. It has since moved to
+  Newtonsoft.Json and been run in the Unity editor (see the two entries on the Unity package).
 
 ## Observability (M6)
 
@@ -617,3 +617,19 @@ alternative to the link code. It is off unless `--oidc-issuer` is set.
 - The .NET tests and console sample reference the NuGet package `Newtonsoft.Json` 13.0.2, the
   version inside `com.unity.nuget.newtonsoft-json` 3.2.1. The asmdef references
   `Newtonsoft.Json.dll`; that is checked only once the package is imported in Unity.
+
+## Unity package layout and the editor test
+
+- **Every file Unity imports has a `.meta`.** A package installed from a git URL is read only, and
+  Unity ignores any file in it without a `.meta`. Installed from git, the 0.2.0 package compiled
+  nothing: Unity skipped every file. The `.meta` files are the ones Unity generated for
+  `package.json`, `README.md` and `Runtime/`; their GUIDs must not change once released.
+- **Everything that is not for Unity lives in folders ending in `~`** (`Tests~`, `ConsoleGame~`,
+  `E2E~`), which Unity skips. Before, `tests/`, `sample/` and `e2e/` were offered to Unity as
+  assets too.
+- **The Basic sample fetches its ticket** from `ticketUrl` with `HttpClient` instead of throwing.
+  The client asks for a ticket off the main thread, where `UnityWebRequest` cannot run.
+- **The editor test is a script, not CI.** `E2E~/unity/run.sh` creates a fresh project, installs
+  the package from the checkout or a git ref, and runs a play mode test of the Basic sample
+  against the real gateway. It needs a Unity license, so CI runs the .NET tests and the console
+  game instead.
