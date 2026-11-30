@@ -1,6 +1,6 @@
 # Tutorial 1: Play the example game with an agent
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`01-play-the-example-game.sh`](01-play-the-example-game.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 
@@ -53,12 +53,14 @@ call sell_resource '{"arguments":{"resource":"water","quantity":400}}'
 ```
 
 The call never reached the game. The gateway reserves the amount before it calls the backend,
-so concurrent calls cannot slip past the cap. The message says how much is left, so an agent can
-retry with `250`.
+so concurrent calls cannot slip past the cap. The message says how much is left today, so an
+agent can ask for less. The game may still refuse a smaller sale: the demo city starts with 60 of
+each resource, shared by every player, so a retry with `250` gets `backend_rejected` with
+`not_enough_water`. The cap is the gateway's limit; the stock is the game's.
 
 ## 3. Run into a cooldown
 
-`collect_taxes` has `"cooldown_seconds": 60`:
+`collect_taxes` has `caps: {cooldown_seconds: 60}`:
 
 ```bash
 call collect_taxes '{}'
@@ -107,8 +109,17 @@ to your `docker`):
 {"mcpServers":{"city":{"command":"/usr/local/bin/docker","args":["run","-i","--rm","gamewarden-bridge:latest","--url","http://host.docker.internal:8080/mcp","--header","X-Dev-Player: desktop"]}}}
 ```
 
-Restart Claude Desktop and ask it: "Look at my city, then sell 100 food." Then ask it to
-sell 400 water. It meets the same `daily_amount_cap` and, because the code and message are
+`host.docker.internal` exists on Docker Desktop (macOS and Windows). On Linux it does not, and the
+demo publishes its ports on 127.0.0.1 only, which a container cannot reach. Join the demo's
+network instead, as the test above does:
+
+```json
+{"mcpServers":{"city":{"command":"/usr/bin/docker","args":["run","-i","--rm","--network","gamewarden_default","gamewarden-bridge:latest","--url","http://gateway:8080/mcp","--header","X-Dev-Player: desktop"]}}}
+```
+
+Restart Claude Desktop and ask it: "Look at my city, then sell 5 food." The city is shared by
+every player, and your `curl` sale left it with about 10 food, so keep the amount small. Then ask
+it to sell 400 water. It meets the same `daily_amount_cap` and, because the code and message are
 plain, it will usually adjust the amount by itself. More on this in
 [Connect an agent](../get-started/connect-an-agent.md).
 
@@ -120,14 +131,14 @@ the bridge a bearer token instead. That is [tutorial 4](04-link-a-player.md).
 Every attempt, allowed or refused, is an audit event. In the demo they go to the gateway log:
 
 ```bash
-docker compose logs gateway | grep agent_call
+docker compose logs --no-log-prefix gateway | grep agent_call
 ```
 
 You will find the denials and the bridge's calls (`"player":"desktop"`):
 
 ```json
-{"level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"denied","code":"daily_amount_cap","args_sha256":"..."}
-{"level":"INFO","msg":"agent_call","tenant":"dev","player":"desktop","tool":"get_city_state","tier":"read","outcome":"ok","code":"","args_sha256":"..."}
+{"time":"...","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"denied","code":"daily_amount_cap","args_sha256":"..."}
+{"time":"...","level":"INFO","msg":"agent_call","tenant":"dev","player":"desktop","tool":"get_city_state","tier":"read","outcome":"ok","code":"","args_sha256":"..."}
 ```
 
 Look at what is not there: the arguments. The audit stores a SHA-256 of them, so it can prove
