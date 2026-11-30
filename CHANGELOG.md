@@ -27,6 +27,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   gateway replica on that Redis refuses a captured request another replica already accepted.
   A Redis error fails closed with `503`. Without Redis nothing changes. New replay stores must
   pass `replaytest.Run`.
+- An Elixir pet shop backend (`examples/pet-backend-elixir`) on OTP's built-in `:httpd`, with no
+  Mix dependencies. It checks calls with `examples/signing/elixir/sigverify.ex`, and tutorial 3
+  runs it.
 - An Elixir signature verifier example (`sig-elixir`), Erlang/OTP only, with an ExUnit test.
   Tutorial 3 runs it.
 - A Rust signature verifier example (`sig-rust`, `examples/signing/rust`). Rust's standard library

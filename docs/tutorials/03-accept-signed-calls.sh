@@ -45,7 +45,7 @@ for lang in go python typescript csharp java php ruby elixir rust dart swift; do
   echo "ok: sig-$lang"
 done
 
-backend_checks() { # backend_checks <go|python|typescript|csharp|java|php> <gateway port> <backend port>
+backend_checks() { # backend_checks <go|python|typescript|csharp|java|php|elixir> <gateway port> <backend port>
   local impl=$1 gwp=$2 pp=$3 proj="gamewarden-t03-$1"
   PROJECTS+=("$proj")
   export GW_PORT=$gwp PET_PORT=$pp
@@ -97,5 +97,6 @@ backend_checks typescript 18120 19120
 backend_checks csharp 18123 19123
 backend_checks java 18121 19121
 backend_checks php 18122 19122
+backend_checks elixir 18124 19124
 
 printf '\nPASSED: 03-accept-signed-calls\n'

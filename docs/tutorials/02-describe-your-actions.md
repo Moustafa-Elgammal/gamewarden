@@ -17,8 +17,8 @@ easiest format to read and review. JSON works too (see [the end](#json-works-too
 ## The game
 
 Pawprint Pets is a toy pet shop with four endpoints. Nothing about it is real; it only exists so
-you have an API to describe. Go, Python, TypeScript, C#, Java and PHP versions of the backend are in
-`examples/pet-backend-*`, and you will accept signed calls
+you have an API to describe. Go, Python, TypeScript, C#, Java, PHP and Elixir versions of the
+backend are in `examples/pet-backend-*`, and you will accept signed calls
 in [tutorial 3](03-accept-signed-calls.md).
 
 | Endpoint | What it does |
