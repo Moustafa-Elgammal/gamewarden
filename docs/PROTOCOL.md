@@ -81,7 +81,7 @@ idem-0001
 ```
 
 `pkg/agentsig/agentsig_test.go` has more cases (skew, tampering, unknown key). The tutorial
-[Accept signed calls](tutorials/03-accept-signed-calls.md) shows a verifier in ten languages.
+[Accept signed calls](tutorials/03-accept-signed-calls.md) shows a verifier in eleven languages.
 
 ## Studio requests: replay rule
 

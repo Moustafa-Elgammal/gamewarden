@@ -34,6 +34,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - A Dart signature verifier example (`sig-dart`, `examples/signing/dart`). Dart's core libraries
   have no HMAC, so it uses `package:crypto`, pinned in `pubspec.lock`, and compares in constant
   time itself. Tutorial 3 runs it.
+- A Swift signature verifier example (`sig-swift`, `examples/signing/swift`). CryptoKit is
+  Apple-only, so it uses `swift-crypto`, pinned in `Package.resolved`, and runs on Linux.
+  Tutorial 3 runs it.
 - A standalone player test for the Unity relay client: `examples/unity-relay-client/E2E~/unity/player.sh`
   builds the Basic sample into a macOS player with Mono or IL2CPP and runs it against the real
   gateway. Both pass in Unity 6000.3.23f1 with default stripping and no `link.xml`.

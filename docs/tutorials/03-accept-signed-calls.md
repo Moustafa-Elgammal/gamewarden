@@ -1,13 +1,13 @@
 # Tutorial 3: Make your backend accept signed calls
 
 Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
-The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the ten language
+The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the eleven language
 examples, checks that this page quotes them correctly, and replays a signed request against
 the Go, Python, TypeScript, C#, Java and PHP pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
-Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir, Rust or Dart (pick yours), test it against a
+Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir, Rust, Dart or Swift (pick yours), test it against a
 published vector, and watch it refuse a forged request and an idempotent replay.
 
 ## Prerequisites
@@ -72,7 +72,7 @@ off in either direction, then proves that a repeated idempotency key runs the ac
 ## 4. Pick your language
 
 Each example is one file with no dependencies beyond the language's standard library (Go also
-uses `pkg/agentsig` from this repository, Rust uses the `hmac` and `sha2` crates, and Dart uses the `crypto` package). Copy the
+uses `pkg/agentsig` from this repository, Rust uses the `hmac` and `sha2` crates, Dart uses the `crypto` package, and Swift uses `swift-crypto`). Copy the
 file into your backend. The excerpts show the heart of each; the files have the rest. Each `sig-*` command pulls its language's image the
 first time you run it, so run only the one for your language.
 
@@ -312,7 +312,32 @@ bool constantTimeEquals(List<int> a, List<int> b) {
 docker compose run --rm sig-dart
 ```
 
-All ten print passing tests. If you use another language, the signed string and the four
+### Swift
+
+`examples/signing/swift/Sources/SigVerify/SigVerify.swift`. A small Swift package. CryptoKit is
+Apple-only, so this example uses `swift-crypto` (`import Crypto`), the same API on Linux, and
+nothing else. The signature is decoded from hex by hand, and a wrong length is refused before
+`isValidAuthenticationCode` compares in constant time. The stored answers live in an actor. The
+version is pinned in `Package.swift` and `Package.resolved`. The test is `swift test`, run with the
+`swift:6.3.3-bookworm` image.
+
+<!-- from: examples/signing/swift/Sources/SigVerify/SigVerify.swift -->
+```swift
+        // Refuse a signature that is not hex or not exactly one SHA-256 long.
+        guard let got = unhex(get("x-ag-signature")), got.count == SHA256.byteCount else {
+            throw Rejected(reason: "signature mismatch")
+        }
+        // Constant time: isValidAuthenticationCode does not stop at the first differing byte.
+        guard HMAC<SHA256>.isValidAuthenticationCode(got, authenticating: Data(signed.utf8), using: key) else {
+            throw Rejected(reason: "signature mismatch")
+        }
+```
+
+```bash
+docker compose run --rm sig-swift
+```
+
+All eleven print passing tests. If you use another language, the signed string and the four
 rules above are all you need, and the vector tells you when you got it right.
 
 ## 5. Put it in a real backend
