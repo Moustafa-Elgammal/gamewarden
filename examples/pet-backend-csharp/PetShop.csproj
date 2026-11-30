@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- ASP.NET Core ships with the .NET 8 SDK, so there are no NuGet packages to restore. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>PetShop</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The verifier, compiled in as is. The Dockerfile copies it next to Program.cs instead. -->
+    <Compile Include="../signing/csharp/SigVerify.cs" Condition="Exists('../signing/csharp/SigVerify.cs')" />
+  </ItemGroup>
+</Project>
