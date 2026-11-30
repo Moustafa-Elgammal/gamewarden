@@ -39,7 +39,7 @@ dc run --rm -T dev go build -o bin/ ./examples/studiocall ./examples/oauthclient
 studio() { dc run --rm -T dev bin/studiocall "$@"; }
 oauth() { dc run --rm -T dev bin/oauthclient "$@"; }
 mkdir -p "$OUT"
-dc run --rm -T -v "$OUT:/out" --entrypoint sh unity-client-sample -c 'cp -r /s /tmp/s && cd /tmp/s/sample && dotnet publish -c Release -o /out >/dev/null'
+dc run --rm -T -v "$OUT:/out" --entrypoint sh unity-client-sample -c 'cp -r /s /tmp/s && cd /tmp/s/ConsoleGame~ && dotnet publish -c Release -o /out >/dev/null'
 [ -f "$OUT/ConsoleGame.dll" ] || fail "the console game did not build"
 
 step "3. Before any game connects, a call fails with client_offline"
