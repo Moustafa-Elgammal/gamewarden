@@ -1,9 +1,9 @@
 # Tutorial 3: Make your backend accept signed calls
 
 Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
-The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the six language
+The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the seven language
 examples, checks that this page quotes them correctly, and replays a signed request against
-the Go, Python and TypeScript pet shops. CI runs that script.
+the Go, Python, TypeScript, Java and PHP pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
@@ -200,13 +200,32 @@ implement its `IdempotencyStore` interface with your database, Redis or APCu.
 docker compose run --rm sig-php
 ```
 
-All six print passing tests. If you use another language, the signed string and the four
+### Ruby
+
+`examples/signing/ruby/sigverify.rb`. Ruby standard library only (`openssl`). The test uses
+minitest, which ships with Ruby.
+
+<!-- from: examples/signing/ruby/sigverify.rb -->
+```ruby
+      raise Rejected, "timestamp outside the allowed skew" if (@now.call - ts).abs > MAX_SKEW
+      secret = @secrets[h["x-ag-key-id"]]
+      raise Rejected, "unknown key" if secret.nil?
+      want = SigVerify.sign(secret, ts, h["x-ag-key-id"], method, path, h["x-ag-player"], h["x-ag-idempotency-key"], body)
+      # Constant time: == would leak how many leading characters matched.
+      raise Rejected, "signature mismatch" unless OpenSSL.secure_compare(want, h["x-ag-signature"])
+```
+
+```bash
+docker compose run --rm sig-ruby
+```
+
+All seven print passing tests. If you use another language, the signed string and the four
 rules above are all you need, and the vector tells you when you got it right.
 
 ## 5. Put it in a real backend
 
-`examples/pet-backend-go`, `examples/pet-backend-python` and `examples/pet-backend-typescript` are
-the pet shop from tutorial 2,
+`examples/pet-backend-go`, `examples/pet-backend-python`, `examples/pet-backend-typescript`,
+`examples/pet-backend-java` and `examples/pet-backend-php` are the pet shop from tutorial 2,
 each with the verifier in front of every route. Run one behind a gateway:
 
 ```bash
@@ -264,8 +283,9 @@ signature covers the body.
 The idempotency key `replay-1` is fixed, so on a second run of this block the first call is already
 a replay. Change `replay-1` to a new key to see the first call run for real.
 
-Clean up with `docker compose -f examples/pet-backend-go/compose.yml down`. The Python and
-TypeScript backends work the same way with their own `compose.yml`.
+Clean up with `docker compose -f examples/pet-backend-go/compose.yml down`. The other
+backends work the same way with their own `compose.yml`. The PHP one keeps its state and its
+stored answers in SQLite, because PHP starts fresh for every request.
 
 ## What you learned
 

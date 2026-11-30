@@ -9,6 +9,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- A Ruby signature verifier example (`sig-ruby`), and Java and PHP pet shop backends
+  (`examples/pet-backend-java`, `examples/pet-backend-php`). Tutorial 3 runs all of them.
 - Signature verifier examples in Java and PHP (`sig-java`, `sig-php`), and a TypeScript pet shop
   backend (`examples/pet-backend-typescript`). Tutorial 3 runs all of them.
 - Guide: add your manifest to the gateway (startup file, upload, the seed rule).
