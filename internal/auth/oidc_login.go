@@ -61,9 +61,8 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusBadRequest, req, "Choose what the agent may do.")
 		return
 	}
-	if !s.attempts.allow(s.clientAddr(r)) {
-		w.Header().Set("Retry-After", "60")
-		s.render(w, r, http.StatusTooManyRequests, req, "Too many attempts. Wait a minute and try again.")
+	if status, msg := s.attempt(w, r); status != 0 {
+		s.render(w, r, status, req, msg)
 		return
 	}
 	payload := map[string]string{}
@@ -89,10 +88,9 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	if !s.oidcEnabled(w) {
 		return
 	}
-	if !s.attempts.allow(s.clientAddr(r)) {
-		w.Header().Set("Retry-After", "60")
+	if status, msg := s.attempt(w, r); status != 0 {
 		securityHeaders(w, "")
-		http.Error(w, "Too many attempts. Wait a minute and try again.", http.StatusTooManyRequests)
+		http.Error(w, msg, status)
 		return
 	}
 	res, err := s.cfg.OIDC.Complete(r.Context(), w, r)

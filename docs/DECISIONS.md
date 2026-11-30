@@ -667,3 +667,34 @@ with `503` instead of accepting them unchecked. That is the point of the change.
 **Tested.** Two gateway replicas on one Redis: a signed `GET /v1/studio/grants` gets `200` from
 the first, then `401` from the second and from the first again, while a fresh key still gets
 `200`.
+
+## Shared link code and registration limits
+
+**Problem.** The authorization server limits link code attempts (10 a minute) and client
+registrations (`--register-per-hour`, 10 by default) per client address. Both counters lived in
+the process, so with N replicas behind a load balancer one address got N budgets: N times the
+link code guesses, N times the registrations. SECURITY-MODEL.md listed this as a known limit.
+
+**Decision.** Both limits go through `auth.RateLimiter`
+(`Allow(ctx, key) (ok bool, retry time.Duration, err error)`).
+
+- `MemoryLimiter` is the old sliding window, unchanged, and stays the default.
+- `redislimit.Limiter` keeps each key's attempts in a sorted set. One Lua script drops attempts
+  that left the window, counts the rest, and records the new one, so concurrent attempts on
+  different replicas never exceed the budget. It reads the time from Redis (`TIME`), so replicas
+  with slightly different clocks agree on the window.
+- `cmd/gateway` uses Redis whenever `--redis-addr` is set, with one prefix per limit.
+- **Fail closed.** A limiter error or a 2 second timeout answers `503` (registration:
+  `temporarily_unavailable`; the link page: "Linking is unavailable for a moment"), never an
+  unchecked attempt.
+- Limiters pass `limittest.Run`: the budget holds, keys are apart, attempts leave the window,
+  and of 40 concurrent attempts on a budget of 5 exactly 5 pass.
+- `Retry-After` on a refused link attempt is now the real wait, not a fixed 60 seconds.
+
+**Not shared: the client cap** (`--max-clients`). It counts clients this process registered and
+resets on restart. Nothing removes registered clients, so a counter in Redis would only grow and,
+once at the cap, close registration for every replica for good. A shared cap needs a count of
+live clients from the store first, which is a separate change.
+
+**Tested.** Two gateway replicas on one Redis, 12 registrations from one address alternating
+between them: 10 got `201`, the 11th and 12th got `429`. Before, all 12 passed.

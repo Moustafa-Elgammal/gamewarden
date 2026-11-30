@@ -9,6 +9,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Shared link code and registration limits. With `--redis-addr`, every gateway replica counts
+  against one budget per client address, instead of one budget per replica. A limiter error fails
+  closed with `503`. Without Redis nothing changes. New limiters must pass `limittest.Run`.
 - A shared replay cache for studio-signed and admin-signed requests. With `--redis-addr`, every
   gateway replica on that Redis refuses a captured request another replica already accepted.
   A Redis error fails closed with `503`. Without Redis nothing changes. New replay stores must
