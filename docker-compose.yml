@@ -156,6 +156,16 @@ services:
     volumes:
       - ./deploy:/deploy:ro
 
+  # kind, kubectl and helm for tutorial 9, no host install. It drives the host's Docker through the
+  # socket and needs the repository at its host path (make k8s-tutorial-check, make k8s-shell):
+  #   docker compose run --rm -v "$PWD:$PWD" -w "$PWD" k8s
+  k8s:
+    build: { context: ., target: k8s }
+    profiles: [tools]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    entrypoint: ["bash", "scripts/kind-run.sh"]
+
   #   docker compose run --rm promtool check rules /deploy/prometheus/alerts.yaml
   promtool:
     image: prom/prometheus:v2.55.1

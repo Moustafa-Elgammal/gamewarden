@@ -25,6 +25,14 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   gateway. Both pass in Unity 6000.3.23f1 with default stripping and no `link.xml`.
 - A C# pet shop backend (`examples/pet-backend-csharp`): an ASP.NET Core minimal API on .NET 8
   that compiles in `examples/signing/csharp/SigVerify.cs`. Tutorial 3 runs it.
+- A `k8s` tools container (Dockerfile target `k8s`: kind, kubectl, helm) and `make k8s-shell`.
+  `make k8s-tutorial-check` now creates its own kind cluster (`gamewarden-t09`, or
+  `KIND_CLUSTER`), runs tutorial 9 against it and deletes it, with nothing but Docker on the host.
+
+### Docs and examples
+
+- Tutorial 9 (Helm chart on kind) has been run end to end and passes on kind v0.33.0, Kubernetes
+  v1.37.0 and Docker 29.9.3. It is verified against v0.2.0.
 
 ## [0.2.0] - 2026-11-30
 

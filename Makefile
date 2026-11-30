@@ -1,4 +1,4 @@
-.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-dashes docs-quality
+.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-dashes docs-quality
 
 all: fmt vet test build
 
@@ -106,10 +106,17 @@ oidc-keycloak-check:
 guides-check:
 	bash docs/tutorials/run-all.sh
 
-# Tutorial 9 on the kind cluster kubectl points at (kind-kind unless K8S_CONTEXT is set). Needs
-# kubectl, helm and kind. Uses its own namespace and deletes it afterwards.
+# Tutorial 9 on a throwaway kind cluster (KIND_CLUSTER, default gamewarden-t09). kind, kubectl and
+# helm run in the k8s container (scripts/kind-run.sh), which creates the cluster through the host's
+# Docker and deletes it afterwards. k8s-shell opens a shell with such a cluster, to follow by hand.
+K8S_RUN = docker compose -p gamewarden-k8s run --rm --build -v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)" \
+	$(if $(KIND_CLUSTER),-e KIND_CLUSTER=$(KIND_CLUSTER)) k8s
+
 k8s-tutorial-check:
-	bash docs/tutorials/09-run-it-on-kubernetes.sh
+	$(K8S_RUN)
+
+k8s-shell:
+	$(K8S_RUN) bash
 
 # Tutorial 11: the same on Docker Desktop's Kubernetes (context docker-desktop).
 k8s-docker-desktop-check:

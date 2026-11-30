@@ -11,6 +11,27 @@ RUN git config --system --add safe.directory /src
 WORKDIR /src
 CMD ["bash"]
 
+# ---- k8s: kind, kubectl and helm for the Kubernetes tutorial (make k8s-tutorial-check) ----
+# Talks to the host's Docker through the mounted socket, so kind creates its node containers there.
+FROM docker:29.9.3-cli AS k8s
+ARG TARGETARCH
+ARG KIND_VERSION=v0.33.0
+ARG KUBECTL_VERSION=v1.37.3
+ARG HELM_VERSION=v3.22.1
+RUN apk add --no-cache bash curl openssl coreutils \
+ && curl -fsSLo /usr/local/bin/kind "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-${TARGETARCH}" \
+ && curl -fsSLo /tmp/kind.sha256 "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-${TARGETARCH}.sha256sum" \
+ && echo "$(cut -d' ' -f1 /tmp/kind.sha256)  /usr/local/bin/kind" | sha256sum -c - \
+ && curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
+ && echo "$(curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl.sha256")  /usr/local/bin/kubectl" | sha256sum -c - \
+ && curl -fsSLo /tmp/helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" \
+ && echo "$(curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz.sha256sum" | cut -d' ' -f1)  /tmp/helm.tgz" | sha256sum -c - \
+ && tar -xzf /tmp/helm.tgz -C /tmp && mv "/tmp/linux-${TARGETARCH}/helm" /usr/local/bin/helm \
+ && chmod +x /usr/local/bin/kind /usr/local/bin/kubectl /usr/local/bin/helm \
+ && rm -rf /tmp/* \
+ && docker compose version && docker buildx version && kind version && kubectl version --client && helm version
+CMD ["bash"]
+
 # ---- build: static binaries ----
 FROM golang:${GO_VERSION}-bookworm AS build
 ARG VERSION=dev
