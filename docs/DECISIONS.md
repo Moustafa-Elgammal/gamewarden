@@ -732,3 +732,68 @@ origin could not connect at all.
   another origin gets `403` with a good ticket.
 
 **Compatibility.** Additive: a new optional flag, and no change for clients that send no `Origin`.
+
+## Distributed tracing with OpenTelemetry
+
+**Problem.** A slow or failed tool call crosses the agent host, the gateway (policy store,
+confirmation store, audit store) and the studio's backend. Metrics say that calls are slow;
+they cannot say which stage of which call was slow, or line the gateway up with the backend's
+own logs. ARCHITECTURE.md listed tracing as planned.
+
+**Decision.** The gateway emits OpenTelemetry traces, exported with OTLP over HTTP.
+
+- **Why OpenTelemetry.** It is the vendor neutral standard: every tracing backend (Jaeger,
+  Tempo, Honeycomb, Datadog, the cloud providers) accepts OTLP, and W3C `traceparent` is what
+  agent hosts and backend frameworks already speak. A hand written exporter would mean writing
+  OTLP protobuf and batching ourselves, which is far more code than the Prometheus text format
+  was. The maintainer approved the dependency.
+- **Modules.** `go.opentelemetry.io/otel` (API and W3C propagation), `otel/trace`, `otel/sdk`
+  (provider, batching, sampler from the environment) and
+  `otel/exporters/otlp/otlptrace/otlptracehttp`. No contrib modules: the HTTP middleware and the
+  client span are a few dozen lines in `internal/tracing`, and the contrib `otelhttp` handler
+  records URL paths and other values we do not want in spans.
+- **Why OTLP over HTTP, not gRPC.** The HTTP exporter sends protobuf with `net/http` to port
+  4318, so it goes through the same proxies, TLS setup and egress rules as any HTTPS call and
+  needs no gRPC client connection or HTTP/2 tuning. The OTLP protobuf package it uses still
+  declares the gRPC service stubs, so `google.golang.org/grpc` appears in `go.sum`; the gateway
+  never dials gRPC.
+- **Off by default, nothing when off.** Without `--otel` and without
+  `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, no provider is built,
+  the gateway uses the no-op tracer and no traceparent is read or sent. `OTEL_SDK_DISABLED=true`
+  or `OTEL_TRACES_EXPORTER=none` keep it off even with an endpoint. The standard variables
+  configure everything else (`OTEL_SERVICE_NAME`, default `gamewarden`;
+  `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`; exporter headers and TLS). Spans are
+  flushed on shutdown.
+- **Spans.** A server span per MCP or dev API request (it joins an incoming `traceparent`), one
+  `gamewarden.call` span per tool call with a child span per pipeline stage (admit, validate,
+  confirm, reserve, backend, settle, audit), a client span for the signed backend request and a
+  span for a relay call. Expected denials are not errors: they carry `gamewarden.outcome=denied`
+  and the code, and the span status stays unset. Infrastructure failures (the audit outcome
+  `error`: `backend_unavailable`, `outcome_unknown`, `policy_unavailable`,
+  `confirmation_unavailable`) set the error status.
+- **Propagation to the backend.** The connector adds `traceparent` (and nothing else: no
+  `tracestate`, no baggage) to the signed request. The signature covers the method, path with
+  query, player, idempotency key, timestamp, key id and body hash, not other headers, so the
+  signed bytes do not change and backends verify as before. Incoming `tracestate` and baggage
+  are dropped too: they are opaque values chosen by the caller.
+
+**Privacy rules for spans.** A span may carry the tool name (`unknown` for a name not in the
+manifest, as in metrics), tier, tenant, the outcome and result code, the hex SHA-256 of the
+arguments (the audit `args_sha256`), the player id (the audit log already stores it, so this is
+parity, not more), the HTTP method, the manifest URL template (never the filled path or query)
+and the status code. Never: tool arguments, results or backend bodies, result messages, Go error
+text (a transport error can quote the full URL with its query), tokens, tickets, signatures,
+idempotency keys, confirmation ids, headers or secrets. A test runs calls with a recognisable
+secret value through every outcome and fails if any span name, attribute, event or status holds
+it.
+
+**Not done.** Metrics stay on the Prometheus endpoint (`internal/obs`); there is no OTel metrics
+or logs pipeline. The auth server, studio and admin endpoints and the store clients (Redis,
+Postgres) get no spans: the stage spans already time the store calls on the call path.
+
+**Sampling caution.** A parent based sampler (the SDK default) follows the sampled flag of the
+incoming `traceparent`, which the agent sets. An agent can therefore ask for every one of its
+calls to be traced. Set `OTEL_TRACES_SAMPLER=traceidratio` to sample by trace id only.
+
+**Compatibility.** Additive: one new flag, off by default, and one extra header on backend
+requests when tracing is on. The signed request format does not change.
