@@ -9,6 +9,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Guide: add your manifest to the gateway (startup file, upload, the seed rule).
+- Tutorial 12: connect Claude Desktop to a game, written for players, with a script that plays
+  the connector's part.
 - Local HTTPS for the compose stack: an nginx `https` service on `https://gamewarden.test` (port
   443, `GAMEWARDEN_HTTPS_PORT`) with a self-signed certificate from the `tls-cert` service
   (`GAMEWARDEN_TLS_DOMAIN`), and a guide on the local domain, copying and trusting the

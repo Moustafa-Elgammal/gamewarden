@@ -19,6 +19,7 @@ fails the build.
 | [9. Run it on Kubernetes](../tutorials/09-run-it-on-kubernetes.md) | 25 min | on a kind cluster: install the Helm chart, play through two replicas, upload a manifest, kill a pod |
 | [10. Connect a Unity game through the relay](../tutorials/10-connect-a-unity-game-through-the-relay.md) | 25 min | let an agent play a game whose rules run in the client: tickets, a WebSocket, takeover, offline |
 | [11. Run it on Docker Desktop](../tutorials/11-run-it-on-docker-desktop-kubernetes.md) | 25 min | the same as tutorial 9 on Docker Desktop's built in Kubernetes, with no image loading |
+| [12. Connect Claude Desktop to a game (for players)](../tutorials/12-connect-claude-desktop-as-a-player.md) | 10 min | for players: add a game's gateway as a connector in Claude, link it with a code, choose coach or operator, revoke it. Studios can copy it into their help pages |
 
 ## Reference guides
 

@@ -50,7 +50,11 @@ The answer lists the tools from the manifest, each with its input schema.
 
 ## Claude Desktop
 
-Claude Desktop starts local stdio servers and cannot reach an `http://localhost` URL itself.
+For a gateway published on a public HTTPS address, players add it as a **custom connector** in
+Claude, with no install. The steps, written for players, are in
+[tutorial 12](../tutorials/12-connect-claude-desktop-as-a-player.md).
+
+For a gateway on your own machine, Claude Desktop cannot reach an `http://localhost` URL itself.
 `gwbridge` fills the gap. It speaks stdio to Claude and forwards every call to the gateway's
 `/mcp`. It holds no policy, so limits, scopes and audit stay in the gateway. Setup steps and the
 config snippet are in [Use the gateway from Claude Desktop](../CLAUDE-DESKTOP.md).

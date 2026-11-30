@@ -1,5 +1,9 @@
 # Use the gateway from Claude Desktop
 
+This page is for a gateway on your own machine. For a gateway on a public HTTPS address, players
+add it as a custom connector instead: see
+[tutorial 12](tutorials/12-connect-claude-desktop-as-a-player.md).
+
 Claude Desktop launches local stdio MCP servers and cannot reach an `http://localhost`
 connector. `gwbridge` closes that gap: it speaks MCP over stdio to the client and forwards
 every tool list and tool call to the gateway's `/mcp` endpoint. It holds no policy, so limits,

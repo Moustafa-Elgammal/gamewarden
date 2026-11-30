@@ -67,6 +67,7 @@ func TestTutorialsAreComplete(t *testing.T) {
 		"04-link-a-player", "05-ask-before-big-actions", "06-go-live", "07-test-your-integration", "08-sign-in-with-your-identity-provider",
 		"10-connect-a-unity-game-through-the-relay",
 		"11-run-it-on-docker-desktop-kubernetes",
+		"12-connect-claude-desktop-as-a-player",
 	}
 	for _, name := range planned {
 		md := filepath.Join(root, "docs", "tutorials", name+".md")
