@@ -9,7 +9,7 @@ design docs. For what the endpoints accept, see [PROTOCOL.md](PROTOCOL.md); for 
 | Part | Needed for | If it is missing |
 |---|---|---|
 | Gateway (this binary) | everything | no tools for any agent |
-| Redis (`--redis-addr`) | shared rate limits, caps, cooldowns, kill switches, relay routing across replicas | each replica keeps its own limits in memory; the relay only works within one replica |
+| Redis (`--redis-addr`) | shared rate limits, caps, cooldowns, kill switches, relay routing and the studio replay cache across replicas | each replica keeps its own limits and replay cache in memory, so a captured signed studio request is accepted once per replica; the relay only works within one replica |
 | Postgres (`--postgres-url`) | player confirmations, OAuth clients and grants, manifest versions, audit feed | the same stores live in memory, per process, lost on restart |
 | Game backend (`--backend-url`) | REST tools | those calls fail with `backend_unavailable` |
 | Game clients (relay) | tools with `backend: relay` | calls answer `client_offline` |

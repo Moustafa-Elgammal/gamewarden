@@ -633,3 +633,37 @@ alternative to the link code. It is off unless `--oidc-issuer` is set.
   the package from the checkout or a git ref, and runs a play mode test of the Basic sample
   against the real gateway. It needs a Unity license, so CI runs the .NET tests and the console
   game instead.
+
+## A shared replay cache for studio-signed requests
+
+**Problem.** The studio replay rule (one acceptance per key id and idempotency key) was kept in
+each gateway process. With several replicas behind a load balancer, a captured signed request
+could be replayed once against every replica: a captured `deny` could flip a confirmation
+again, a captured `DELETE /v1/studio/grants` repeat. The entry on the one verifier named this
+limit and asked for a shared store when the gateway scales out.
+
+**Decision.** `studiosig.Verifier` records pairs through a `ReplayStore` interface with one
+method, `Claim(ctx, key, ttl) (first bool, err error)`. It must be atomic across every process
+that shares it and must never forget a key early.
+
+- `MemoryReplay` is the old cache, unchanged in behavior: per process, capped at 100000 pairs,
+  failing closed at the cap. It stays the default.
+- `redisreplay.Store` is one `SET key 1 NX PX ttl` per claim. It is atomic, first wins, and Redis
+  expires the key. The key is a SHA-256 of the pair under a prefix, so its length does not
+  depend on what a studio sends. There is no cap: only signed requests reach the store, and
+  every key expires after twice the skew window (10 minutes).
+- `cmd/gateway` uses Redis whenever `--redis-addr` is set, which a multi-replica deployment
+  already needs for limits and the relay. The studio key and the admin key keep separate
+  prefixes (`gamewarden:replay:studio:`, `gamewarden:replay:admin:`), as they had separate caches.
+- **Fail closed.** Any store error, including a 2 second timeout, is `ErrBusy`, which every
+  handler already answers with `503 temporarily_unavailable`. A studio retries with a fresh key.
+- Stores pass `replaytest.Run`: first claim wins, keys are independent, a key is held for its
+  ttl and released after it, and of 32 concurrent claims exactly one wins.
+
+**Compatibility.** No protocol change. Without Redis nothing changes. With Redis, a replay that
+used to succeed once per extra replica is refused, and a Redis outage now answers studio calls
+with `503` instead of accepting them unchecked. That is the point of the change.
+
+**Tested.** Two gateway replicas on one Redis: a signed `GET /v1/studio/grants` gets `200` from
+the first, then `401` from the second and from the first again, while a fresh key still gets
+`200`.

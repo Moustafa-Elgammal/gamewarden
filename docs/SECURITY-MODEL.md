@@ -66,8 +66,10 @@ header-trusting dev API is not mounted.
   (`internal/studiosig`). It checks the signature, requires a player, and accepts each
   (key id, idempotency key) pair once for twice the skew window, on every method and every
   endpoint. A pair is recorded only after the signature verified, so an attacker without the
-  key cannot fill or poison the cache. The cache is capped; at the cap it fails closed (503)
-  and never evicts early. A captured approve, deny or revoke cannot be replayed.
+  key cannot fill or poison the cache. The in-memory cache is capped; at the cap it fails closed
+  (503) and never evicts early. With `--redis-addr` the pairs live in Redis, shared by every
+  replica, and a Redis error fails closed (503). A captured approve, deny or revoke cannot be
+  replayed, on any replica.
 - Known limits: the authorization server state is in memory (lost on restart), the ticket
   limiter is per process, and dynamic client registration is unauthenticated (rate limited and
   capped, see below, but the cap is per process).

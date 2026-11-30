@@ -101,8 +101,9 @@ Standing rules from earlier milestones:
   (set by the `dev` service) and skip without them. CI runs them with service containers.
 - `cmd/gateway` uses OAuth unless `--dev-auth` is set; compose keeps `--dev-auth` for the demo.
 - Studio and admin endpoints are signed with separate keys (`GAMEWARDEN_SIGNING_SECRET`,
-  `GAMEWARDEN_ADMIN_SECRET`), rotated by key files and SIGHUP. Replay checks are per process
-  (`internal/studiosig`); a shared cache across replicas is still open.
+  `GAMEWARDEN_ADMIN_SECRET`), rotated by key files and SIGHUP. Replay checks use
+  `studiosig.ReplayStore`: in memory per process, or Redis (`redisreplay`) shared by every replica
+  when `--redis-addr` is set. New replay stores must pass `replaytest.Run`.
 - Check deploy files (`deploy/`, Helm, Grafana, alerts) with `make deploy-check`.
 
 ## Testing against a game

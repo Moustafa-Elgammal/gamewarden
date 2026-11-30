@@ -5,10 +5,10 @@
 package studiosig
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,17 +41,17 @@ type Config struct {
 	// MaxSkew is how far a request timestamp may be from the clock. Zero means
 	// agentsig.DefaultMaxSkew.
 	MaxSkew time.Duration
-	// MaxEntries caps the replay cache. Zero means DefaultMaxEntries. At the cap,
-	// after expired entries are dropped, new requests fail closed with ErrBusy.
-	// Existing entries are never evicted early, because that would reopen replay.
+	// MaxEntries caps the default in-memory replay cache. Zero means DefaultMaxEntries. At
+	// the cap, after expired entries are dropped, new requests fail closed with ErrBusy.
+	// Existing entries are never evicted early, because that would reopen replay. Ignored
+	// when Replay is set.
 	MaxEntries int
+	// Replay is where accepted pairs are recorded. Nil means a MemoryReplay for this process.
+	// Several gateway replicas need a shared store (redisreplay), or each accepts a captured
+	// request once.
+	Replay ReplayStore
 	// MaxBody caps the request body. Zero means MaxBody (64 KiB). Manifest uploads need more.
 	MaxBody int64
-}
-
-type entry struct {
-	key    string
-	expiry time.Time
 }
 
 // Verifier verifies studio-signed requests and refuses replays. It is safe for
@@ -60,17 +60,16 @@ type Verifier struct {
 	keys    atomic.Pointer[map[string][]byte]
 	now     func() time.Time
 	skew    time.Duration
-	max     int
 	maxBody int64
-	mu      sync.Mutex
-	seen    map[string]struct{}
-	pending []entry // FIFO by insertion time, so expiry is non-decreasing
+	replay  ReplayStore
 }
+
+// replayTimeout bounds one claim against a shared store, so a slow store fails closed quickly.
+const replayTimeout = 2 * time.Second
 
 // New builds a Verifier.
 func New(cfg Config) *Verifier {
-	v := &Verifier{now: cfg.Now, skew: cfg.MaxSkew,
-		max: cfg.MaxEntries, maxBody: cfg.MaxBody, seen: map[string]struct{}{}}
+	v := &Verifier{now: cfg.Now, skew: cfg.MaxSkew, maxBody: cfg.MaxBody, replay: cfg.Replay}
 	keys := map[string][]byte{}
 	for id, sec := range cfg.Keys {
 		keys[id] = sec
@@ -85,8 +84,8 @@ func New(cfg Config) *Verifier {
 	if v.skew <= 0 {
 		v.skew = agentsig.DefaultMaxSkew
 	}
-	if v.max <= 0 {
-		v.max = DefaultMaxEntries
+	if v.replay == nil {
+		v.replay = NewMemoryReplay(cfg.MaxEntries, v.now)
 	}
 	if v.maxBody <= 0 {
 		v.maxBody = MaxBody
@@ -129,30 +128,24 @@ func (v *Verifier) Verify(w http.ResponseWriter, r *http.Request) (player string
 	if err != nil || player == "" {
 		return "", nil, ErrUnauthorized
 	}
-	if err := v.claim(r.Header.Get(agentsig.HeaderKeyID)+"|"+r.Header.Get(agentsig.HeaderIdempotency), now); err != nil {
+	if err := v.claim(r.Context(), r.Header.Get(agentsig.HeaderKeyID)+"|"+r.Header.Get(agentsig.HeaderIdempotency)); err != nil {
 		return "", nil, err
 	}
 	return player, body, nil
 }
 
 // claim records the pair. A timestamp up to skew in the future is accepted, so an
-// entry must outlive now+skew+skew: it is kept for twice the skew from insertion.
-func (v *Verifier) claim(k string, now time.Time) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	i := 0
-	for i < len(v.pending) && !v.pending[i].expiry.After(now) {
-		delete(v.seen, v.pending[i].key)
-		i++
-	}
-	v.pending = v.pending[i:] // append reallocates as the head advances, so old slots are freed
-	if _, dup := v.seen[k]; dup {
-		return ErrReplay
-	}
-	if len(v.seen) >= v.max {
+// entry must outlive now+skew+skew: it is kept for twice the skew from insertion. A store
+// that cannot answer fails closed with ErrBusy (503), never open.
+func (v *Verifier) claim(ctx context.Context, k string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replayTimeout)
+	defer cancel()
+	first, err := v.replay.Claim(ctx, k, 2*v.skew)
+	if err != nil {
 		return ErrBusy
 	}
-	v.seen[k] = struct{}{}
-	v.pending = append(v.pending, entry{key: k, expiry: now.Add(2 * v.skew)})
+	if !first {
+		return ErrReplay
+	}
 	return nil
 }

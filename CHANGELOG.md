@@ -9,6 +9,10 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- A shared replay cache for studio-signed and admin-signed requests. With `--redis-addr`, every
+  gateway replica on that Redis refuses a captured request another replica already accepted.
+  A Redis error fails closed with `503`. Without Redis nothing changes. New replay stores must
+  pass `replaytest.Run`.
 - An Elixir signature verifier example (`sig-elixir`), Erlang/OTP only, with an ExUnit test.
   Tutorial 3 runs it.
 - A Rust signature verifier example (`sig-rust`, `examples/signing/rust`). Rust's standard library

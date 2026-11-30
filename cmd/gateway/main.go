@@ -45,6 +45,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay/redisbus"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig/redisreplay"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/switchapi"
 )
 
@@ -324,6 +325,9 @@ func main() {
 	metrics := obs.NewMetrics(version)
 	obs.RegisterRuntime(metrics.Reg)
 	var ready []obs.Check
+	// Replay caches for studio-signed and admin-signed requests. Nil keeps them per process;
+	// with Redis every replica shares them, so a captured request is accepted once in total.
+	var studioReplay, adminReplay studiosig.ReplayStore
 	if *redisAddr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: *redisAddr})
 		defer func() { _ = rdb.Close() }()
@@ -337,14 +341,18 @@ func main() {
 		}
 		pol = rs
 		relayBus = redisbus.New(rdb, "gamewarden:relay:")
+		studioReplay = redisreplay.New(rdb, "gamewarden:replay:studio:")
+		adminReplay = redisreplay.New(rdb, "gamewarden:replay:admin:")
 		obs.RegisterRedisPool(metrics.Reg, func() obs.RedisPoolStats {
 			s := rdb.PoolStats()
 			return obs.RedisPoolStats{Total: s.TotalConns, Idle: s.IdleConns, Hits: s.Hits, Misses: s.Misses, Timeouts: s.Timeouts}
 		})
 		ready = append(ready, obs.Check{Name: "redis", Fn: func(ctx context.Context) error { return rdb.Ping(ctx).Err() }})
 		log.Info("policy store", "kind", "redis", "addr", *redisAddr)
+		log.Info("studio replay cache", "kind", "redis", "note", "shared by every replica on this Redis")
 	} else {
 		log.Warn("policy store", "kind", "memory", "note", "limits are per process and reset on restart")
+		log.Warn("studio replay cache", "kind", "memory", "note", "per process: with several replicas, a captured signed request is accepted once per replica")
 	}
 
 	switches, _ := pol.(policy.Switchboard) // Memory and Redis both implement it
@@ -504,7 +512,7 @@ func main() {
 		}
 		// One replay cache for every studio-signed endpoint, so a captured request cannot be
 		// replayed against a different endpoint either.
-		sv := studiosig.New(studiosig.Config{KeyID: *studioKeyID, Secret: []byte(secret)})
+		sv := studiosig.New(studiosig.Config{KeyID: *studioKeyID, Secret: []byte(secret), Replay: studioReplay})
 		if !reloadKeys(log, sv, "studio", *studioKeyID, []byte(secret), *studioKeys, *studioOnly, keyReloads, &reloaders) {
 			os.Exit(1)
 		}
@@ -537,7 +545,7 @@ func main() {
 		mux.Handle(activity.PlayerPath, activity.PlayerHandler(auditStore, *tenant, sv))
 		mountRelay(log, mux, relayHub, *tenant, sv, *relayTTL)
 		if adminSecret := os.Getenv("GAMEWARDEN_ADMIN_SECRET"); adminSecret != "" || *adminKeys != "" {
-			av := studiosig.New(studiosig.Config{MaxBody: manifeststore.MaxUpload})
+			av := studiosig.New(studiosig.Config{MaxBody: manifeststore.MaxUpload, Replay: adminReplay})
 			if switchapi.MaxBody > manifeststore.MaxUpload {
 				panic("switchapi.MaxBody must not exceed the admin verifier body limit")
 			}
