@@ -1,13 +1,13 @@
 # Tutorial 3: Make your backend accept signed calls
 
 Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
-The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the seven language
+The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the eight language
 examples, checks that this page quotes them correctly, and replays a signed request against
 the Go, Python, TypeScript, Java and PHP pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
-Go, Python, TypeScript, C#, Java, PHP or Ruby (pick yours), test it against a published vector,
+Go, Python, TypeScript, C#, Java, PHP, Ruby or Elixir (pick yours), test it against a published vector,
 and watch it refuse a forged request and an idempotent replay.
 
 ## Prerequisites
@@ -223,7 +223,34 @@ minitest, which ships with Ruby.
 docker compose run --rm sig-ruby
 ```
 
-All seven print passing tests. If you use another language, the signed string and the four
+### Elixir
+
+`examples/signing/elixir/sigverify.ex`. Elixir 1.18 or later, Erlang/OTP only (`:crypto`). The
+stored answers live in a small GenServer. The test uses ExUnit and runs as a plain script, no Mix.
+
+<!-- from: examples/signing/elixir/sigverify.ex -->
+```elixir
+      not Map.has_key?(v.secrets, h["x-ag-key-id"]) ->
+        {:error, "unknown key"}
+
+      not signature_ok?(v.secrets[h["x-ag-key-id"]], method, path, h, body) ->
+        {:error, "signature mismatch"}
+```
+
+<!-- from: examples/signing/elixir/sigverify.ex -->
+```elixir
+    want = sign(secret, ts, key_id, method, path, player, idem, body)
+    got = h["x-ag-signature"]
+    # Constant time: == would leak how many leading characters matched.
+    # :crypto.hash_equals/2 raises on unequal sizes, so compare the sizes first.
+    byte_size(want) == byte_size(got) and :crypto.hash_equals(want, got)
+```
+
+```bash
+docker compose run --rm sig-elixir
+```
+
+All eight print passing tests. If you use another language, the signed string and the four
 rules above are all you need, and the vector tells you when you got it right.
 
 ## 5. Put it in a real backend

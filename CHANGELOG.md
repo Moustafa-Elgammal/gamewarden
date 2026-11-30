@@ -9,6 +9,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- An Elixir signature verifier example (`sig-elixir`), Erlang/OTP only, with an ExUnit test.
+  Tutorial 3 runs it.
 - A standalone player test for the Unity relay client: `examples/unity-relay-client/E2E~/unity/player.sh`
   builds the Basic sample into a macOS player with Mono or IL2CPP and runs it against the real
   gateway. Both pass in Unity 6000.3.23f1 with default stripping and no `link.xml`.
