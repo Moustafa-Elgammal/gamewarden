@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Verifies tutorial 09 (docs/tutorials/09-run-it-on-kubernetes.md). Run from the repository root:
 #   bash docs/tutorials/09-run-it-on-kubernetes.sh
-# Needs Docker, kubectl, helm, kind, curl and openssl, and a kind cluster that kubectl already
-# points at (kind create cluster). It refuses to run unless the current kubectl context is kind-kind;
-# set K8S_CONTEXT if your cluster has another name:
+# make k8s-tutorial-check runs it in the k8s tools container (scripts/kind-run.sh): that creates
+# a throwaway kind cluster (gamewarden-t09), runs this script against it and deletes the cluster, so
+# nothing but Docker is needed on the host. Run directly, it needs Docker, kubectl, helm, kind, curl
+# and openssl, and a kind cluster that kubectl already points at. It refuses to run unless the
+# current kubectl context is kind-kind; set K8S_CONTEXT if your cluster has another name:
 #   K8S_CONTEXT=kind-gamewarden bash docs/tutorials/09-run-it-on-kubernetes.sh
 # Everything goes into one namespace (gamewarden-tutorial), which the script deletes on exit. It
 # refuses to start if that namespace already exists, so it never deletes something of yours.
@@ -20,7 +22,7 @@ mkdir -p "$BIN"
 export PATH="$PWD/$BIN:$PATH"
 
 for tool in docker kubectl helm curl openssl; do
-  command -v "$tool" >/dev/null || fail "$tool is not installed"
+  command -v "$tool" >/dev/null || fail "$tool is not installed. make k8s-tutorial-check runs this script in a container that has it"
 done
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "$(uname -m)" in x86_64 | amd64) ARCH=amd64 ;; aarch64 | arm64) ARCH=arm64 ;; *) fail "unsupported CPU $(uname -m)" ;; esac
@@ -64,7 +66,7 @@ docker build -q --target gateway -t gamewarden:$TAG .
 docker build -q --target city-backend -t city-backend:$TAG .
 # A kind cluster has its own image store, so load the images into it. The manifests use
 # imagePullPolicy IfNotPresent, so Kubernetes uses the loaded image.
-command -v kind >/dev/null || fail "kind is not installed (brew install kind)"
+command -v kind >/dev/null || fail "kind is not installed. make k8s-tutorial-check runs this script in a container that has it"
 kind load docker-image gamewarden:$TAG city-backend:$TAG --name "${CONTEXT#kind-}"
 
 step "3. Make the namespace and the Secret (the chart never takes secrets inline)"
