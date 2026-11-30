@@ -9,6 +9,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Signature verifier examples in Java and PHP (`sig-java`, `sig-php`), and a TypeScript pet shop
+  backend (`examples/pet-backend-typescript`). Tutorial 3 runs all of them.
 - Guide: add your manifest to the gateway (startup file, upload, the seed rule).
 - Tutorial 12: connect Claude Desktop to a game, written for players, with a script that plays
   the connector's part.

@@ -230,7 +230,7 @@ services:
 
   # Signature verifier examples, one per language. Each checks the shared test vector
   # (examples/signing/vector.json), a tampered request and a replayed idempotency key:
-  #   docker compose run --rm sig-go | sig-python | sig-typescript | sig-csharp
+  #   docker compose run --rm sig-go | sig-python | sig-typescript | sig-csharp | sig-java | sig-php
   sig-go:
     image: golang:1.26-bookworm
     profiles: [tools]
@@ -267,6 +267,22 @@ services:
       - ./examples/signing:/s:ro
     # Copied to /tmp so the read-only source tree stays clean.
     command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/csharp && dotnet run"]
+
+  sig-java:
+    image: eclipse-temurin:21-jdk
+    profiles: [tools]
+    working_dir: /s/java
+    volumes:
+      - ./examples/signing:/s:ro
+    command: ["sh", "-c", "javac -d /tmp/out SigVerify.java SigVerifyTest.java && java -cp /tmp/out SigVerifyTest ../vector.json"]
+
+  sig-php:
+    image: php:8.4-cli
+    profiles: [tools]
+    working_dir: /s/php
+    volumes:
+      - ./examples/signing:/s:ro
+    command: ["php", "test.php"]
 
   # C# relay client for Unity games. Tests run against an in-process fake gateway:
   #   docker compose run --rm unity-client-test
