@@ -7,6 +7,12 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Added
+
+- A standalone player test for the Unity relay client: `examples/unity-relay-client/E2E~/unity/player.sh`
+  builds the Basic sample into a macOS player with Mono or IL2CPP and runs it against the real
+  gateway. Both pass in Unity 6000.3.23f1 with default stripping and no `link.xml`.
+
 ## [0.2.0] - 2026-11-30
 
 The Unity relay client becomes a package you can install from a git URL, and its sample runs in

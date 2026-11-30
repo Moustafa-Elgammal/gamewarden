@@ -8,8 +8,9 @@ an AI agent makes for the player. The game runs them and answers.
 **Status.** Plain C# with Newtonsoft.Json and no engine references, written against relay protocol 1.1
 ([docs/PROTOCOL.md](../../docs/PROTOCOL.md), "Relay"). It is tested with .NET 8 against an
 in-process fake gateway and against the real gateway (see below), and the Basic sample runs in
-the Unity editor against the real gateway: installed from the git URL into a fresh Unity 6.3
-project, in play mode, on macOS. Player builds, IL2CPP, mobile and Windows have not been tried.
+Unity against the real gateway on macOS (Unity 6.3): in the editor in play mode, installed from
+the git URL into a fresh project, and in standalone macOS players built with Mono and with IL2CPP
+(default stripping, no `link.xml` needed). Mobile, Windows and WebGL players have not been tried.
 
 ## What it does
 
@@ -31,7 +32,7 @@ project, in play mode, on macOS. Player builds, IL2CPP, mobile and Windows have 
 | `ConsoleGame~/` | a console game (two tools, in-memory state) |
 | `Tests~/` | 16 tests against an in-process fake gateway, Newtonsoft.Json only |
 | `E2E~/run.sh` | the console game against the real gateway in Docker |
-| `E2E~/unity/` | the Basic sample in the Unity editor against the real gateway |
+| `E2E~/unity/` | the Basic sample in the Unity editor (`run.sh`) and in macOS players (`player.sh`) against the real gateway |
 | `package.json` | Unity package manifest (`com.gamewarden.relay-client`) |
 
 Folders ending in `~` are skipped by Unity, so a project that installs the package imports only
@@ -124,6 +125,18 @@ then the agent: `get_wood`, `chop_tree` with a count of 3, a refused count of 0,
 again. The test checks that the wood changed on the main thread, destroys the object, and the
 script checks the `bye` and `client_offline`. It fails if Unity skipped a package file for want
 of a `.meta`. CI cannot run it, because it needs a Unity license.
+
+The same sample in a standalone macOS player, built with either scripting backend (needs Mac
+Build Support, and its IL2CPP variation for `il2cpp`):
+
+```bash
+bash 'examples/unity-relay-client/E2E~/unity/player.sh' mono
+bash 'examples/unity-relay-client/E2E~/unity/player.sh' il2cpp
+```
+
+It builds a one-scene project in which `E2E~/unity/player/PlayerBootstrap.cs` adds the unchanged
+`RelayBehaviour`, runs the player against the gateway with the same agent calls, and checks that the
+player saw the wood change, said bye and quit cleanly.
 
 To point the console game at your own gateway:
 

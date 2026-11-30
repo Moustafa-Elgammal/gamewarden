@@ -76,6 +76,7 @@ undone by deleting it: publish `v0.1.1` and mark the bad release as a pre-releas
 ## Not covered by any local check
 
 - The release workflow itself, and every action version Dependabot bumped.
-- Unity player builds of the relay client (IL2CPP, mobile, Windows). The editor is covered by
-  `examples/unity-relay-client/E2E~/unity/run.sh`, which needs a Unity license and so is not in CI.
+- Unity players other than macOS (mobile, Windows, WebGL). The editor and Mono and IL2CPP macOS
+  players are covered by `examples/unity-relay-client/E2E~/unity/run.sh` and `player.sh`, which
+  need a Unity license and so are not in CI.
 - A first-time reader following the guides without help.
