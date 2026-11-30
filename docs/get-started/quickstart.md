@@ -1,12 +1,14 @@
 # Quickstart
 
-Run the whole demo in about five minutes. You need Docker with Compose v2 and nothing else.
+Run the whole demo in about five minutes. You need Docker with Compose v2.20 or newer and nothing else.
 Nothing is installed on your machine, and every port binds to `127.0.0.1`.
 
 **Before you start**
 
 - Docker with Compose v2.20 or newer (`docker compose version`).
-- Free ports `8080` (the gateway) and `9091` (its health and metrics), both on `127.0.0.1`.
+- Free ports `8080` (the gateway), `9091` (its health and metrics) and `443` (an HTTPS front
+  with a self-signed certificate), all on `127.0.0.1`. If `443` is taken, start with
+  `GAMEWARDEN_HTTPS_PORT=8443 docker compose up --build -d` instead. The steps below use only `8080`.
 - About five minutes, plus the first-run image downloads.
 - New to the words (MCP, tier, caps, scope)? Keep the [glossary](glossary.md) open.
 
@@ -130,9 +132,10 @@ Other codes you may meet: `unknown_tool`, `scope_insufficient`, `switched_off`,
 `tier_disabled`, `daily_call_cap`, `backend_rejected` (your backend said no),
 `backend_unavailable`, `confirmation_required`.
 
-## 5. Approve a sensitive action
+## 5. Approve a risky action (`confirm: true`)
 
-`build_structure` is marked `"confirm": true`, so the player must approve each call.
+`build_structure` is marked `confirm: true` in the manifest, so the player must approve each call.
+This is separate from the `sensitive` tier, which is never callable at all.
 
 ```bash
 curl -s -X POST -H 'X-Dev-Player: p1' \
@@ -145,19 +148,29 @@ curl -s -X POST -H 'X-Dev-Player: p1' \
 ```
 
 The agent tells the player. The player approves. In this demo the dev API does it (in a real
-deployment your game's backend does it with a signed request):
+deployment your game's backend does it with a signed request). List the pending confirmations,
+keep the first id and approve it:
 
 ```bash
 curl -s -H 'X-Dev-Player: p1' http://127.0.0.1:8080/v1/confirmations
+id=$(curl -s -H 'X-Dev-Player: p1' http://127.0.0.1:8080/v1/confirmations \
+  | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 curl -s -X POST -H 'X-Dev-Player: p1' \
-  http://127.0.0.1:8080/v1/confirmations/<id>/approve
+  "http://127.0.0.1:8080/v1/confirmations/$id/approve"
 ```
 
 ```json
+{"confirmations":[{"id":"9e366bd9f1c0ef72fdd8ae6b7ddb0b62","tenant":"dev","player":"p1","tool":"build_structure","args_sha256":"ce5a5142...","state":"pending","created_at":"2026-11-30T16:55:27Z","expires_at":"2026-11-30T17:05:27Z"}]}
 {"ok":true,"result":"approved"}
 ```
 
 Repeat the exact same call and it goes through:
+
+```bash
+curl -s -X POST -H 'X-Dev-Player: p1' \
+  -d '{"arguments":{"kind":"farm","x":1,"y":1}}' \
+  http://127.0.0.1:8080/v1/tools/build_structure/call
+```
 
 ```json
 {"ok":true,"data":{"buildings":1,"coins":565}}
@@ -170,14 +183,18 @@ The approval is used up. A second identical call asks for approval again.
 Every attempt is an audit event. In the demo they go to the gateway log:
 
 ```bash
-docker compose logs gateway | grep agent_call | grep '"player":"p1"'
+docker compose logs --no-log-prefix gateway | grep agent_call | grep '"player":"p1"'
 ```
 
 ```json
-{"level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"ok","code":"","args_sha256":"6ac4cafb..."}
-{"level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"denied","code":"invalid_arguments","args_sha256":"f82ba1c7..."}
-{"level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"build_structure","tier":"medium","outcome":"denied","code":"confirmation_required","args_sha256":"ce5a5142..."}
+{"time":"2026-11-30T16:55:27.264890006Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"ok","code":"","args_sha256":"6ac4cafb..."}
+{"time":"2026-11-30T16:55:27.359668423Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"denied","code":"invalid_arguments","args_sha256":"f82ba1c7..."}
+{"time":"2026-11-30T16:55:27.424952673Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"build_structure","tier":"medium","outcome":"denied","code":"confirmation_required","args_sha256":"ce5a5142..."}
+{"time":"2026-11-30T16:55:35.558664051Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"build_structure","tier":"medium","outcome":"ok","code":"","args_sha256":"ce5a5142..."}
 ```
+
+Your output has more lines (one per attempt in steps 3 to 5) and your own times. `--no-log-prefix`
+drops the `gateway-1  |` prefix Compose adds to each line.
 
 The log holds a hash of the arguments, never the arguments. The player and admin activity feeds
 (`/v1/studio/activity`) are served when you run with OAuth instead of `--dev-auth`. See the
@@ -204,7 +221,8 @@ tools:
 ```
 
 Save it as `my.yaml` and check it. (A `.json` file works too: the gateway reads the format from the
-file extension.) The command runs in a container:
+file extension.) The command runs in a container. The first `dev` run builds the toolchain image,
+which takes a few minutes, and starts Redis and Postgres beside it:
 
 ```bash
 docker compose run --rm dev go run ./cmd/gwctl validate my.yaml

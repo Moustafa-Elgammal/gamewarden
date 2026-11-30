@@ -19,6 +19,8 @@ GUIDE=docs/guides/add-your-manifest.md
 P2=gamewarden-t02b
 GW2=http://127.0.0.1:18112
 DC2=(docker compose -p "$P2" -f docker-compose.yml -f "$WORK/compose.mygame.yml" -f "$WORK/ports.yml")
+# The https service publishes 443 by default; move it too so a running demo does not block this run.
+export GAMEWARDEN_HTTPS_PORT=18144
 cleanup() {
   "${DC[@]}" down -v >/dev/null 2>&1 || true
   [ -f "$WORK/compose.mygame.yml" ] && "${DC2[@]}" down -v >/dev/null 2>&1 || true
@@ -54,10 +56,15 @@ for want in 'name must match' 'description is required' 'unknown tier "admin"' '
             'url placeholder {name} has no matching param' 'read tools cannot require confirmation'; do
   expect "reports: $want" "$out" "$want"
 done
+expect "go run reports the exit status" "$out" 'exit status 1'
 
 if out=$(docker compose run --rm dev go run ./cmd/gwctl validate "$WORK/typo.yaml" 2>&1); then fail "the typo manifest was accepted"; fi
 expect "typo reports the line" "$out" 'unknown field "tyer"'
 expect "typo shows the position" "$out" '[6:5]'
+expect "typo exit status" "$out" 'exit status 1'
+grep -q -- '- ../pet-shop:/etc/gamewarden' examples/pet-backend-go/compose.yml \
+  || fail "the Go pet shop compose file no longer loads examples/pet-shop/manifest.yaml"
+echo "ok: the compose file loads examples/pet-shop/manifest.yaml, as the page says"
 
 step "4. Run the gateway in front of the Go pet shop"
 "${DC[@]}" up --build -d >/dev/null

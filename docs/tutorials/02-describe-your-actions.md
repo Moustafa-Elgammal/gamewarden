@@ -1,6 +1,6 @@
 # Tutorial 2: Describe your game's actions
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`02-describe-your-actions.sh`](02-describe-your-actions.sh) extracts the manifest
 from this page, validates it, breaks it on purpose, and then runs it through a real gateway in
 front of a small backend. CI runs that script.
@@ -84,8 +84,7 @@ tools:
       species: {type: string, enum: [cat, dog, rabbit]}
 ```
 
-Save it as `pets.yaml`. It is also in the repository as `examples/pet-shop/manifest.yaml`, with
-a comment at the top. Small maps such as `http` and `caps` are written on one line, and each
+It is also in the repository as `examples/pet-shop/manifest.yaml`, with a comment at the top. Small maps such as `http` and `caps` are written on one line, and each
 tool is a block, so a diff shows exactly what changed. What each part does:
 
 - **`name` and `description`.** The agent reads them to decide what to call. Write the
@@ -106,6 +105,9 @@ The complete field list is in the [manifest reference](../reference/manifest.md)
 
 ## 3. Validate it
 
+The first `docker compose run --rm dev` builds the toolchain image, which takes a few minutes.
+It also starts the Redis and Postgres containers the tests use. Later runs start in seconds.
+
 ```bash
 docker compose run --rm dev go run ./cmd/gwctl validate pets.yaml
 docker compose run --rm dev go run ./cmd/gwctl tools pets.yaml
@@ -121,8 +123,8 @@ medium     adopt_pet
 
 ## 4. Read the errors
 
-`gwctl` reports every problem at once, so you fix them in one pass. Here is a manifest with
-mistakes:
+`gwctl` reports every problem at once, so you fix them in one pass. Save this manifest with
+mistakes as `broken.yaml`:
 
 ```yaml
 version: 1
@@ -145,6 +147,12 @@ tools:
     http: {method: POST, url: /api/v1/pets/adopt}
 ```
 
+Then validate it:
+
+```bash
+docker compose run --rm dev go run ./cmd/gwctl validate broken.yaml
+```
+
 ```text
 manifest invalid:
   - tools[0] ("Feed Pet"): name must match ^[a-z][a-z0-9_]{1,63}$
@@ -153,12 +161,16 @@ manifest invalid:
   - tools[0] ("Feed Pet"): http.url must be a path starting with /
   - tools[1] ("get_pet"): url placeholder {name} has no matching param
   - tools[2] ("adopt_pet"): read tools cannot require confirmation
+exit status 1
 ```
+
+The last line comes from `go run`: `gwctl` exited with status 1, which is what a CI job checks.
 
 Each line names the tool and the rule. Fix them: a lowercase name, a description, a real tier, a
 leading `/`, a `name` param, and a tier above `read` for a tool that needs approval. The
 validator is strict on purpose: unknown fields and duplicate keys are errors too, so a typo
-never silently does nothing. For YAML the error also points at the line:
+never silently does nothing. For YAML the error also points at the line. Save this as
+`typo.yaml` and run `docker compose run --rm dev go run ./cmd/gwctl validate typo.yaml`:
 
 ```yaml
 version: 1
@@ -178,6 +190,7 @@ manifest: decode yaml: [6:5] unknown field "tyer"
 >  6 |     tyer: read
            ^
    7 |     http: {method: GET, url: /api/v1/shop}
+exit status 1
 ```
 
 A wrong indent is reported the same way, with the line and column
@@ -192,7 +205,12 @@ Python one; the API is the same):
 docker compose -f examples/pet-backend-go/compose.yml up --build -d
 ```
 
-This binds `127.0.0.1:8090`. Call the tools with the same helper as in tutorial 1:
+This binds `127.0.0.1:8090`. The compose file loads `examples/pet-shop/manifest.yaml`, not your
+`pets.yaml`, so edits to `pets.yaml` have no effect here. To try your own edits, copy your file
+over it (`cp pets.yaml examples/pet-shop/manifest.yaml`), then run `down` and `up` again with the
+same `-f` file. `git checkout examples/pet-shop/manifest.yaml` puts the original back.
+
+Call the tools with the same helper as in tutorial 1:
 
 ```bash
 call() { curl -s -X POST -H 'X-Dev-Player: p1' -d "$2" "http://127.0.0.1:8090/v1/tools/$1/call"; }

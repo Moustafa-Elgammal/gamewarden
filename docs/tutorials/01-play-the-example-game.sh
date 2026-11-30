@@ -7,6 +7,8 @@ P=gamewarden-t01
 GW=http://127.0.0.1:18101
 NET=${P}_default
 DC=(docker compose -p "$P" -f docker-compose.yml -f docs/tutorials/t01.compose.yml)
+# The https service publishes 443 by default; move it too so a running demo does not block this run.
+export GAMEWARDEN_HTTPS_PORT=18143
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
@@ -57,8 +59,21 @@ reply=$({
       --url http://gateway:8080/mcp --header "X-Dev-Player: desktop")
 expect "bridge call result has coins" "$reply" 'coins'
 
+step "6b. The suggested agent sale fits the shared stock (60 food, 50 sold above)"
+reply=$({
+  printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tutorial","version":"1"}}}'
+  printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  printf '%s\n' '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"sell_resource","arguments":{"resource":"food","quantity":5}}}'
+  sleep 3
+} | docker run -i --rm --network "$NET" gamewarden-bridge:latest \
+      --url http://gateway:8080/mcp --header "X-Dev-Player: desktop")
+expect "the agent sells 5 food" "$reply" 'earned'
+out=$(call sell_resource '{"arguments":{"resource":"water","quantity":250}}')
+expect "a retry inside the cap can still meet the game's stock" "$out" 'not_enough_water'
+
 step "7. Read the audit trail"
-log=$("${DC[@]}" logs gateway | grep agent_call || true)
+log=$("${DC[@]}" logs --no-log-prefix gateway | grep agent_call || true)
+case "$log" in '{"time":'*) echo "ok: audit lines start with time, no prefix" ;; *) fail "unexpected audit line start: ${log%%$'\n'*}" ;; esac
 expect "audit has the cap denial" "$log" '"code":"daily_amount_cap"'
 expect "audit has the cooldown denial" "$log" '"code":"cooldown"'
 expect "audit has the bridge player" "$log" '"player":"desktop"'

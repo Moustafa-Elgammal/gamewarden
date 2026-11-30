@@ -63,6 +63,9 @@ services:
       - "5432"
 
   # docker compose up --build   -> dev API on http://127.0.0.1:8080 (loopback only)
+  # Host ports: GAMEWARDEN_HTTP_PORT (default 8080) and GAMEWARDEN_OPS_PORT (default 9091).
+  # To run a second stack beside this one, give it its own project name and ports:
+  #   GAMEWARDEN_HTTP_PORT=18080 GAMEWARDEN_OPS_PORT=19091 GAMEWARDEN_HTTPS_PORT=18443 docker compose -p mygame up --build
   gateway:
     build: { context: ., target: gateway }
     command:
@@ -82,8 +85,8 @@ services:
     volumes:
       - ./examples/city:/etc/gamewarden:ro
     ports:
-      - "127.0.0.1:8080:8080"
-      - "127.0.0.1:9091:9091"
+      - "127.0.0.1:${GAMEWARDEN_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${GAMEWARDEN_OPS_PORT:-9091}:9091"
     depends_on:
       city-backend: { condition: service_started }
       redis: { condition: service_healthy }
