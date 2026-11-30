@@ -34,6 +34,9 @@ type Config struct {
 	Log io.Writer
 	// HTTPClient is used for upstream calls. Nil means a client with a 30s timeout.
 	HTTPClient *http.Client
+	// Version is reported to both sides of the bridge (the local client and the gateway). Empty
+	// means "dev".
+	Version string
 }
 
 // ParseHeader parses a "Name: value" string.
@@ -103,7 +106,11 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	hc.Transport = headerRT{next: next, headers: cfg.Headers, denied: b.denied}
 
-	client := mcp.NewClient(&mcp.Implementation{Name: "gwbridge", Version: "0.1.0"}, nil)
+	version := cfg.Version
+	if version == "" {
+		version = "dev"
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "gwbridge", Version: version}, nil)
 	up, err := client.Connect(ctx, &mcp.StreamableClientTransport{
 		Endpoint: cfg.URL, HTTPClient: hc, DisableStandaloneSSE: true, MaxRetries: -1,
 	}, nil)
@@ -119,7 +126,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	b.log.Info("connected", "upstream", cfg.URL, "tools", len(tools.Tools))
 
-	srv := mcp.NewServer(&mcp.Implementation{Name: "gwbridge", Version: "0.1.0"},
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gwbridge", Version: version},
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}})
 	srv.AddReceivingMiddleware(b.middleware)
 	return srv.Run(ctx, cfg.Transport)

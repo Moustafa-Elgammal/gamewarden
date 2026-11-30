@@ -485,6 +485,7 @@ func main() {
 		go syncLoop(ctx0, log, mgr, *manifestPoll)
 	}
 
+	mcpserver.Version = version // reported to MCP clients in the initialize result
 	mux := http.NewServeMux()
 	if *devAuth {
 		if *oidcIssuer != "" {

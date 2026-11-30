@@ -19,7 +19,7 @@ namespace GameWarden.Relay
         /// <summary>Called before every connect, so a reconnect never reuses an expired ticket.</summary>
         public TicketProvider GetTicket { get; set; }
         /// <summary>Shown in gateway debug logs. Printable ASCII, 64 characters at most.</summary>
-        public string ClientName { get; set; } = "gamewarden-relay-client-cs 0.1";
+        public string ClientName { get; set; } = "gamewarden-relay-client-cs 0.2";
         /// <summary>Reconnect waits: jittered, at least Min, at most Max.</summary>
         public Backoff Backoff { get; set; } = new Backoff();
         /// <summary>A connection that lasted this long resets the backoff.</summary>

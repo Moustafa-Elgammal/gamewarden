@@ -351,3 +351,13 @@ func TestNothingWrittenToStdout(t *testing.T) {
 		t.Errorf("expected diagnostics in the supplied writer, got %q", logs.String())
 	}
 }
+
+func TestVersionIsReported(t *testing.T) {
+	up := newUpstream(t, nil)
+	for _, tt := range []struct{ set, want string }{{"", "dev"}, {"1.2.3", "1.2.3"}} {
+		cs, _, _ := runBridge(t, Config{URL: up.url, Headers: devHeaders("p1"), Version: tt.set})
+		if info := cs.InitializeResult().ServerInfo; info.Name != "gwbridge" || info.Version != tt.want {
+			t.Errorf("Version %q: server info = %s %s, want gwbridge %s", tt.set, info.Name, info.Version, tt.want)
+		}
+	}
+}

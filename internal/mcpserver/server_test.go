@@ -300,3 +300,14 @@ func TestMaxScopeHidesActionToolsEvenForOperatorGrants(t *testing.T) {
 		})
 	}
 }
+
+func TestInitializeReportsTheVersion(t *testing.T) {
+	old := Version
+	Version = "1.2.3"
+	t.Cleanup(func() { Version = old })
+	e := setup(t, policy.DefaultLimits)
+	info := connect(t, e.url, "p1").InitializeResult().ServerInfo
+	if info.Name != "gamewarden" || info.Version != "1.2.3" {
+		t.Fatalf("server info = %s %s, want gamewarden 1.2.3", info.Name, info.Version)
+	}
+}
