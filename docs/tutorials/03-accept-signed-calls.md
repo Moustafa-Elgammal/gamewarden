@@ -1,14 +1,14 @@
 # Tutorial 3: Make your backend accept signed calls
 
 Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
-The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the seven language
+The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the nine language
 examples, checks that this page quotes them correctly, and replays a signed request against
-the Go, Python, TypeScript, Java and PHP pet shops. CI runs that script.
+the Go, Python, TypeScript, C#, Java and PHP pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
-Go, Python, TypeScript, C#, Java, PHP or Ruby (pick yours), test it against a published vector,
-and watch it refuse a forged request and an idempotent replay.
+Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir or Rust (pick yours), test it against a
+published vector, and watch it refuse a forged request and an idempotent replay.
 
 ## Prerequisites
 
@@ -72,8 +72,8 @@ off in either direction, then proves that a repeated idempotency key runs the ac
 ## 4. Pick your language
 
 Each example is one file with no dependencies beyond the language's standard library (Go also
-uses `pkg/agentsig` from this repository). Copy the file into your backend. The excerpts show
-the heart of each; the files have the rest. Each `sig-*` command pulls its language's image the
+uses `pkg/agentsig` from this repository, and Rust uses the `hmac` and `sha2` crates). Copy the
+file into your backend. The excerpts show the heart of each; the files have the rest. Each `sig-*` command pulls its language's image the
 first time you run it, so run only the one for your language.
 
 ### Go
@@ -223,14 +223,66 @@ minitest, which ships with Ruby.
 docker compose run --rm sig-ruby
 ```
 
-All seven print passing tests. If you use another language, the signed string and the four
+### Elixir
+
+`examples/signing/elixir/sigverify.ex`. Elixir 1.18 or later, Erlang/OTP only (`:crypto`). The
+stored answers live in a small GenServer. The test uses ExUnit and runs as a plain script, no Mix.
+
+<!-- from: examples/signing/elixir/sigverify.ex -->
+```elixir
+      not Map.has_key?(v.secrets, h["x-ag-key-id"]) ->
+        {:error, "unknown key"}
+
+      not signature_ok?(v.secrets[h["x-ag-key-id"]], method, path, h, body) ->
+        {:error, "signature mismatch"}
+```
+
+<!-- from: examples/signing/elixir/sigverify.ex -->
+```elixir
+    want = sign(secret, ts, key_id, method, path, player, idem, body)
+    got = h["x-ag-signature"]
+    # Constant time: == would leak how many leading characters matched.
+    # :crypto.hash_equals/2 raises on unequal sizes, so compare the sizes first.
+    byte_size(want) == byte_size(got) and :crypto.hash_equals(want, got)
+```
+
+```bash
+docker compose run --rm sig-elixir
+```
+
+### Rust
+
+`examples/signing/rust/src/lib.rs`. A small Cargo crate. Rust's standard library has no HMAC, so
+this example uses two crates, `hmac` and `sha2`, and nothing else. `verify_slice` from `hmac`
+compares in constant time. The versions are pinned in `Cargo.toml` and `Cargo.lock`. The test is
+`cargo test`, run with the `rust:1.91-slim-bookworm` image.
+
+<!-- from: examples/signing/rust/src/lib.rs -->
+```rust
+        if ((self.now)() - ts).abs() > MAX_SKEW {
+            return Err(Rejected("timestamp outside the allowed skew"));
+        }
+        let secret = self.secrets.get(get("x-ag-key-id")).ok_or(Rejected("unknown key"))?;
+        let signed = signed_string(ts, get("x-ag-key-id"), method, path, get("x-ag-player"), get("x-ag-idempotency-key"), body);
+        let got = unhex(get("x-ag-signature")).ok_or(Rejected("signature mismatch"))?;
+        // Constant time: verify_slice does not stop at the first differing byte, and it
+        // refuses a signature of the wrong length.
+        mac(secret, &signed).verify_slice(&got).map_err(|_| Rejected("signature mismatch"))?;
+```
+
+```bash
+docker compose run --rm sig-rust
+```
+
+All nine print passing tests. If you use another language, the signed string and the four
 rules above are all you need, and the vector tells you when you got it right.
 
 ## 5. Put it in a real backend
 
 `examples/pet-backend-go`, `examples/pet-backend-python`, `examples/pet-backend-typescript`,
-`examples/pet-backend-java` and `examples/pet-backend-php` are the pet shop from tutorial 2,
-each with the verifier in front of every route. Run one behind a gateway:
+`examples/pet-backend-csharp`, `examples/pet-backend-java` and `examples/pet-backend-php` are the
+pet shop from tutorial 2, each with the verifier in front of every route. Run one behind a
+gateway:
 
 ```bash
 docker compose -f examples/pet-backend-go/compose.yml up --build -d
@@ -289,7 +341,8 @@ a replay. Change `replay-1` to a new key to see the first call run for real.
 
 Clean up with `docker compose -f examples/pet-backend-go/compose.yml down`. The other
 backends work the same way with their own `compose.yml`. The PHP one keeps its state and its
-stored answers in SQLite, because PHP starts fresh for every request.
+stored answers in SQLite, because PHP starts fresh for every request. The C# one is an ASP.NET
+Core minimal API that reads the body as raw bytes before it checks the signature.
 
 ## What you learned
 

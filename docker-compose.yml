@@ -233,7 +233,7 @@ services:
 
   # Signature verifier examples, one per language. Each checks the shared test vector
   # (examples/signing/vector.json), a tampered request and a replayed idempotency key:
-  #   docker compose run --rm sig-go | sig-python | sig-typescript | sig-csharp | sig-java | sig-php | sig-ruby
+  #   docker compose run --rm sig-go | sig-python | sig-typescript | sig-csharp | sig-java | sig-php | sig-ruby | sig-elixir | sig-rust
   sig-go:
     image: golang:1.26-bookworm
     profiles: [tools]
@@ -295,6 +295,23 @@ services:
       - ./examples/signing:/s:ro
     command: ["ruby", "test_sigverify.rb", "--verbose"]
 
+  sig-elixir:
+    image: elixir:1.19-slim
+    profiles: [tools]
+    working_dir: /s/elixir
+    volumes:
+      - ./examples/signing:/s:ro
+    command: ["elixir", "test_sigverify.exs"]
+
+  sig-rust:
+    image: rust:1.91-slim-bookworm
+    profiles: [tools]
+    volumes:
+      - ./examples/signing:/s:ro
+      - cargo-registry:/usr/local/cargo/registry
+    # Copied to /tmp so the read-only source tree stays clean. --locked uses Cargo.lock as committed.
+    command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/rust && cargo test --locked"]
+
   # C# relay client for Unity games. Tests run against an in-process fake gateway:
   #   docker compose run --rm unity-client-test
   # The console sample game (needs a gateway with a relay ticket, see its README):
@@ -352,5 +369,6 @@ volumes:
   tls-certs:
   go-mod:
   go-build:
+  cargo-registry:
   site-node-modules:
   site-audit-node-modules:
