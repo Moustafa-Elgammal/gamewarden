@@ -1,5 +1,6 @@
-// A Unity sample. It runs in the Unity 6.3 editor in play mode against the real gateway
-// (E2E~/unity/run.sh in the package). Player builds, IL2CPP and mobile have not been tried.
+// A Unity sample. It runs against the real gateway in the Unity 6.3 editor (E2E~/unity/run.sh
+// in the package) and in Mono and IL2CPP macOS players (E2E~/unity/player.sh). Mobile, Windows
+// and WebGL players have not been tried.
 //
 // What it shows:
 //   * connect when the scene starts, leave with a bye when it ends;

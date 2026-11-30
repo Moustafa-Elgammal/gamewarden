@@ -114,8 +114,8 @@ Yes, with the relay. Mark tools `"backend": "relay"` and the game client opens a
 with a ticket your backend mints. Calls go down that socket. See the relay section of
 [PROTOCOL.md](../PROTOCOL.md) and [tutorial 10](../tutorials/10-connect-a-unity-game-through-the-relay.md).
 There is a C# client packaged for the Unity Package Manager (install it from the git URL in its
-README), with a sample that runs in the Unity 6.3 editor against the real gateway. Player builds,
-IL2CPP and mobile have not been tried yet.
+README), with a sample that runs against the real gateway in the Unity 6.3 editor and in Mono and
+IL2CPP macOS players. Mobile, Windows and WebGL players have not been tried yet.
 
 ### Which backend languages are supported?
 

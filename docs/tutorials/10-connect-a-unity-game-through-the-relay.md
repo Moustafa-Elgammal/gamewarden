@@ -391,8 +391,10 @@ makes the next call fail with `client_offline`. The client's own test suite (16 
 `examples/unity-relay-client/Tests~`) covers reconnecting with a fresh ticket, backoff, deadlines
 and `client_busy`.
 
-**Not verified:** anything inside the Unity editor (the package import, the `MonoBehaviour`, a
-build with IL2CPP), WebGL, a ticket endpoint on a real backend, and a multi-replica deployment.
+**Verified outside this tutorial:** the package import, the sample `MonoBehaviour` in the Unity
+editor, and Mono and IL2CPP macOS players (`examples/unity-relay-client/E2E~/unity/`). **Not
+verified:** mobile, Windows and WebGL players, a ticket endpoint on a real backend, and a
+multi-replica deployment.
 
 ## What you learned
 
