@@ -28,7 +28,7 @@ those parts so you can keep your backend as it is.
 
 - Turns a manifest into MCP tools. Tool descriptions come only from your manifest.
 - Checks every call: tier, rate limit, argument types and ranges, daily caps, cooldowns.
-- Asks the player to approve sensitive actions, one call at a time.
+- Asks the player to approve actions marked `confirm`, one call at a time.
 - Calls your backend with a signed request, so your backend knows the call is real.
 - Records an audit event for every attempt, with a hash of the arguments and not the arguments.
 - Lets you switch tools off, roll back a manifest, and rotate keys without a restart.
