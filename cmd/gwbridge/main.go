@@ -56,7 +56,7 @@ func main() {
 	defer stop()
 	err := bridge.Run(ctx, bridge.Config{
 		URL: *url, Headers: h, Transport: &mcp.StdioTransport{}, Log: os.Stderr,
-		HTTPClient: &http.Client{Timeout: *timeout},
+		HTTPClient: &http.Client{Timeout: *timeout}, Version: version,
 	})
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintln(os.Stderr, "gwbridge:", err)

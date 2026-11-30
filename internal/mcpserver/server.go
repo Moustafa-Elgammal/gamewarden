@@ -66,6 +66,10 @@ func Handler(svc *gateway.Service, auth Authenticator) http.Handler {
 	})
 }
 
+// Version is the server version reported to MCP clients in the initialize result. cmd/gateway
+// sets it at start to the release version (from -ldflags); tests and other callers get "dev".
+var Version = "dev"
+
 // newServer builds the tool set one principal may see. Sensitive tools are not
 // listed: they are disabled in v1, and an agent should not be offered them.
 //
@@ -74,7 +78,7 @@ func Handler(svc *gateway.Service, auth Authenticator) http.Handler {
 // abandoned. The SDK does not tie the handler context to it for the protocol versions
 // this server speaks (see DECISIONS.md), so the tool handler joins the two itself.
 func newServer(svc *gateway.Service, p core.Principal, reqCtx context.Context) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "gamewarden", Version: "0.1.0"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "gamewarden", Version: Version}, nil)
 	for _, t := range svc.Tools() {
 		if t.Tier == core.TierSensitive || !p.Scope.Allows(t.Tier) {
 			continue
