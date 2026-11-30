@@ -7,8 +7,8 @@ session.
 ## What the agent sees
 
 1. **A tool list.** Names, descriptions and argument types, all taken from your manifest. Read
-   tools are marked read only. Sensitive tools are never listed (they are disabled), and a coach
-   grant sees only read tools.
+   tools are marked read only. Tools in the `sensitive` tier are never listed (that tier is
+   disabled), and a coach grant sees only read tools.
 2. **Results.** A success is `{"ok":true,"data":{...}}`. The `data` is whatever your backend
    returned.
 3. **Denials the agent can act on.** A refusal comes back as a tool error (`isError`) with a body
@@ -47,6 +47,22 @@ curl -s -X POST http://127.0.0.1:8080/mcp \
 ```
 
 The answer lists the tools from the manifest, each with its input schema.
+
+Now make a real agent call. `tools/call` takes the tool name and its arguments:
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/mcp \
+  -H 'X-Dev-Player: p1' -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'
+```
+
+```json
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"data\":{\"coins\":500,\"resources\":{\"food\":60,\"materials\":60,\"water\":60},\"buildings\":0},\"ok\":true}"}],"structuredContent":{"data":{"coins":500,"resources":{"food":60,"materials":60,"water":60},"buildings":0},"ok":true}}}
+```
+
+The numbers are those of a fresh city. A denial looks the same, with `"isError":true` and the
+`code` and `message` in `structuredContent`.
 
 ## Claude Desktop
 

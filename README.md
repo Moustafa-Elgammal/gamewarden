@@ -42,28 +42,40 @@ operator later.
 
 ## Quickstart
 
-You only need Docker with Compose v2. Nothing is installed on your machine.
+You only need Docker with Compose v2.20 or newer. Nothing is installed on your machine. The
+stack uses host ports 8080, 9091 and 443 on 127.0.0.1 (set `GAMEWARDEN_HTTP_PORT`,
+`GAMEWARDEN_OPS_PORT` or `GAMEWARDEN_HTTPS_PORT` to move them). If another gamewarden checkout's stack is running, stop it
+first (`docker compose down` there), or start this one with its own project name and ports:
+`GAMEWARDEN_HTTP_PORT=18080 GAMEWARDEN_OPS_PORT=19091 GAMEWARDEN_HTTPS_PORT=18443 docker compose -p mygame up --build`.
 
 ```bash
 git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden
-docker compose up --build        # gateway, Redis, Postgres and a fake city backend on 127.0.0.1:8080
+docker compose up --build        # gateway, Redis, Postgres and a fake city backend on 127.0.0.1:8080,
+                                 # plus HTTPS on 127.0.0.1:443 (nginx)
 
 # in another terminal: let a player "sell" some food through the gateway
 curl -s -X POST -H 'X-Dev-Player: p1' \
   -d '{"arguments":{"resource":"food","quantity":50}}' \
   http://127.0.0.1:8080/v1/tools/sell_resource/call
 
+# ask for more than the daily cap
+curl -s -X POST -H 'X-Dev-Player: p1' \
+  -d '{"arguments":{"resource":"water","quantity":400}}' \
+  http://127.0.0.1:8080/v1/tools/sell_resource/call
+
 docker compose down
 ```
 
-You should see `{"ok":true,"data":{"coins":600,"earned":100}}`. Ask for more than the daily cap
-and you get `{"ok":false,"code":"daily_amount_cap",...}` instead. To watch it happen in about a
+The sale prints `{"ok":true,"data":{"coins":600,"earned":100}}`. The second call prints
+`{"ok":false,"code":"daily_amount_cap","message":"sell_resource: 400 needed, 250 left today"}`.
+The demo city has 60 of each resource, shared by all players, so run the sale once. A second sale
+gets `not_enough_food`; `docker compose down -v` resets the city. To watch it happen in about a
 minute, run `scripts/demo.sh` (how to record it: [docs/DEMO.md](docs/DEMO.md)).
 
-An expected failure comes back as a result with a machine-readable `code` and a hint, for
-example `invalid_arguments`, `rate_limited`, `daily_amount_cap`, `cooldown` or `switched_off`.
-The agent can read it and correct itself. The demo runs with `--dev-auth`, which trusts a
-header and must stay on loopback. Real deployments use OAuth (see the docs).
+An expected failure comes back as a result with a machine-readable `code` and a `message` the
+agent can act on, for example `invalid_arguments`, `rate_limited`, `daily_amount_cap`,
+`cooldown` or `switched_off`. The agent can read it and correct itself. The demo runs with
+`--dev-auth`, which trusts a header and must stay on loopback. Real deployments use OAuth (see the docs).
 
 The same stack also serves HTTPS on `https://gamewarden.test` and `https://localhost`
 (port 443; set `GAMEWARDEN_HTTPS_PORT` to use another host port). Point the domain at your machine
@@ -80,7 +92,7 @@ Run the tests: `docker compose run --rm dev make test`. To connect Claude Deskto
 
 ## Status and compatibility
 
-Version `0.1` (before 1.0). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
+Version `0.2` (before 1.0; latest release `v0.2.0`, see the [CHANGELOG](CHANGELOG.md)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
 manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optional OIDC sign-in
 at consent, the project site and twelve tutorials are built. The tutorial scripts run in CI,
 except the two Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
