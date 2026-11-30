@@ -5,6 +5,9 @@ ARG GO_VERSION=1.26
 FROM golang:${GO_VERSION}-bookworm AS dev
 RUN go install golang.org/x/vuln/cmd/govulncheck@latest \
  && curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b /usr/local/bin
+# The source is mounted from the host. In CI it belongs to the runner's user, not root, and git
+# refuses to read a repository owned by someone else, so go build fails to stamp VCS info.
+RUN git config --system --add safe.directory /src
 WORKDIR /src
 CMD ["bash"]
 
