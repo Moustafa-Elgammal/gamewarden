@@ -40,6 +40,12 @@ type ServerConfig struct {
 
 	// RegisterPerHour limits POST /register per client address. 0 means 10, negative disables.
 	RegisterPerHour int
+	// AttemptLimiter counts link code and sign-in attempts per client address (10 a minute).
+	// Nil means one in this process. RegisterLimiter counts registrations per client address
+	// (RegisterPerHour an hour); nil means one in this process. With several replicas, pass
+	// shared limiters (redislimit) so each replica does not grant its own budget.
+	AttemptLimiter  RateLimiter
+	RegisterLimiter RateLimiter
 	// MaxClients caps how many clients this process will register. 0 means 10000, negative
 	// disables. The count is process local (see Server.registered), so it resets on restart.
 	MaxClients int
@@ -70,8 +76,8 @@ type ServerConfig struct {
 // Server is the embedded authorization server.
 type Server struct {
 	cfg      ServerConfig
-	attempts *limiter // ticket guessing, per client address
-	regLimit *limiter // POST /register, per client address; nil when disabled
+	attempts RateLimiter // ticket guessing, per client address
+	regLimit RateLimiter // POST /register, per client address; nil when disabled
 
 	// registered counts clients registered by this process. auth.Store has no count method and
 	// must not grow one for this, so the cap is process local: it resets on restart and each
@@ -98,9 +104,14 @@ func NewServer(cfg ServerConfig) *Server {
 	if cfg.Verifier == nil {
 		cfg.Verifier = studiosig.New(studiosig.Config{KeyID: cfg.StudioKeyID, Secret: cfg.StudioSecret, Now: cfg.Now})
 	}
-	s := &Server{cfg: cfg, attempts: newLimiter(10, time.Minute, cfg.Now)}
-	if cfg.RegisterPerHour > 0 {
-		s.regLimit = newLimiter(cfg.RegisterPerHour, time.Hour, cfg.Now)
+	s := &Server{cfg: cfg, attempts: cfg.AttemptLimiter, regLimit: cfg.RegisterLimiter}
+	if s.attempts == nil {
+		s.attempts = NewMemoryLimiter(AttemptsPerMinute, time.Minute, cfg.Now)
+	}
+	if cfg.RegisterPerHour < 0 {
+		s.regLimit = nil
+	} else if s.regLimit == nil {
+		s.regLimit = NewMemoryLimiter(cfg.RegisterPerHour, time.Hour, cfg.Now)
 	}
 	return s
 }
@@ -157,7 +168,12 @@ func (s *Server) metadata(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	// Every attempt counts, valid or not, like the ticket limiter.
 	if s.regLimit != nil {
-		if ok, wait := s.regLimit.allowRetry(s.clientAddr(r)); !ok {
+		ok, wait, err := s.regLimit.Allow(r.Context(), s.clientAddr(r))
+		if err != nil {
+			oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "registration is unavailable, try again later")
+			return
+		}
+		if !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 			oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable", "too many registrations from this address, try again later")
 			return
@@ -368,53 +384,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // oauthError writes an RFC 6749 error response.
 func oauthError(w http.ResponseWriter, status int, code, desc string) {
 	writeJSON(w, status, map[string]string{"error": code, "error_description": desc})
-}
-
-// limiter is a small sliding window counter keyed by client address. It slows
-// down guessing of link tickets. Process-local: M6 moves it to Redis.
-type limiter struct {
-	mu     sync.Mutex
-	max    int
-	window time.Duration
-	now    func() time.Time
-	hits   map[string][]time.Time
-}
-
-func newLimiter(max int, window time.Duration, now func() time.Time) *limiter {
-	return &limiter{max: max, window: window, now: now, hits: map[string][]time.Time{}}
-}
-
-// allow records an attempt and reports whether it is within the budget.
-func (l *limiter) allow(key string) bool {
-	ok, _ := l.allowRetry(key)
-	return ok
-}
-
-// allowRetry is allow, and when the attempt is refused it also returns how long until the
-// oldest counted attempt leaves the window.
-func (l *limiter) allowRetry(key string) (bool, time.Duration) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
-	kept := l.hits[key][:0]
-	for _, t := range l.hits[key] {
-		if now.Sub(t) < l.window {
-			kept = append(kept, t)
-		}
-	}
-	if len(kept) >= l.max {
-		l.hits[key] = kept
-		return false, kept[0].Add(l.window).Sub(now)
-	}
-	l.hits[key] = append(kept, now)
-	if len(l.hits) > 10000 { // bound memory: drop idle keys
-		for k, v := range l.hits {
-			if len(v) == 0 || now.Sub(v[len(v)-1]) >= l.window {
-				delete(l.hits, k)
-			}
-		}
-	}
-	return true, 0
 }
 
 // clientAddr is the address the limiters key on. With ClientIPHeader unset it is the host of
