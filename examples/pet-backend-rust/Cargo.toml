@@ -1,0 +1,13 @@
+[package]
+name = "pet-backend-rust"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+description = "A toy pet shop REST API that accepts the gateway's signed calls."
+
+# tiny_http serves the requests. The verifier crate brings hmac and sha2. Nothing else: the
+# small JSON bodies are read and written by hand.
+[dependencies]
+sigverify = { path = "../signing/rust" }
+tiny_http = "=0.12.0"

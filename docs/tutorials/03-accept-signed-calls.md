@@ -3,7 +3,7 @@
 Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the eleven language
 examples, checks that this page quotes them correctly, and replays a signed request against
-the Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir and Dart pet shops. CI runs that script.
+the Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir, Dart and Rust pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
@@ -344,8 +344,9 @@ rules above are all you need, and the vector tells you when you got it right.
 
 `examples/pet-backend-go`, `examples/pet-backend-python`, `examples/pet-backend-typescript`,
 `examples/pet-backend-csharp`, `examples/pet-backend-java`, `examples/pet-backend-php`,
-`examples/pet-backend-ruby`, `examples/pet-backend-elixir` and `examples/pet-backend-dart` are the pet shop from tutorial 2,
-each with the verifier in front of every route. Run one behind a gateway:
+`examples/pet-backend-ruby`, `examples/pet-backend-elixir`, `examples/pet-backend-dart` and
+`examples/pet-backend-rust` are the pet shop from tutorial 2, each with the verifier in front of
+every route. Run one behind a gateway:
 
 ```bash
 docker compose -f examples/pet-backend-go/compose.yml up --build -d
@@ -412,6 +413,8 @@ dependency. `dart:io` keeps no raw request line, so it checks the signature over
 That is exactly what the gateway sends; a target that `Uri.parse` rewrites fails closed with `401`.
 The Ruby one runs on the `webrick` gem, the only gem in its `Gemfile.lock`, and signs
 over `request.unparsed_uri`, the path and query exactly as sent.
+The Rust one serves with `tiny_http` and uses the verifier crate as a path
+dependency, and it reads and writes its small JSON bodies by hand.
 
 ## What you learned
 
