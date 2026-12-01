@@ -98,5 +98,6 @@ backend_checks csharp 18123 19123
 backend_checks java 18121 19121
 backend_checks php 18122 19122
 backend_checks elixir 18124 19124
+backend_checks dart 18125 19125
 
 printf '\nPASSED: 03-accept-signed-calls\n'
