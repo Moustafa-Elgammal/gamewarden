@@ -754,9 +754,10 @@ own logs. ARCHITECTURE.md listed tracing as planned.
   records URL paths and other values we do not want in spans.
 - **Why OTLP over HTTP, not gRPC.** The HTTP exporter sends protobuf with `net/http` to port
   4318, so it goes through the same proxies, TLS setup and egress rules as any HTTPS call and
-  needs no gRPC client connection or HTTP/2 tuning. The OTLP protobuf package it uses still
-  declares the gRPC service stubs, so `google.golang.org/grpc` appears in `go.sum`; the gateway
-  never dials gRPC.
+  needs no gRPC client connection or HTTP/2 tuning. Measured with `go list -deps ./cmd/gateway`:
+  the OTLP protobuf package (`go.opentelemetry.io/proto/otlp`) still holds the generated gRPC
+  service stubs, so `google.golang.org/grpc` and `grpc-gateway` are linked into the binary all
+  the same. The gateway never dials gRPC; the code is dead weight, not an open port.
 - **Off by default, nothing when off.** Without `--otel` and without
   `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, no provider is built,
   the gateway uses the no-op tracer and no traceparent is read or sent. `OTEL_SDK_DISABLED=true`

@@ -1,0 +1,144 @@
+package tracing
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
+)
+
+func TestEnabled(t *testing.T) {
+	cases := []struct {
+		name  string
+		force bool
+		env   map[string]string
+		want  bool
+	}{
+		{"off by default", false, nil, false},
+		{"flag", true, nil, true},
+		{"endpoint", false, map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://jaeger:4318"}, true},
+		{"traces endpoint", false, map[string]string{"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://jaeger:4318/v1/traces"}, true},
+		{"sdk disabled wins over flag", true, map[string]string{"OTEL_SDK_DISABLED": "true"}, false},
+		{"exporter none wins over endpoint", false, map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://x", "OTEL_TRACES_EXPORTER": "none"}, false},
+		{"service name alone does nothing", false, map[string]string{"OTEL_SERVICE_NAME": "gw"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Enabled(tc.force, func(k string) string { return tc.env[k] }); got != tc.want {
+				t.Fatalf("Enabled = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestHandlerJoinsIncomingTrace(t *testing.T) {
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+
+	inner := http.NewServeMux()
+	var inside trace.SpanContext
+	inner.HandleFunc("POST /v1/tools/{name}/call", func(w http.ResponseWriter, r *http.Request) {
+		inside = trace.SpanContextFromContext(r.Context())
+		w.WriteHeader(http.StatusTeapot)
+	})
+	inner.HandleFunc("GET /boom", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
+	srv := httptest.NewServer(Handler(tp, inner))
+	defer srv.Close()
+
+	req, _ := http.NewRequest("POST", srv.URL+"/v1/tools/secret-tool-name/call?x=1", nil)
+	req.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+	req.Header.Set("tracestate", "vendor=caller-chosen")
+	req.Header.Set("baggage", "user=caller-chosen")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+
+	spans := rec.Ended()
+	if len(spans) != 1 {
+		t.Fatalf("spans = %d", len(spans))
+	}
+	s := spans[0]
+	if s.Name() != "POST /v1/tools/{name}/call" || s.SpanKind() != trace.SpanKindServer {
+		t.Errorf("span = %q kind %v; the name must use the route, never the path", s.Name(), s.SpanKind())
+	}
+	if s.SpanContext().TraceID().String() != "4bf92f3577b34da6a3ce929d0e0e4736" || s.Parent().SpanID().String() != "00f067aa0ba902b7" || !s.Parent().IsRemote() {
+		t.Errorf("the span must join the incoming trace: trace %s parent %s", s.SpanContext().TraceID(), s.Parent().SpanID())
+	}
+	if s.SpanContext().TraceState().Len() != 0 || s.Parent().TraceState().Len() != 0 {
+		t.Error("incoming tracestate must be dropped")
+	}
+	if inside.SpanID() != s.SpanContext().SpanID() {
+		t.Error("the handler must run inside the server span")
+	}
+	want := map[string]string{"http.request.method": "POST", "http.route": "/v1/tools/{name}/call", "http.response.status_code": "418"}
+	for _, kv := range s.Attributes() {
+		if w, ok := want[string(kv.Key)]; !ok || w != kv.Value.Emit() {
+			t.Errorf("unexpected attribute %s=%s", kv.Key, kv.Value.Emit())
+		}
+	}
+	if s.Status().Code == codes.Error {
+		t.Error("a 4xx is not a server error")
+	}
+
+	resp, err = http.Get(srv.URL + "/boom")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	resp, err = http.Get(srv.URL + "/nothing-here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	spans = rec.Ended()
+	if s := spans[1]; s.Name() != "GET /boom" || s.Status().Code != codes.Error || s.Parent().IsValid() {
+		t.Errorf("5xx span = %q %+v (parent %v)", s.Name(), s.Status(), s.Parent().IsValid())
+	}
+	if s := spans[2]; s.Name() != "GET unmatched" {
+		t.Errorf("unmatched span = %q", s.Name())
+	}
+}
+
+func TestMalformedTraceparentStartsANewTrace(t *testing.T) {
+	ctx := Extract(context.Background(), http.Header{"Traceparent": {"00-zzzz-yyyy-01"}})
+	if trace.SpanContextFromContext(ctx).IsValid() {
+		t.Fatal("a malformed traceparent must be ignored")
+	}
+}
+
+func TestMethodAndRoute(t *testing.T) {
+	for in, want := range map[string]string{"GET": "GET", "POST": "POST", "BREW": "_OTHER", "get": "_OTHER", "": "_OTHER"} {
+		if got := Method(in); got != want {
+			t.Errorf("Method(%q) = %q", in, got)
+		}
+	}
+	for in, want := range map[string]string{"": "unmatched", "/mcp": "/mcp", "POST /v1/tools/{name}/call": "/v1/tools/{name}/call"} {
+		if got := Route(in); got != want {
+			t.Errorf("Route(%q) = %q", in, got)
+		}
+	}
+}
+
+func TestInjectWritesTraceparentOnly(t *testing.T) {
+	h := http.Header{}
+	Inject(context.Background(), h)
+	if len(h) != 0 {
+		t.Fatalf("no span, no header: %v", h)
+	}
+	ts, _ := trace.ParseTraceState("vendor=x")
+	tid, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	sid, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	sc := trace.NewSpanContext(trace.SpanContextConfig{TraceID: tid, SpanID: sid, TraceFlags: trace.FlagsSampled, TraceState: ts})
+	Inject(trace.ContextWithSpanContext(context.Background(), sc), h)
+	if len(h) != 1 || h.Get("traceparent") != "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" {
+		t.Fatalf("headers = %v", h)
+	}
+}
