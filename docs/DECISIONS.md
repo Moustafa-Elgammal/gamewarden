@@ -861,7 +861,13 @@ ever registered.
   `client_id`. At the default cap of 10000 that is small, and registrations are rate limited.
 - Stores pass new contract cases in `authtest.Run`: the cap holds, a grant keeps a client live and
   the grace period ends, the prune removes only dead clients and their codes, and 20 concurrent
-  registrations against a cap of 5 store exactly 5.
+  registrations against a cap of 5 store exactly 5. Without the advisory lock the same case
+  stored 9 to 14.
+
+**Tested across replicas.** Two gateway replicas on one Postgres with `--max-clients=5`, 12
+registrations from separate containers alternating between them: the first 5 got `201`, the other
+7 got `503`. The same 12 sent at once to both replicas: 5 got `201`, 7 got `503`, and the table
+held 5 clients.
 
 **Compatibility.** No wire change. `ServerConfig.MaxClients` and `--max-clients` keep their name
 and default and now count live clients in the shared store. New optional flag `--client-grace`.
