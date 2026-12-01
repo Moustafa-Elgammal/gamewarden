@@ -120,7 +120,7 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnauthorized, req, "That link code did not work. Ask the game for a new one.")
 		return
 	}
-	plain, err := s.grantAndCode(r.Context(), req, tenant, player, scope)
+	plain, err := s.grantAndCode(r.Context(), req, tenant, player, scope, nil)
 	if err != nil {
 		s.render(w, r, http.StatusServiceUnavailable, req, "Something went wrong. Try again.")
 		return
@@ -130,11 +130,18 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 
 // grantAndCode records the player's consent as a grant and mints the one use authorization
 // code that goes back to the client. Both the link code path and the OIDC path end here, so a
-// grant looks the same whichever way the player proved who they are.
-func (s *Server) grantAndCode(ctx context.Context, req *authzRequest, tenant, player string, scope Scope) (string, error) {
+// grant looks the same whichever way the player proved who they are. link is the identity
+// provider account for an OIDC sign-in (nil for a link code); it is recorded before the code is
+// minted, so a back-channel logout can find every grant an agent could hold a token for.
+func (s *Server) grantAndCode(ctx context.Context, req *authzRequest, tenant, player string, scope Scope, link *OIDCLink) (string, error) {
 	g, err := s.cfg.Store.UpsertGrant(ctx, Grant{Tenant: tenant, Player: player, ClientID: req.client.ID, Resource: req.resource, Scope: scope})
 	if err != nil {
 		return "", err
+	}
+	if link != nil {
+		if err := s.cfg.Store.LinkOIDC(ctx, g.ID, *link); err != nil {
+			return "", err
+		}
 	}
 	plain, hash := NewToken()
 	if err := s.cfg.Store.PutCode(ctx, Code{

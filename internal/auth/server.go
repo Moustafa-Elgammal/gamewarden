@@ -66,6 +66,11 @@ type ServerConfig struct {
 	// (the default) leaves the consent page and the routes exactly as they were.
 	OIDC OIDCLogin
 
+	// OIDCLogout, when set, serves OpenID Connect Back-Channel Logout at
+	// OIDCBackchannelLogoutPath: a verified logout token from the identity provider revokes the
+	// grants consented through OIDC sign-in by that account. Nil (the default) answers 404.
+	OIDCLogout OIDCLogout
+
 	// Log receives operator facing events, today the reason an OIDC sign-in failed (the agent
 	// only ever sees "sign-in failed"). Nil discards them. It never receives tokens, codes or
 	// cookies.
@@ -79,6 +84,8 @@ type Server struct {
 	cfg      ServerConfig
 	attempts RateLimiter // ticket guessing, per client address
 	regLimit RateLimiter // POST /register, per client address; nil when disabled
+	// logoutFails counts refused back-channel logout tokens per client address, in this process.
+	logoutFails *MemoryLimiter
 }
 
 // NewServer builds the authorization server.
@@ -99,7 +106,8 @@ func NewServer(cfg ServerConfig) *Server {
 	if cfg.Verifier == nil {
 		cfg.Verifier = studiosig.New(studiosig.Config{KeyID: cfg.StudioKeyID, Secret: cfg.StudioSecret, Now: cfg.Now})
 	}
-	s := &Server{cfg: cfg, attempts: cfg.AttemptLimiter, regLimit: cfg.RegisterLimiter}
+	s := &Server{cfg: cfg, attempts: cfg.AttemptLimiter, regLimit: cfg.RegisterLimiter,
+		logoutFails: NewMemoryLimiter(logoutFailuresPerMinute, time.Minute, cfg.Now)}
 	if s.attempts == nil {
 		s.attempts = NewMemoryLimiter(AttemptsPerMinute, time.Minute, cfg.Now)
 	}
@@ -128,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	// flow both answer 404 (see oidcEnabled).
 	mux.HandleFunc("POST /authorize/oidc", s.oidcStart)
 	mux.HandleFunc("GET /authorize/oidc/callback", s.oidcCallback)
+	mux.HandleFunc("POST /authorize/oidc/backchannel-logout", s.oidcBackchannelLogout) // OIDCBackchannelLogoutPath
 	mux.Handle("POST /token", cors("", http.HandlerFunc(s.token)))
 	mux.Handle("OPTIONS /token", preflight("POST", "Content-Type"))
 	mux.HandleFunc("POST /v1/studio/link-tickets", s.mintTicket)

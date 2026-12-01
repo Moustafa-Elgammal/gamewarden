@@ -81,8 +81,36 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request) (int, string) {
 		w.Header().Set("Retry-After", "5")
 		return http.StatusServiceUnavailable, "Linking is unavailable for a moment. Try again shortly."
 	case !ok:
-		w.Header().Set("Retry-After", strconv.Itoa(max(1, int((wait+time.Second-1)/time.Second))))
+		w.Header().Set("Retry-After", retryAfter(wait))
 		return http.StatusTooManyRequests, "Too many attempts. Wait a minute and try again."
 	}
 	return 0, ""
+}
+
+// retryAfter renders a wait as whole seconds for Retry-After, at least 1.
+func retryAfter(wait time.Duration) string {
+	return strconv.Itoa(max(1, int((wait+time.Second-1)/time.Second)))
+}
+
+// Over reports, without counting anything, whether key has used its whole budget in the current
+// window, and how long until the oldest attempt leaves it. Callers that count only failures
+// (Allow after a failure) check Over before doing the work.
+func (l *MemoryLimiter) Over(key string) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	n := 0
+	var oldest time.Time
+	for _, t := range l.hits[key] {
+		if now.Sub(t) < l.window {
+			if n == 0 {
+				oldest = t
+			}
+			n++
+		}
+	}
+	if n < l.max {
+		return false, 0
+	}
+	return true, oldest.Add(l.window).Sub(now)
 }

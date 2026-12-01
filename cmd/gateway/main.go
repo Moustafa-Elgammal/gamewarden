@@ -283,6 +283,7 @@ func main() {
 		oidcAlgs      = flag.String("oidc-algs", "RS256,ES256", "ID token signature algorithms accepted. Asymmetric only: none and the HS family are refused")
 		oidcPublic    = flag.Bool("oidc-public-client", false, "register at the identity provider as a public client: no client secret, PKCE only. GAMEWARDEN_OIDC_CLIENT_SECRET must then be unset")
 		oidcHTTP      = flag.Bool("oidc-allow-insecure-http", false, "DEV ONLY: allow an http issuer on a loopback address, for a local identity provider")
+		oidcBCL       = flag.Bool("oidc-backchannel-logout", false, "accept OIDC back-channel logout from the identity provider: a logout of an account revokes the grants it consented through OIDC sign-in. Register <public-url>/authorize/oidc/backchannel-logout at the provider. Needs --oidc-issuer")
 		maxBody       = flag.Int64("max-body", 1048576, "largest request body in bytes. OAuth and studio endpoints keep their lower caps, manifest upload its own")
 		redisAddr     = flag.String("redis-addr", os.Getenv("GAMEWARDEN_REDIS_ADDR"), "Redis address for the shared policy store (default: in-memory, single process)")
 		otelTrust     = flag.Bool("otel-trust-traceparent", os.Getenv("GAMEWARDEN_OTEL_TRUST_TRACEPARENT") == "true", "join the trace of an incoming traceparent on /mcp and the dev API, and let its sampled flag decide. Only for trusted callers, such as an agent host you run: otherwise any agent could force its calls to be traced. Off: each request starts a new trace that links to the caller's span")
@@ -369,7 +370,7 @@ func main() {
 	var ready []obs.Check
 	// Replay caches for studio-signed and admin-signed requests. Nil keeps them per process;
 	// with Redis every replica shares them, so a captured request is accepted once in total.
-	var studioReplay, adminReplay studiosig.ReplayStore
+	var studioReplay, adminReplay, logoutReplay studiosig.ReplayStore
 	// Link code and registration limits. Nil keeps them per process; with Redis every replica
 	// counts against one budget per client address.
 	var attemptLimiter, registerLimiter auth.RateLimiter
@@ -388,6 +389,7 @@ func main() {
 		relayBus = redisbus.New(rdb, "gamewarden:relay:")
 		studioReplay = redisreplay.New(rdb, "gamewarden:replay:studio:")
 		adminReplay = redisreplay.New(rdb, "gamewarden:replay:admin:")
+		logoutReplay = redisreplay.New(rdb, "gamewarden:replay:oidc-logout:")
 		attemptLimiter = redislimit.New(rdb, "gamewarden:limit:attempts:", auth.AttemptsPerMinute, time.Minute)
 		if n := *registerHour; n >= 0 {
 			if n == 0 {
@@ -558,8 +560,8 @@ func main() {
 	mcpserver.Version = version // reported to MCP clients in the initialize result
 	mux := http.NewServeMux()
 	if *devAuth {
-		if *oidcIssuer != "" {
-			log.Error("--oidc-issuer needs OAuth mode: remove --dev-auth, which has no consent page")
+		if *oidcIssuer != "" || *oidcBCL {
+			log.Error("--oidc-issuer and --oidc-backchannel-logout need OAuth mode: remove --dev-auth, which has no consent page")
 			os.Exit(1)
 		}
 		log.Warn("DEV AUTH ENABLED: identity comes from the X-Dev-Player header and the dev API is mounted. Never expose this listener beyond loopback")
@@ -578,13 +580,16 @@ func main() {
 		if !reloadKeys(log, sv, "studio", *studioKeyID, []byte(secret), *studioKeys, *studioOnly, keyReloads, &reloaders) {
 			os.Exit(1)
 		}
-		oidcLogin, err := buildOIDC(ctx0, log, oidcOptions{Issuer: *oidcIssuer, ClientID: *oidcClientID, PlayerClaim: *oidcClaim, Scopes: *oidcScopes, Algs: *oidcAlgs, AllowHTTP: *oidcHTTP, PublicClient: *oidcPublic}, *publicURL)
+		oidcLogin, oidcLogout, err := buildOIDC(ctx0, log, oidcOptions{
+			Issuer: *oidcIssuer, ClientID: *oidcClientID, PlayerClaim: *oidcClaim, Scopes: *oidcScopes, Algs: *oidcAlgs,
+			AllowHTTP: *oidcHTTP, PublicClient: *oidcPublic, BackchannelLogout: *oidcBCL, LogoutReplay: logoutReplay,
+		}, *publicURL)
 		if err != nil {
 			log.Error("oidc", "err", err)
 			os.Exit(1)
 		}
 		as := auth.NewServer(auth.ServerConfig{
-			OIDC:  oidcLogin,
+			OIDC: oidcLogin, OIDCLogout: oidcLogout,
 			Log:   log,
 			Store: authStore, Issuer: issuer, Resource: rs.Resource, Tenant: *tenant, MaxScope: scopeCap,
 			StudioKeyID: *studioKeyID, StudioSecret: []byte(secret), Verifier: sv,

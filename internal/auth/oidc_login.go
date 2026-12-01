@@ -117,7 +117,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		s.cfg.Log.Warn("oidc sign-in failed", "kind", "identity provider unavailable", "err", err)
 		s.redirectBack(w, r, req, url.Values{"error": {"temporarily_unavailable"}, "error_description": {"sign-in is not available right now"}})
 		return
-	case err != nil || res.Player == "":
+	case err != nil || res.Player == "" || res.Subject == "":
 		// A token that fails verification says nothing about the player; the reason is for logs.
 		s.cfg.Log.Warn("oidc sign-in failed", "kind", "token rejected", "err", err)
 		s.redirectBack(w, r, req, url.Values{"error": {"access_denied"}, "error_description": {"sign-in failed"}})
@@ -128,7 +128,8 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		s.redirectBack(w, r, req, url.Values{"error": {"invalid_scope"}, "error_description": {"scope not allowed"}})
 		return
 	}
-	plain, gerr := s.grantAndCode(r.Context(), req, s.cfg.Tenant, res.Player, scope)
+	link := &OIDCLink{Issuer: res.Issuer, Subject: res.Subject, Session: res.SessionID}
+	plain, gerr := s.grantAndCode(r.Context(), req, s.cfg.Tenant, res.Player, scope, link)
 	if gerr != nil {
 		s.redirectBack(w, r, req, url.Values{"error": {"server_error"}, "error_description": {"could not record the grant"}})
 		return

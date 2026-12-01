@@ -591,6 +591,25 @@ Auth: none.
 | `404` | No identity provider is configured. |  |
 | `429` | Too many attempts. |  |
 
+### `POST /authorize/oidc/backchannel-logout`
+
+**OpenID Connect Back-Channel Logout from the identity provider.** Called by the identity provider, never by a player or an agent. Register this URL, on the gateway's public address, as the client's back-channel logout URI. Needs `--oidc-backchannel-logout`; answers 404 without it. The logout token is checked as OpenID Connect Back-Channel Logout 1.0 section 2.6 says: signature against the provider's JWKS (asymmetric algorithms from `--oidc-algs` only), `iss`, `aud`, `iat` at most 5 minutes old, `exp` when present, `jti` accepted once (shared across replicas with Redis), the back-channel logout event, `sub` or `sid`, and no `nonce`. A valid token revokes the grants consented through OIDC sign-in by that account (every grant of the `sub`, or the grants of the `sid` session when the token has no `sub`). Link code grants are never touched. Every response has `Cache-Control: no-store`. See docs/design/oidc-consent.md.
+
+Auth: none.
+
+Request body (`application/x-www-form-urlencoded`): 
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `logout_token` | string | yes | The signed logout token (a JWT). |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The token was valid; the account's OIDC grants are revoked (also when it had none). |  |
+| `400` | `{"error":"invalid_request"}` for a bad, expired or replayed token, or `{"error":"temporarily_unavailable"}` when the replay cache or the store failed. Nothing was revoked or accepted. |  |
+| `404` | Back-channel logout is not enabled. |  |
+| `429` | Too many refused tokens from this address in the last minute. Retry-After says when. |  |
+
 ### `POST /token`
 
 **Exchange a code or refresh a token.** `authorization_code` exchanges the code with the PKCE verifier. `refresh_token` rotates the refresh token. Reusing a rotated refresh token revokes the grant. Access tokens are opaque.
