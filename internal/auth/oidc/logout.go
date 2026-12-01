@@ -168,7 +168,7 @@ func (b *BackchannelLogout) Validate(ctx context.Context, raw string) (Logout, e
 	if skew <= 0 {
 		skew = DefaultSkew
 	}
-	first, err := b.replay.Claim(ctx, "oidc-logout\x00"+l.Issuer+"\x00"+l.JTI, b.maxAge+2*skew)
+	first, err := b.replay.Claim(ctx, logoutKey(l), b.maxAge+2*skew)
 	if err != nil {
 		return Logout{}, fmt.Errorf("%w: %v", ErrLogoutUnavailable, err)
 	}
@@ -176,4 +176,18 @@ func (b *BackchannelLogout) Validate(ctx context.Context, raw string) (Logout, e
 		return Logout{}, ErrLogoutReplay
 	}
 	return l, nil
+}
+
+func logoutKey(l Logout) string { return "oidc-logout\x00" + l.Issuer + "\x00" + l.JTI }
+
+// Release forgets the jti of a token Validate accepted, for a caller whose revoke then failed: the
+// provider's retry of the same token can then run, instead of being refused as a replay while the
+// player's agents stay linked. Call it only when nothing was revoked. It fails if the replay
+// store cannot forget keys.
+func (b *BackchannelLogout) Release(ctx context.Context, l Logout) error {
+	r, ok := b.replay.(studiosig.ReplayReleaser)
+	if !ok {
+		return errors.New("oidc: the logout replay store cannot release a jti")
+	}
+	return r.Release(ctx, logoutKey(l))
 }

@@ -65,6 +65,17 @@ func TestBackchannelLogoutReplayAcrossReplicas(t *testing.T) {
 			if _, err := b.Validate(context.Background(), tok); !errors.Is(err, oidc.ErrLogoutReplay) {
 				t.Fatalf("replica b accepted a replay: %v", err)
 			}
+			// The revoke failed on replica a, so it releases the jti: the provider's retry of the
+			// same token runs on any replica, once, and then it is a replay again.
+			if err := a.Release(context.Background(), l); err != nil {
+				t.Fatalf("release: %v", err)
+			}
+			if _, err := b.Validate(context.Background(), tok); err != nil {
+				t.Fatalf("retry after a release was refused: %v", err)
+			}
+			if _, err := a.Validate(context.Background(), tok); !errors.Is(err, oidc.ErrLogoutReplay) {
+				t.Fatalf("a second retry was accepted: %v", err)
+			}
 		})
 	}
 }

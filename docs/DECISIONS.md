@@ -979,3 +979,10 @@ more row, and refuses an ID token without `sub`. New route, new flag, new Helm v
 gains `LinkOIDC` and `RevokeOIDC`; out of tree stores must add them and pass the new `authtest`
 cases. `oidc.Result` gains `Issuer`, `Subject` and `SessionID`. Postgres gets a new table through
 the existing idempotent migration.
+
+**A failed revoke releases the jti.** The jti is claimed before anything is revoked, so a replayed
+token revokes nothing. If the revoke then fails (the store cannot answer), the jti is released
+(`ReplayReleaser`: a Redis `DEL`, or a delete from the in-memory map) and the answer is `400
+temporarily_unavailable`. Without the release, the provider's retry of the same token would be
+refused as a replay while the player's agents stayed linked: fail open for the one thing this
+endpoint is for. A jti is never released after a successful revoke.

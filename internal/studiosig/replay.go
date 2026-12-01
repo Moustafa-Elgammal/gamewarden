@@ -20,6 +20,13 @@ type ReplayStore interface {
 	Claim(ctx context.Context, key string, ttl time.Duration) (first bool, err error)
 }
 
+// ReplayReleaser is a ReplayStore that can forget a key it accepted. Release is for a caller
+// whose action failed after the claim, so a retry of the same request can run. Never release a
+// key whose action succeeded: that would reopen replay.
+type ReplayReleaser interface {
+	Release(ctx context.Context, key string) error
+}
+
 // errReplayFull is returned by MemoryReplay at its cap. The Verifier turns every store error
 // into ErrBusy.
 var errReplayFull = errors.New("studiosig: replay cache full")
@@ -71,4 +78,13 @@ func (m *MemoryReplay) Claim(_ context.Context, key string, ttl time.Duration) (
 	m.seen[key] = struct{}{}
 	m.pending = append(m.pending, replayEntry{key: key, expiry: now.Add(ttl)})
 	return true, nil
+}
+
+// Release implements ReplayReleaser. The key's queue entry stays and expires as usual; deleting
+// an absent key then is harmless.
+func (m *MemoryReplay) Release(_ context.Context, key string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.seen, key)
+	return nil
 }

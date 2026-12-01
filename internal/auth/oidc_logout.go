@@ -21,6 +21,9 @@ type OIDCLogout interface {
 	// Validate returns who logged out, only for a token that passes every check and was not
 	// seen before. See oidc.BackchannelLogout.Validate for the errors.
 	Validate(ctx context.Context, rawLogoutToken string) (oidc.Logout, error)
+	// Release forgets the jti of a token Validate accepted, when the revoke then failed, so the
+	// provider's retry can run. See oidc.BackchannelLogout.Release.
+	Release(ctx context.Context, l oidc.Logout) error
 }
 
 // logoutFailuresPerMinute is how many bad logout tokens one client address may send in a minute
@@ -95,7 +98,12 @@ func (s *Server) oidcBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	n, err := s.cfg.Store.RevokeOIDC(ctx, s.cfg.Tenant, l.Issuer, l.Subject, l.SessionID)
 	if err != nil {
-		s.cfg.Log.Error("oidc back-channel logout failed", "kind", "store", "err", err)
+		// Nothing was revoked, so forget the jti: the provider's retry of this token must run, or
+		// the player's agents would stay linked. Without a release the retry is refused as a replay.
+		rctx, rcancel := context.WithTimeout(context.WithoutCancel(r.Context()), storeTimeout)
+		rerr := s.cfg.OIDCLogout.Release(rctx, l)
+		rcancel()
+		s.cfg.Log.Error("oidc back-channel logout failed", "kind", "store", "err", err, "jti_released", rerr == nil)
 		logoutAnswer(w, http.StatusBadRequest, "temporarily_unavailable")
 		return
 	}

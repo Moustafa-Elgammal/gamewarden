@@ -14,9 +14,15 @@ import (
 )
 
 type fakeLogout struct {
-	logout oidc.Logout
-	err    error
-	calls  int
+	logout   oidc.Logout
+	err      error
+	calls    int
+	released int
+}
+
+func (f *fakeLogout) Release(context.Context, oidc.Logout) error {
+	f.released++
+	return nil
 }
 
 func (f *fakeLogout) Validate(context.Context, string) (oidc.Logout, error) {
@@ -55,12 +61,13 @@ func TestBackchannelLogoutFailsClosed(t *testing.T) {
 		wantCode  int
 		wantErr   string
 		wantStore int // RevokeOIDC calls on the failing store
+		wantRel   int // jti releases: only when the revoke failed, so the provider's retry can run
 	}{
-		{"accepted", &fakeLogout{logout: ok}, false, 200, "", 0},
-		{"store down", &fakeLogout{logout: ok}, true, 400, "temporarily_unavailable", 1},
-		{"replay cache down", &fakeLogout{err: oidc.ErrLogoutUnavailable}, true, 400, "temporarily_unavailable", 0},
-		{"bad token", &fakeLogout{err: oidc.ErrLogoutToken}, true, 400, "invalid_request", 0},
-		{"replayed token", &fakeLogout{err: oidc.ErrLogoutReplay}, true, 400, "invalid_request", 0},
+		{"accepted", &fakeLogout{logout: ok}, false, 200, "", 0, 0},
+		{"store down", &fakeLogout{logout: ok}, true, 400, "temporarily_unavailable", 1, 1},
+		{"replay cache down", &fakeLogout{err: oidc.ErrLogoutUnavailable}, true, 400, "temporarily_unavailable", 0, 0},
+		{"bad token", &fakeLogout{err: oidc.ErrLogoutToken}, true, 400, "invalid_request", 0, 0},
+		{"replayed token", &fakeLogout{err: oidc.ErrLogoutReplay}, true, 400, "invalid_request", 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,6 +87,9 @@ func TestBackchannelLogoutFailsClosed(t *testing.T) {
 			}
 			if st.calls != tt.wantStore {
 				t.Errorf("RevokeOIDC called %d times, want %d", st.calls, tt.wantStore)
+			}
+			if tt.validate.released != tt.wantRel {
+				t.Errorf("jti released %d times, want %d", tt.validate.released, tt.wantRel)
 			}
 		})
 	}
