@@ -4,6 +4,11 @@
 #
 #   DURATION=1h RATE=100 PLAYERS=2000 scripts/soak.sh
 #   DURATION=2m scripts/soak.sh            # quick check of the script itself
+#   AUDIT_RETENTION=1h AUDIT_SAMPLE=1 DURATION=4h scripts/soak.sh   # audit table under the prune
+#
+# SOAK_PROJECT (default gamewarden-soak) and GAMEWARDEN_HTTP_PORT and GAMEWARDEN_OPS_PORT (defaults
+# 8080 and 9091) run the soak beside another stack. SOAK_COMPOSE_FILES adds compose override files,
+# space separated, for example to change Postgres settings.
 #
 # Needs Docker and nothing else on the host. Results go to soak-results/<timestamp>/ (git-ignored):
 # load.txt (the load tool's report), samples.csv, summary.txt. Exits nonzero when the load tool
@@ -19,7 +24,8 @@ INTERVAL="${INTERVAL:-30}"
 MAX_P99="${MAX_P99:-500ms}"
 MAX_ERROR_RATE="${MAX_ERROR_RATE:-0.001}"
 MAX_GROWTH_PCT="${MAX_GROWTH_PCT:-30}"
-PROJECT="gamewarden-soak"
+PROJECT="${SOAK_PROJECT:-gamewarden-soak}"
+OPS="127.0.0.1:${GAMEWARDEN_OPS_PORT:-9091}"
 OUT="soak-results/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 DC=(docker compose -p "$PROJECT")
@@ -27,11 +33,26 @@ DC=(docker compose -p "$PROJECT")
 # checks that every call left an audit row and that nothing was dropped.
 AUDIT_QUEUE="${AUDIT_QUEUE:-}"
 [ -n "$AUDIT_QUEUE" ] && DC=(docker compose -p "$PROJECT" -f docker-compose.yml -f scripts/soak.audit-queue.yml)
+# AUDIT_RETENTION=1h sets --audit-retention (default 720h), so the hourly prune deletes rows during
+# the run. Without AUDIT_QUEUE it uses scripts/soak.audit-retention.yml (one INSERT per call).
+AUDIT_RETENTION="${AUDIT_RETENTION:-}"
+export AUDIT_RETENTION
+[ -z "$AUDIT_QUEUE" ] && [ -n "$AUDIT_RETENTION" ] && DC=(docker compose -p "$PROJECT" -f docker-compose.yml -f scripts/soak.audit-retention.yml)
+# AUDIT_SAMPLE=1 samples the audit table, vacuum and latency around each prune into $OUT/audit/
+# (scripts/soak-audit-sample.sh, Postgres settings in scripts/soak.audit-postgres.yml) and prints
+# scripts/soak-audit-report.py at the end.
+AUDIT_SAMPLE="${AUDIT_SAMPLE:-}"
+[ -n "$AUDIT_SAMPLE" ] && SOAK_COMPOSE_FILES="scripts/soak.audit-postgres.yml ${SOAK_COMPOSE_FILES:-}"
+if [ -n "${SOAK_COMPOSE_FILES:-}" ]; then
+  [ "${#DC[@]}" -eq 4 ] && DC+=(-f docker-compose.yml)
+  for f in $SOAK_COMPOSE_FILES; do DC+=(-f "$f"); done
+fi
 
 say() { printf '==> %s\n' "$*"; }
 
 cleanup() {
   [ -n "${SAMPLER:-}" ] && kill "$SAMPLER" 2>/dev/null || true
+  [ -n "${AUDIT_SAMPLER:-}" ] && kill "$AUDIT_SAMPLER" 2>/dev/null || true
   "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -40,10 +61,14 @@ say "starting the stack (project $PROJECT)"
 "${DC[@]}" up -d --build gateway >/dev/null
 for _ in $(seq 1 60); do
   if "${DC[@]}" exec -T gateway /gateway --version >/dev/null 2>&1 || \
-     curl -sf http://127.0.0.1:9091/readyz >/dev/null 2>&1; then break; fi
+     curl -sf http://$OPS/readyz >/dev/null 2>&1; then break; fi
   sleep 2
 done
-curl -sf http://127.0.0.1:9091/readyz >/dev/null || { echo "gateway not ready"; exit 1; }
+curl -sf http://$OPS/readyz >/dev/null || { echo "gateway not ready"; exit 1; }
+if [ -n "$AUDIT_SAMPLE" ]; then
+  scripts/soak-audit-sample.sh "$PROJECT" "$OPS" "$OUT/audit" &
+  AUDIT_SAMPLER=$!
+fi
 
 mem_mb() { # container name -> MiB in use
   docker stats --no-stream --format '{{.MemUsage}}' "$1" 2>/dev/null | awk '{
@@ -67,11 +92,11 @@ sampler() {
     # Only client sessions, and not this probe itself: Postgres always shows its own background
     # processes (about five) in pg_stat_activity, which are not the gateway's connections.
     conns=$("${DC[@]}" exec -T postgres psql -U gamewarden -d gamewarden -tAc "select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()" 2>/dev/null | tr -d '\r' || echo 0)
-    pm=$(curl -s http://127.0.0.1:9091/metrics 2>/dev/null || true)
+    pm=$(curl -s http://$OPS/metrics 2>/dev/null || true)
     ptot=$(printf '%s\n' "$pm" | awk '$1=="gamewarden_pgx_pool_total_conns"{print $2}')
     pmax=$(printf '%s\n' "$pm" | awk '$1=="gamewarden_pgx_pool_max_conns"{print $2}')
     gor=$(printf '%s\n' "$pm" | awk '$1=="go_goroutines"{print $2}')
-    ready=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9091/readyz || echo 000)
+    ready=$(curl -s -o /dev/null -w '%{http_code}' http://$OPS/readyz || echo 000)
     echo "$t,$gw,$cpu,$rd,$keys,$pg,$conns,$ready,$ptot,$pmax,$gor" >> "$OUT/samples.csv"
     sleep "$INTERVAL"
   done
@@ -89,7 +114,7 @@ set -e
 kill "$SAMPLER" 2>/dev/null || true; SAMPLER=""
 
 say "metrics at the end"
-curl -s http://127.0.0.1:9091/metrics > "$OUT/metrics.txt" || true
+curl -s http://$OPS/metrics > "$OUT/metrics.txt" || true
 AUDIT_RC=0
 if [ -n "$AUDIT_QUEUE" ]; then
   sleep 3 # let the last batch flush
@@ -101,6 +126,11 @@ if [ -n "$AUDIT_QUEUE" ]; then
     grep -E '^audit_(flush_duration_seconds_(sum|count)|batch_size_(sum|count)|flush_errors_total)' "$OUT/metrics.txt" || true
   } | tee "$OUT/audit.txt"
   [ "$dropped" = "0" ] || { echo "FAIL: audit events were dropped"; AUDIT_RC=1; }
+fi
+if [ -n "$AUDIT_SAMPLE" ]; then
+  sleep 65 # one more Postgres sample after the load
+  docker run --rm -v "$PWD/scripts:/scripts:ro" -v "$PWD/$OUT/audit:/audit" python:3.13-slim \
+    python -I /scripts/soak-audit-report.py /audit | tee "$OUT/audit/report.md" || true
 fi
 "${DC[@]}" logs --no-color gateway 2>&1 | grep -c '"level":"ERROR"' > "$OUT/gateway-error-lines.txt" || true
 

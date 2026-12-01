@@ -1,0 +1,64 @@
+name: soak-audit
+
+# The audit table baseline of docs/design/audit-partitioning.md: a soak at 100 calls per second
+# with a short --audit-retention, so the hourly prune deletes rows from hour two, and samples of
+# the table, its indexes, vacuum and call latency around each prune. Started by hand, because it
+# takes hours. A hosted job may run for at most 6 hours, build included, so DURATION stays under
+# that. The report is in the job summary; the raw samples are an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Load duration (at most 5h on a hosted runner)
+        default: 4h
+      retention:
+        description: --audit-retention for the gateway
+        default: 1h
+      rate:
+        description: Calls per second
+        default: "100"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soak-audit
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Soak with audit sampling
+        env:
+          DURATION: ${{ inputs.duration }}
+          AUDIT_RETENTION: ${{ inputs.retention }}
+          RATE: ${{ inputs.rate }}
+          AUDIT_SAMPLE: "1"
+          INTERVAL: "60"
+        run: scripts/soak.sh
+      - name: Report
+        if: always()
+        run: |
+          r=$(find soak-results -mindepth 1 -maxdepth 1 -type d -name "2*" | sort | tail -1)
+          {
+            echo "## Audit table under the prune"
+            echo
+            cat "$r/audit/report.md" 2>/dev/null || echo "no audit report"
+            echo
+            echo '```text'
+            grep -E '^(calls|errors|latency)' "$r/load.txt" || true
+            cat "$r/summary.txt" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: soak-audit-results
+          path: soak-results/
+          retention-days: 30
+      - name: Stop the stack
+        if: always()
+        run: docker compose -p gamewarden-soak down --volumes --remove-orphans

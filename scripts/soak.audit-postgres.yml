@@ -1,0 +1,17 @@
+# Compose override for `AUDIT_SAMPLE=1 scripts/soak.sh`: Postgres with statement statistics and
+# logs of every autovacuum and of statements slower than 50 ms (without their parameters), so the
+# audit table sampler can time the prune, the vacuum after it and the INSERTs around it.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_autovacuum_min_duration=0
+      - -c
+      - log_min_duration_statement=50
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_lock_waits=on
