@@ -36,7 +36,8 @@ config:
   relayTicketTTL: 60s
   clientIPHeader: ""      # set ONLY behind a proxy that overwrites it, for example X-Forwarded-For
   registerPerHour: 10
-  maxClients: 10000
+  maxClients: 10000      # live OAuth clients, shared by every replica through Postgres
+  clientGrace: 24h       # how long a new client counts without a grant before the prune removes it
   extraArgs: []           # extra gateway flags, one per item
 
 # Sign in with the studio's own identity provider at the consent page (OIDC). Off while issuer is

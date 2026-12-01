@@ -59,6 +59,7 @@ spec:
             - --relay-ticket-ttl={{ .Values.config.relayTicketTTL }}
             - --register-per-hour={{ .Values.config.registerPerHour }}
             - --max-clients={{ .Values.config.maxClients }}
+            - --client-grace={{ .Values.config.clientGrace }}
             {{- if .Values.config.redisAddr }}
             - --redis-addr={{ .Values.config.redisAddr }}
             {{- end }}
