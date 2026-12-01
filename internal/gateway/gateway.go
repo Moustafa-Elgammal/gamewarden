@@ -31,6 +31,11 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/tracing"
+
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 // Service executes tool calls.
@@ -42,6 +47,19 @@ type Service struct {
 	confirm  confirm.Store // nil: tools that need confirmation fail closed
 	obs      Observer      // nil: no metrics
 	maxScope core.Scope    // caps every principal's scope; empty means no cap
+	tp       trace.TracerProvider
+	tracer   trace.Tracer
+}
+
+// WithTracerProvider traces every call: one gamewarden.call span with a child span per stage.
+// Without it the gateway uses the no-op tracer. Spans carry only the attributes listed in
+// internal/tracing, never arguments, results or messages.
+func WithTracerProvider(tp trace.TracerProvider) Option {
+	return func(s *Service) {
+		if tp != nil {
+			s.tp = tp
+		}
+	}
 }
 
 // Observer is told about every finished call. It must not block. tool is the manifest name,
@@ -75,11 +93,12 @@ func WithConfirmations(c confirm.Store) Option { return func(s *Service) { s.con
 
 // New builds a Service from a validated manifest.
 func New(m *manifest.Manifest, p policy.Policy, c connector.Connector, a audit.Auditor, opts ...Option) *Service {
-	s := &Service{policy: p, conn: c, audit: a}
+	s := &Service{policy: p, conn: c, audit: a, tp: noop.NewTracerProvider()}
 	s.SetManifest(m)
 	for _, o := range opts {
 		o(s)
 	}
+	s.tracer = s.tp.Tracer(tracing.Name)
 	return s
 }
 
@@ -109,6 +128,9 @@ func (s *Service) Tools() []core.Tool {
 // expected failure; those come back as a Result the agent can read.
 func (s *Service) Call(ctx context.Context, p core.Principal, name string, raw json.RawMessage) core.Result {
 	p = s.Capped(p)
+	ctx, span := s.tracer.Start(ctx, "gamewarden.call", trace.WithAttributes(
+		tracing.AttrTenant.String(p.TenantID), tracing.AttrPlayer.String(p.PlayerID)))
+	defer span.End()
 	if s.obs == nil {
 		return s.call(ctx, p, name, raw)
 	}
@@ -128,16 +150,32 @@ func (s *Service) Call(ctx context.Context, p core.Principal, name string, raw j
 
 func (s *Service) call(ctx context.Context, p core.Principal, name string, raw json.RawMessage) core.Result {
 	argsHash := audit.HashArgs(raw)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(tracing.AttrArgsSHA.String(argsHash), tracing.AttrTool.String("unknown"))
 	// Bookkeeping must survive the caller going away: a cancelled request still has to release
 	// its reservation and leave its audit event. It keeps the values of ctx but not its
 	// cancellation, and has its own deadline so a stuck store cannot hang the call forever.
 	bg, stop := context.WithTimeout(context.WithoutCancel(ctx), bookkeepingTimeout)
 	defer stop()
+	// record writes the one audit event of the call and puts the same outcome on the call span.
+	// Only an infrastructure failure (outcome error) is a span error; a denial is expected.
 	record := func(t core.Tool, outcome, code string) {
-		s.audit.Record(bg, audit.Event{
+		span.SetAttributes(tracing.AttrOutcome.String(outcome))
+		if code != "" {
+			span.SetAttributes(tracing.AttrCode.String(code))
+		}
+		switch outcome {
+		case "error":
+			span.SetStatus(codes.Error, code)
+		case "denied":
+			span.SetAttributes(tracing.AttrDenied.Bool(true))
+		}
+		actx, as := s.tracer.Start(bg, "gamewarden.audit")
+		s.audit.Record(actx, audit.Event{
 			Time: nowUTC(), Tenant: p.TenantID, Player: p.PlayerID, Tool: name,
 			Tier: string(t.Tier), Outcome: outcome, Code: code, ArgsSHA: argsHash,
 		})
+		as.End()
 	}
 
 	t, ok := (*s.tools.Load())[name]
@@ -145,6 +183,7 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		record(core.Tool{}, "denied", "unknown_tool")
 		return core.Denied("unknown_tool", fmt.Sprintf("no tool named %q. List tools first.", name))
 	}
+	span.SetAttributes(tracing.AttrTool.String(t.Name), tracing.AttrTier.String(string(t.Tier)))
 
 	// A coach grant cannot call action tools, whatever the agent was shown. Checked
 	// before Admit: it is a cheap, permanent answer, not a budgeted attempt.
@@ -153,7 +192,9 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		return core.Denied("scope_insufficient", fmt.Sprintf("%s changes the game, but the player only allowed read-only coaching. Ask the player to grant operator access.", name))
 	}
 
-	d, err := s.policy.Admit(ctx, p, t)
+	sctx, st := s.tracer.Start(ctx, "gamewarden.admit")
+	d, err := s.policy.Admit(sctx, p, t)
+	endStage(st, err, d.Allowed, d.Code)
 	if err != nil { // policy store down: fail closed for actions, and for reads too in M0
 		record(t, "error", "policy_unavailable")
 		return core.Denied("policy_unavailable", "safety checks are unavailable, try again later")
@@ -163,7 +204,9 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		return core.Denied(d.Code, d.Message)
 	}
 
+	_, st = s.tracer.Start(ctx, "gamewarden.validate")
 	args, amount, verr := Validate(t, raw)
+	endStage(st, nil, verr == nil, "invalid_arguments")
 	if verr != nil {
 		record(t, "denied", "invalid_arguments")
 		return core.Denied("invalid_arguments", verr.Error())
@@ -173,34 +216,58 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 	claim := ""
 	if t.Confirm {
 		var stop *core.Result
-		claim, stop = s.gate(ctx, p, t, args)
+		sctx, st := s.tracer.Start(ctx, "gamewarden.confirm")
+		claim, stop = s.gate(sctx, p, t, args)
+		var gateErr error
+		if stop != nil && stopOutcome(stop.Code) == "error" {
+			gateErr = errGate
+		}
+		endStage(st, gateErr, stop == nil, stopCode(stop))
 		if stop != nil {
 			record(t, stopOutcome(stop.Code), stop.Code)
 			return *stop
 		}
 	}
-	settleClaim := func(ok bool) {
+	// settle keeps or releases the reservation (when there is one) and the claimed approval.
+	settle := func(res *policy.Reservation, ok bool) {
+		if res == nil && claim == "" {
+			return
+		}
+		sctx, st := s.tracer.Start(bg, "gamewarden.settle", trace.WithAttributes(tracing.AttrKept.Bool(ok)))
+		defer st.End()
+		if res != nil {
+			if err := s.policy.Settle(sctx, *res, ok); err != nil {
+				st.SetStatus(codes.Error, "policy_unavailable")
+			}
+		}
 		if claim != "" {
-			_ = s.confirm.Settle(bg, claim, ok) // a failed call returns the approval to the player
+			_ = s.confirm.Settle(sctx, claim, ok) // a failed call returns the approval to the player
 		}
 	}
 
-	res, rd, err := s.policy.Reserve(ctx, p, t, amount)
+	sctx, st = s.tracer.Start(ctx, "gamewarden.reserve")
+	res, rd, err := s.policy.Reserve(sctx, p, t, amount)
+	endStage(st, err, rd.Allowed, rd.Code)
 	if err != nil {
-		settleClaim(false)
+		settle(nil, false)
 		record(t, "error", "policy_unavailable")
 		return core.Denied("policy_unavailable", "safety checks are unavailable, try again later")
 	}
 	if !rd.Allowed {
-		settleClaim(false)
+		settle(nil, false)
 		record(t, "denied", rd.Code)
 		return core.Denied(rd.Code, rd.Message)
 	}
 
-	result, err := s.conn.Call(ctx, p, t, args, newIdempotencyKey())
+	backend := string(t.Backend)
+	if backend == "" {
+		backend = string(core.BackendHTTP)
+	}
+	sctx, st = s.tracer.Start(ctx, "gamewarden.backend", trace.WithAttributes(tracing.AttrBackend.String(backend)))
+	result, err := s.conn.Call(sctx, p, t, args, newIdempotencyKey())
+	endStage(st, err, result.OK, result.Code)
 	if err != nil {
-		_ = s.policy.Settle(bg, res, false)
-		settleClaim(false)
+		settle(&res, false)
 		if unknown := outcomeUnknown(ctx, err); unknown {
 			record(t, "error", "outcome_unknown")
 			return core.Denied("outcome_unknown", "the call was cut off before the game answered (cancelled or timed out). "+
@@ -209,14 +276,39 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		record(t, "error", "backend_unavailable")
 		return core.Denied("backend_unavailable", "the game could not be reached, nothing was changed")
 	}
-	_ = s.policy.Settle(bg, res, result.OK)
-	settleClaim(result.OK)
+	settle(&res, result.OK)
 	if result.OK {
 		record(t, "ok", "")
 	} else {
 		record(t, "denied", result.Code)
 	}
 	return result
+}
+
+// endStage closes a stage span. A store or transport error is the error status, described by a
+// fixed text (never the error itself, which can quote a URL with arguments in it). A denial at
+// the stage is an attribute, not an error.
+func endStage(st trace.Span, err error, ok bool, code string) {
+	switch {
+	case err != nil:
+		st.SetStatus(codes.Error, "failed")
+	case !ok:
+		st.SetAttributes(tracing.AttrDenied.Bool(true))
+		if code != "" {
+			st.SetAttributes(tracing.AttrCode.String(code))
+		}
+	}
+	st.End()
+}
+
+// errGate marks a confirmation gate that stopped on infrastructure trouble, for endStage.
+var errGate = errors.New("confirmation store unavailable")
+
+func stopCode(r *core.Result) string {
+	if r == nil {
+		return ""
+	}
+	return r.Code
 }
 
 // bookkeepingTimeout bounds release, settle and audit work done after the call itself.

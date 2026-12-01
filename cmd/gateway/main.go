@@ -22,6 +22,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/activity"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
@@ -48,6 +51,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig/redisreplay"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/switchapi"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/tracing"
 )
 
 // auditPruneLoop deletes audit events older than the retention once an hour until ctx ends.
@@ -280,6 +284,7 @@ func main() {
 		oidcHTTP      = flag.Bool("oidc-allow-insecure-http", false, "DEV ONLY: allow an http issuer on a loopback address, for a local identity provider")
 		maxBody       = flag.Int64("max-body", 1048576, "largest request body in bytes. OAuth and studio endpoints keep their lower caps, manifest upload its own")
 		redisAddr     = flag.String("redis-addr", os.Getenv("GAMEWARDEN_REDIS_ADDR"), "Redis address for the shared policy store (default: in-memory, single process)")
+		otelOn        = flag.Bool("otel", false, "export traces with OTLP over HTTP (default endpoint http://localhost:4318). Also on when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set; OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none keep it off. The standard OTEL_* variables configure the rest (OTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG). Spans never hold arguments, results or secrets")
 	)
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
@@ -291,6 +296,29 @@ func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx0, stopAll := context.WithCancel(context.Background()) // ends background loops on shutdown
 	defer stopAll()
+
+	// Tracing is off unless asked for: then the no-op provider runs and no traceparent is read or sent.
+	var tp trace.TracerProvider = noop.NewTracerProvider()
+	traceHTTP := func(h http.Handler) http.Handler { return h }
+	if tracing.Enabled(*otelOn, os.Getenv) {
+		sdk, err := tracing.Setup(ctx0, version)
+		if err != nil {
+			log.Error("otel", "err", err)
+			os.Exit(1)
+		}
+		otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { log.Warn("otel export", "err", err) }))
+		// Deferred first, so it runs last: spans of calls finished during shutdown are flushed.
+		defer func() {
+			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := sdk.Shutdown(sctx); err != nil {
+				log.Error("otel shutdown, some spans may be lost", "err", err)
+			}
+		}()
+		tp = sdk
+		traceHTTP = func(h http.Handler) http.Handler { return tracing.Handler(tp, h) }
+		log.Info("tracing", "enabled", true, "exporter", "otlp/http", "note", "spans carry tool, tier, tenant, player, outcome and argument hash only")
+	}
 
 	secret := os.Getenv("GAMEWARDEN_SIGNING_SECRET")
 	needSecret := !*studioOnly || *backendKey == "" // file keys can replace it entirely
@@ -477,7 +505,8 @@ func main() {
 		audit.Multi{audit.Slog{L: log}, auditStore},
 		gateway.WithConfirmations(confirmations),
 		gateway.WithObserver(metrics),
-		gateway.WithMaxScope(scopeCap))
+		gateway.WithMaxScope(scopeCap),
+		gateway.WithTracerProvider(tp))
 	ready = append(ready, obs.Check{Name: "manifest", Fn: func(context.Context) error {
 		if len(svc.Tools()) == 0 {
 			return errors.New("no tools loaded")
@@ -519,8 +548,8 @@ func main() {
 			os.Exit(1)
 		}
 		log.Warn("DEV AUTH ENABLED: identity comes from the X-Dev-Player header and the dev API is mounted. Never expose this listener beyond loopback")
-		mux.Handle("/mcp", mcpserver.Handler(svc, mcpserver.DevAuth(*tenant)))
-		mux.Handle("/", httpapi.New(svc, httpapi.Config{Tenant: *tenant, Confirmations: confirmations, Switches: switches}))
+		mux.Handle("/mcp", traceHTTP(mcpserver.Handler(svc, mcpserver.DevAuth(*tenant))))
+		mux.Handle("/", traceHTTP(httpapi.New(svc, httpapi.Config{Tenant: *tenant, Confirmations: confirmations, Switches: switches})))
 	} else {
 		issuer := strings.TrimRight(*publicURL, "/")
 		rs := &auth.ResourceServer{
@@ -547,7 +576,7 @@ func main() {
 			RegisterPerHour: *registerHour, MaxClients: *maxClients, ClientIPHeader: *clientIPHdr,
 			AttemptLimiter: attemptLimiter, RegisterLimiter: registerLimiter,
 		})
-		mux.Handle("/mcp", mcpserver.Handler(svc, rs.Authenticate))
+		mux.Handle("/mcp", traceHTTP(mcpserver.Handler(svc, rs.Authenticate)))
 		mux.Handle("GET /.well-known/oauth-protected-resource", rs.MetadataHandler(issuer))
 		mux.Handle("GET /.well-known/oauth-protected-resource/mcp", rs.MetadataHandler(issuer))
 		mux.Handle("/", as.Handler())

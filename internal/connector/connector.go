@@ -16,7 +16,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/tracing"
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
@@ -90,10 +95,33 @@ func NewHTTP(baseURL, keyID string, secret []byte, opts ...Option) *HTTP {
 
 // Call sends the request. A transport failure is a Go error (the caller fails
 // closed and releases its reservation). A backend 4xx is a normal denied Result.
+//
+// When ctx carries a span, the request gets a client span and a W3C traceparent header. The
+// header is not signed and does not change the signed bytes (method, path with query, player,
+// idempotency key, timestamp, key id, body hash). The span records the method, the manifest URL
+// template (never the filled path or query, which hold arguments) and the status code.
 func (c *HTTP) Call(ctx context.Context, p core.Principal, t core.Tool, args map[string]any, idem string) (core.Result, error) {
+	method := tracing.Method(t.HTTP.Method)
+	ctx, span := tracing.Tracer(ctx).Start(ctx, method, trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("http.request.method", method), attribute.String("url.template", t.HTTP.URL)))
+	defer span.End()
+	res, status, err := c.call(ctx, p, t, args, idem)
+	if status != 0 {
+		span.SetAttributes(attribute.Int("http.response.status_code", status))
+	}
+	switch {
+	case err != nil:
+		span.SetStatus(codes.Error, "backend call failed") // never err itself: it can quote the URL
+	case !res.OK:
+		span.SetAttributes(tracing.AttrDenied.Bool(true), tracing.AttrCode.String(res.Code))
+	}
+	return res, err
+}
+
+func (c *HTTP) call(ctx context.Context, p core.Principal, t core.Tool, args map[string]any, idem string) (core.Result, int, error) {
 	// These values end up in signed headers. A bad one is refused before anything is signed.
 	if !headerSafe(p.PlayerID) || !headerSafe(idem) {
-		return core.Denied("invalid_principal", "the player or call identifier is not a safe header value"), nil
+		return core.Denied("invalid_principal", "the player or call identifier is not a safe header value"), 0, nil
 	}
 	rest := map[string]any{}
 	for k, v := range args {
@@ -112,7 +140,7 @@ func (c *HTTP) Call(ctx context.Context, p core.Principal, t core.Tool, args map
 		return url.PathEscape(v)
 	})
 	if badSegment != "" {
-		return core.Denied("invalid_arguments", fmt.Sprintf("argument %q cannot be used in a path (empty, \".\" or \"..\")", badSegment)), nil
+		return core.Denied("invalid_arguments", fmt.Sprintf("argument %q cannot be used in a path (empty, \".\" or \"..\")", badSegment)), 0, nil
 	}
 
 	var body []byte
@@ -129,14 +157,14 @@ func (c *HTTP) Call(ctx context.Context, p core.Principal, t core.Tool, args map
 	default:
 		b, err := json.Marshal(rest)
 		if err != nil {
-			return core.Result{}, err
+			return core.Result{}, 0, err
 		}
 		body = b
 	}
 
 	req, err := http.NewRequestWithContext(ctx, t.HTTP.Method, target, bytes.NewReader(body))
 	if err != nil {
-		return core.Result{}, err
+		return core.Result{}, 0, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -144,15 +172,16 @@ func (c *HTTP) Call(ctx context.Context, p core.Principal, t core.Tool, args map
 	req.Header.Set("Accept", "application/json")
 	keyID, secret := c.signing()
 	agentsig.Sign(req, keyID, secret, p.PlayerID, idem, body, c.Now())
+	tracing.Inject(ctx, req.Header) // traceparent only; not part of the signature
 
 	resp, err := c.Client.Do(req)
 	if err != nil {
-		return core.Result{}, fmt.Errorf("backend unreachable: %w", err)
+		return core.Result{}, 0, fmt.Errorf("backend unreachable: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return core.Result{}, fmt.Errorf("reading backend response: %w", err)
+		return core.Result{}, resp.StatusCode, fmt.Errorf("reading backend response: %w", err)
 	}
 
 	switch {
@@ -163,11 +192,11 @@ func (c *HTTP) Call(ctx context.Context, p core.Principal, t core.Tool, args map
 		} else if len(data) > 0 {
 			res.Data, _ = json.Marshal(string(data))
 		}
-		return res, nil
+		return res, resp.StatusCode, nil
 	case resp.StatusCode >= 400 && resp.StatusCode < 500:
-		return core.Denied("backend_rejected", truncate(string(data), 500)), nil
+		return core.Denied("backend_rejected", truncate(string(data), 500)), resp.StatusCode, nil
 	default:
-		return core.Result{}, fmt.Errorf("backend error: status %d", resp.StatusCode)
+		return core.Result{}, resp.StatusCode, fmt.Errorf("backend error: status %d", resp.StatusCode)
 	}
 }
 
