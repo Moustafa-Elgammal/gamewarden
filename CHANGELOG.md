@@ -7,6 +7,19 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Changed
+
+- `--max-clients` is a shared cap on live OAuth clients. It used to count the clients one process
+  had registered, so each replica allowed the full cap and a restart reset it. It now counts, in
+  the auth store, the clients that have an active grant or were registered less than
+  `--client-grace` ago (new flag, default `24h`), so every replica on one Postgres shares one cap.
+  Concurrent registrations cannot overshoot it (a transaction scoped advisory lock in Postgres).
+  The hourly auth prune deletes clients older than the grace period with no active grant, also
+  for the memory store, so clients that never link free their slot. A store error on
+  registration answers `503`. `auth.Store` gains `RegisterClientCapped`, `CountLiveClients` and
+  `Prune`; stores must pass the extended `authtest.Run`. See [docs/DECISIONS.md](docs/DECISIONS.md),
+  "A shared client cap from live clients".
+
 ### Added
 
 - Distributed tracing with OpenTelemetry, off by default. `--otel`, or the standard

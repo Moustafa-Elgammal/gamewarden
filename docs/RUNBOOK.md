@@ -56,7 +56,8 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--audit-queue`, `--audit-batch-size`, `--audit-flush-interval`, `--audit-overflow` | `0`, `500`, `200ms`, `drop` | batch audit writes (Postgres only). `--audit-queue` is the queue size in events, 0 writes each event before the call returns. See "Audit write path" below |
 | `--manifest-poll` | `15s` | how often a replica picks up a manifest activated elsewhere. `0` disables |
 | `--relay-ticket-ttl` | `60s` | relay ticket lifetime |
-| `--register-per-hour`, `--max-clients` | `10`, `10000` | OAuth client registration limits (per process) |
+| `--register-per-hour`, `--max-clients` | `10`, `10000` | OAuth client registration limits. The rate is per client address (shared through Redis with `--redis-addr`). The cap counts live clients in the auth store, so replicas on one Postgres share it |
+| `--client-grace` | `24h` | how long a new OAuth client counts against `--max-clients` without a grant. The hourly prune deletes older clients that have no active grant |
 | `--client-ip-header` | none | trusted proxy header with the client address. Set it only behind a proxy that overwrites it |
 
 Secrets are environment variables, never flags:
@@ -239,6 +240,8 @@ connections after 120 seconds idle.
 | `GamewardenRelayOfflineSpike`, `client_offline` | clients not connected, tickets not minted, wrong relay secret | See [Relay troubleshooting](#relay-troubleshooting) |
 | 401 `invalid_client` on studio calls | wrong key or secret, clock skew over 5 minutes, replayed idempotency key | Fix the signing side; each request needs a fresh `Idempotency-Key` |
 | 413 `too_large` on a manifest upload | body over 1 MiB | Trim the manifest |
+| 503 "not accepting new client registrations" on `POST /register` | `--max-clients` live clients in the auth store: clients with an active grant plus clients younger than `--client-grace` | Look for a registration burst (by address in the access log; `--register-per-hour` bounds each address). Clients that never link free their slot after `--client-grace` and the next hourly prune (`pruned auth store` log line). Raise `--max-clients` if real players fill it. With Postgres, count live clients with the query under "Backup and retention" |
+| 503 "try again later" on `POST /register` | the auth store failed (Postgres down, or the registration lock waited over 5 seconds) | The log line `register client` has the error. Restore Postgres; registration fails closed meanwhile |
 | `rate_limited` rising | an agent is looping, or limits are too tight | Look at the activity feed for the player; consider a kill switch for the tool |
 | `GamewardenPostgresPoolSaturated`, slow audit or confirmation writes | every pooled Postgres connection is in use and callers wait | Look at the "Postgres pool" panels: `acquired` at the cap and a rising wait rate. Raise `--postgres-max-conns` (stay under the database's `max_connections`, counting every replica), look for slow queries in Postgres, or add a replica. Connections that level off at the cap are normal, not a leak |
 | `GamewardenGoroutinesGrowing` | a leak, or a dependency that stopped answering so work piles up | Check `relay_connections` and backend latency first. A steady climb with flat traffic is a leak: restart the replica and keep the heap and goroutine panels for the bug report |
@@ -413,6 +416,16 @@ A rollback is also the quickest way to take a tool away from agents without a re
 - `--audit-retention` (default 30 days) prunes `audit_events` hourly; the log line
   `pruned audit store` shows the row count. Keep a longer copy in your log pipeline if you need
   it, since the gateway also writes every audit event to stdout as JSON.
+- The hourly auth prune (log line `pruned auth store`) deletes expired tickets, codes and tokens,
+  grants revoked more than 30 days ago, and OAuth clients older than `--client-grace` with no
+  active grant, with their codes. A pruned client's agent must register again. To see how many
+  clients count against `--max-clients` (grace of 24 hours):
+
+  ```sql
+  SELECT count(*) FROM oauth_clients c
+  WHERE c.created_at > now() - interval '24 hours'
+     OR EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id AND g.revoked_at IS NULL);
+  ```
 
 ## Audit write path
 

@@ -22,13 +22,14 @@ The gateway server.
 | `--backend-allow-private` | bool | false | let the gateway call a backend on a loopback or private address (compose and cluster networks). Off by default: the connector refuses those addresses |
 | `--backend-key-file` | string | none | JSON file {"id":"...","secret":"..."} with the key that signs calls to the backend. Reloaded on SIGHUP. Replaces --key-id and GAMEWARDEN_SIGNING_SECRET for backend calls |
 | `--backend-url` | string | none | base URL of the game backend |
+| `--client-grace` | duration | 24h | how long a new OAuth client counts against --max-clients without a grant. The hourly prune deletes older clients that have no active grant |
 | `--client-ip-header` | string | none | trusted header carrying the client address, for example X-Forwarded-For. Set it ONLY behind a proxy that overwrites it, or clients can evade rate limits |
 | `--dev-auth` | bool | false | DEV ONLY: trust the X-Dev-Player header and serve the dev HTTP API instead of requiring OAuth tokens |
 | `--key-id` | string | `dev-1` | signing key id sent to the backend |
 | `--manifest` | string | none | path to the tool manifest (YAML for .yaml or .yml, JSON for anything else) |
 | `--manifest-poll` | duration | 15s | how often to pick up a manifest version activated elsewhere (0 disables) |
 | `--max-body` | int | 1048576 | largest request body in bytes. OAuth and studio endpoints keep their lower caps, manifest upload its own |
-| `--max-clients` | int | 10000 | most OAuth clients this process will register (negative disables) |
+| `--max-clients` | int | 10000 | most live OAuth clients: registration answers 503 at this many. Counted in the auth store, so replicas on one Postgres share it. A client is live while it has an active grant or is younger than --client-grace (negative disables) |
 | `--max-scope` | string | from `GAMEWARDEN_MAX_SCOPE` | the most any player may grant: coach (read only, recommended for a first pilot) or operator. Empty means operator |
 | `--oidc-algs` | string | `RS256,ES256` | ID token signature algorithms accepted. Asymmetric only: none and the HS family are refused |
 | `--oidc-allow-insecure-http` | bool | false | DEV ONLY: allow an http issuer on a loopback address, for a local identity provider |

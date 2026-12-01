@@ -256,7 +256,7 @@ func main() {
 		studioKeyID   = flag.String("studio-key-id", "dev-1", "key id the studio backend uses to sign link ticket requests (secret: GAMEWARDEN_SIGNING_SECRET)")
 		registerHour  = flag.Int("register-per-hour", 10, "client registrations allowed per hour per client address (negative disables)")
 		maxClients    = flag.Int("max-clients", 10000, "most live OAuth clients: registration answers 503 at this many. Counted in the auth store, so replicas on one Postgres share it. A client is live while it has an active grant or is younger than --client-grace (negative disables)")
-		clientGrace   = flag.Duration("client-grace", auth.DefaultClientGrace, "how long a new OAuth client counts against --max-clients without a grant. The hourly prune deletes older clients that have no active grant")
+		clientGrace   = flag.Duration("client-grace", 24*time.Hour, "how long a new OAuth client counts against --max-clients without a grant. The hourly prune deletes older clients that have no active grant")
 		clientIPHdr   = flag.String("client-ip-header", "", "trusted header carrying the client address, for example X-Forwarded-For. Set it ONLY behind a proxy that overwrites it, or clients can evade rate limits")
 		studioKeys    = flag.String("studio-keys-file", "", "JSON file {\"key-id\":\"secret\"} of extra studio keys, for rotation. Reloaded on SIGHUP. Added to --studio-key-id")
 		auditKeep     = flag.Duration("audit-retention", 720*time.Hour, "how long audit events are kept for the activity feed (0 keeps them forever)")
@@ -411,6 +411,7 @@ func main() {
 		log.Warn("--audit-queue is ignored without --postgres-url", "note", "the in-memory audit store has nothing to batch")
 	}
 	var confirmations confirm.Store = confirm.NewMemory(nil)
+	// --client-grace defaults to auth.DefaultClientGrace, written as a literal so docgen can render it.
 	if *clientGrace <= 0 {
 		log.Error("--client-grace must be positive")
 		os.Exit(2)

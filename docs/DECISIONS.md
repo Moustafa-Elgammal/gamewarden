@@ -837,8 +837,8 @@ ever registered.
   client. The grant and its tokens keep working (nothing looks the client up after consent), the
   studio list shows it without a name, and the player can revoke it. Starting a new link with that
   client id fails with `unknown client_id`, as for any pruned client.
-- **Atomic.** `auth.Store` gains `RegisterClientCapped(ctx, c, max)`, which stores the client only
-  when fewer than `max` clients are live and returns `auth.ErrClientCap` otherwise, and
+- **Atomic.** `auth.Store` gains `RegisterClientCapped(ctx, c, limit)`, which stores the client only
+  when fewer than `limit` clients are live and returns `auth.ErrClientCap` otherwise, and
   `CountLiveClients`. The check and the insert are one step, so concurrent registrations never
   overshoot. Memory does both under its mutex. Postgres runs them in one transaction that first
   takes `pg_advisory_xact_lock` on a fixed key, with a 5 second `lock_timeout`. An advisory lock

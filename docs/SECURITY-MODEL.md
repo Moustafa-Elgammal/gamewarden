@@ -74,8 +74,11 @@ header-trusting dev API is not mounted.
   Postgres, and dynamic client registration is unauthenticated (rate limited and capped, see
   below). The link code limiter and the registration rate limit are per client address; with
   `--redis-addr` they are counted in Redis, so every replica shares one budget. The client cap
-  (`--max-clients`) stays per process: nothing removes registered clients, so a shared counter
-  would only grow and close registration for good.
+  (`--max-clients`) counts live clients in the auth store (an active grant, or registered less
+  than `--client-grace` ago), so with Postgres every replica shares it and a restart does not
+  reset it; the hourly prune frees clients that never linked. It bounds registration only: a
+  pruned but old client that a player links again can take the live count over the cap until
+  clients are pruned. With the memory store the cap is per process.
 
 ## Manifest uploads (M4)
 
