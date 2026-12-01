@@ -5,22 +5,30 @@
 #
 # Same trick as tutorial 8 (examples/tutorials/compose.oidc.yml): the gateway shares the identity
 # provider's network namespace so that 127.0.0.1:15557 is the same address for your browser and for
-# the gateway, because OIDC needs the issuer to match exactly. Dev only; the secrets are placeholders.
+# the gateway, because OIDC needs the issuer to match exactly. The shared namespace also lets
+# Keycloak reach the gateway's back-channel logout endpoint at http://127.0.0.1:8080. Dev only; the
+# secrets and the Keycloak admin password are placeholders.
+#
+# Ports: KC_PORT (Keycloak, default 15557), KC_GW_PORT (gateway, 18109) and KC_OPS_PORT (19109).
+# KC_REALM is the realm file to import; the check script writes one whose redirect URIs name
+# KC_GW_PORT.
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     command: ["start-dev", "--import-realm"]
     environment:
-      - KC_HTTP_PORT=15557
-      - KC_HOSTNAME=http://127.0.0.1:15557
+      - KC_HTTP_PORT=${KC_PORT:-15557}
+      - KC_HOSTNAME=http://127.0.0.1:${KC_PORT:-15557}
       - KC_HOSTNAME_BACKCHANNEL_DYNAMIC=false
       - KC_HEALTH_ENABLED=true
+      - KC_BOOTSTRAP_ADMIN_USERNAME=admin   # for the admin REST calls of the check (logout a user)
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
     volumes:
-      - ./examples/oidc-keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - ${KC_REALM:-./examples/oidc-keycloak/realm.json}:/opt/keycloak/data/import/realm.json:ro
     ports:
-      - "127.0.0.1:${KC_GW_PORT:-18109}:8080"   # the gateway
-      - "127.0.0.1:${KC_OPS_PORT:-19109}:9091"  # the gateway's ops port
-      - "127.0.0.1:15557:15557"                 # Keycloak
+      - "127.0.0.1:${KC_GW_PORT:-18109}:8080"            # the gateway
+      - "127.0.0.1:${KC_OPS_PORT:-19109}:9091"           # the gateway's ops port
+      - "127.0.0.1:${KC_PORT:-15557}:${KC_PORT:-15557}"  # Keycloak
 
   gateway:
     network_mode: "service:keycloak"
@@ -37,12 +45,13 @@ services:
       - --ops-addr=0.0.0.0:9091
       - --public-url=http://127.0.0.1:${KC_GW_PORT:-18109}
       - --tenant=city
-      - --oidc-issuer=http://127.0.0.1:15557/realms/gamewarden
+      - --oidc-issuer=http://127.0.0.1:${KC_PORT:-15557}/realms/gamewarden
       - --oidc-allow-insecure-http
       - --oidc-client-id=${KC_CLIENT_ID:-gamewarden}
       - --oidc-public-client=${KC_PUBLIC:-false}
       - --oidc-player-claim=preferred_username
       - --oidc-scopes=openid profile
+      - --oidc-backchannel-logout
     environment:
       - GAMEWARDEN_OIDC_CLIENT_SECRET=${KC_SECRET-dev-oidc-client-secret}
       - GAMEWARDEN_OIDC_SESSION_SECRET=dev-only-session-secret-0123456789abcdef-0123456789
