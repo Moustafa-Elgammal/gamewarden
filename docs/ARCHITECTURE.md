@@ -36,6 +36,7 @@ internal/connector Connector interface, level 0 REST connector, Mux (picks the c
 internal/relay     WebSocket relay for client-authoritative games: Hub, tickets, handlers, Bus (Memory); redisbus and bustest below it
 internal/audit     Auditor and Store interfaces, Ring (memory), slog, pgstore (Postgres)
 internal/activity  activity feed endpoints: player feed (studio key) and admin feed (admin key)
+internal/tracing   OpenTelemetry setup (OTLP over HTTP, off by default), traceparent in and out, front door server span
 internal/obs       metrics registry (Prometheus text format, no dependency), HTTP route middleware, ops handler (healthz, readyz, metrics)
 internal/gateway   the pipeline (the tool set is swapped whole by SetManifest, safe during calls)
 internal/confirm   player confirmations: Store interface, memory store, pgstore (Postgres), confirmtest contract
@@ -47,7 +48,31 @@ examples/city      example manifest and a fake backend
 site               project site and docs (Astro Starlight, built in a container, reads docs/); test/docs validates manifest examples in the docs
 ```
 
-Planned: tracing.
+## Tracing
+
+Off by default. With `--otel` or an `OTEL_EXPORTER_OTLP_ENDPOINT`, the gateway exports
+OpenTelemetry spans over OTLP/HTTP (`internal/tracing`). One trace per tool call:
+
+```text
+POST /mcp                      server span; joins an incoming W3C traceparent
+  gamewarden.call              tool, tier, tenant, player, args_sha256, outcome, code
+    gamewarden.admit
+    gamewarden.validate
+    gamewarden.confirm         tools with confirm only
+    gamewarden.reserve
+    gamewarden.backend         backend=http|relay
+      POST                     client span of the signed request; sends traceparent
+      gamewarden.relay         relay tools instead
+    gamewarden.settle          kept=true|false
+    gamewarden.audit
+```
+
+A stage that stops the call ends the list (a rate limited call has admit and audit only).
+Denials are an attribute (`gamewarden.denied`), not a span error; the error status is kept for
+the audit outcome `error`. The connector adds only `traceparent` to the signed request, and the
+signature does not cover it. Spans never hold arguments, results, messages, error text, tokens,
+tickets, signatures or idempotency keys; see the decision "Distributed tracing with
+OpenTelemetry".
 
 ## Stdio bridge
 

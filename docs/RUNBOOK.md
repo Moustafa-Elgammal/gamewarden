@@ -153,6 +153,54 @@ That is a pool filling up, not a leak. A leak looks like `gamewarden_pgx_pool_to
 `gamewarden_pgx_pool_max_conns`, which cannot happen, or connections from the database's side
 (`pg_stat_activity`) that keep rising past the sum of all replicas' caps.
 
+## Tracing
+
+Tracing is off by default and costs nothing then: the gateway runs the no-op tracer and reads
+or sends no `traceparent`. Turn it on with OpenTelemetry's own variables:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318   # turns it on; OTLP over HTTP, port 4318
+OTEL_SERVICE_NAME=gamewarden                              # optional, gamewarden is the default
+OTEL_TRACES_SAMPLER=traceidratio                          # see sampling below
+OTEL_TRACES_SAMPLER_ARG=0.05
+```
+
+`--otel` also turns it on (default endpoint `http://localhost:4318`). `OTEL_SDK_DISABLED=true`
+or `OTEL_TRACES_EXPORTER=none` keep it off whatever else is set. Exporter headers, TLS and
+timeouts come from the standard `OTEL_EXPORTER_OTLP_*` variables. Helm: set `otel.endpoint` and
+the other `otel` values. The gateway flushes spans for up to 5 seconds at shutdown. An export
+failure is logged as `otel export` and never fails a call.
+
+What you see per tool call: a server span (`POST /mcp`, or the dev API route), a
+`gamewarden.call` span, one child per stage (`gamewarden.admit`, `validate`, `confirm`,
+`reserve`, `backend`, `settle`, `audit`), and under the backend span a client span for the signed
+HTTP request (`POST`, `GET`, ...) or a `gamewarden.relay` span. Expected denials carry
+`gamewarden.denied=true` and `gamewarden.code` and are not span errors. Error status means
+infrastructure trouble: `backend_unavailable`, `outcome_unknown`, `policy_unavailable`,
+`confirmation_unavailable`. Each of those maps to a "Failure" outcome above.
+
+**In spans:** tool name (`unknown` for a name not in the manifest), tier, tenant, player id (the
+audit log stores it too), outcome and result code, `gamewarden.args_sha256` (the audit hash, so
+a trace can be matched with its audit event), HTTP method, route pattern, the manifest URL
+template and status code. **Never in spans:** arguments, results, backend bodies, result
+messages, Go error text, request paths and queries, headers, tokens, tickets, signatures,
+idempotency keys, confirmation ids or secrets. Treat traces as personal data anyway: the player
+id is in them, so give the tracing backend the same retention and access rules as the audit log.
+
+**Joining traces.** An incoming W3C `traceparent` on `/mcp` or the dev API becomes the parent,
+so an agent host that traces can see the gateway inside its own trace. `tracestate` and
+`baggage` are dropped. Calls to your backend carry `traceparent` (only that header); the request
+signature does not cover it and verifies as before, so a backend that traces can continue the
+trace. Relay calls do not send trace context to the game client.
+
+**Sampling.** The SDK default, `parentbased_always_on`, records every call and follows the
+sampled flag of the incoming `traceparent`. The agent sets that flag, so with a parent based
+sampler an agent can make all of its calls traced. In production use `traceidratio` with a small
+ratio (0.01 to 0.1): it decides by trace id alone and ignores the caller's flag. Spans are
+batched and exported off the call path, and a full export queue drops spans, not calls.
+
+To try it locally with Jaeger, see `examples/tracing/README.md`.
+
 ## Pilot rollout: coach first
 
 Start a pilot read only, then raise the cap when it has been quiet.
