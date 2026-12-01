@@ -794,7 +794,8 @@ Postgres) get no spans: the stage spans already time the store calls on the call
 
 **Sampling caution.** A parent based sampler (the SDK default) follows the sampled flag of the
 incoming `traceparent`, which the agent sets. An agent can therefore ask for every one of its
-calls to be traced. Set `OTEL_TRACES_SAMPLER=traceidratio` to sample by trace id only.
+calls to be traced. Superseded by "Untrusted traceparent by default" below: the gateway no longer
+joins the caller's trace unless told to.
 
 **Compatibility.** Additive: one new flag, off by default, and one extra header on backend
 requests when tracing is on. The signed request format does not change.
@@ -874,3 +875,30 @@ and default and now count live clients in the shared store. New optional flag `-
 Clients registered before this change that never linked are pruned at the first prune after
 upgrade if they are older than the grace period. `auth.Store` gains three methods
 (`RegisterClientCapped`, `CountLiveClients`, `Prune`); out of tree stores must add them.
+
+## Untrusted traceparent by default
+
+**Problem.** Tracing (#36) made an incoming W3C `traceparent` the parent of the gateway's server
+span on `/mcp` and the dev API. The callers are agents, which are untrusted. A parent based
+sampler then follows the agent's sampled flag, so an agent could have every one of its calls
+traced, multiplying export volume and cost. The advice to use `traceidratio` did not close it: the
+ratio sampler decides by trace id, and while the gateway joined the caller's trace, the caller
+chose the trace id, so it could pick ids that always fall inside the ratio.
+
+**Decision.** By default an incoming `traceparent` does not become the parent. The server span
+starts a new trace (`trace.WithNewRoot`) with the gateway's own trace id, and carries a span link
+to the caller's span context. This is OpenTelemetry's recommendation for a public endpoint: the
+gateway's sampler decides alone, and a tracing backend can still connect the two traces through
+the link. `--otel-trust-traceparent` (or `GAMEWARDEN_OTEL_TRUST_TRACEPARENT=true`) restores
+joining, for deployments where every caller is trusted, such as an agent host the operator runs.
+`tracestate` and `baggage` stay dropped either way. The backend still receives a `traceparent`
+for the gateway's own span, so a studio backend that traces continues the gateway's trace.
+
+**Compatibility.** A behavior change of an unreleased feature: on main since #36, not in a
+release. An agent host that relied on seeing the gateway inside its trace now sees a linked trace,
+or sets the flag.
+
+**Tested.** With a `ParentBased(NeverSample)` sampler and an incoming sampled flag, no span is
+recorded. With `ParentBased(AlwaysSample)` the server span has a new trace id, no parent, and one
+link to the caller's span. The joining behavior keeps its tests behind `TrustTraceparent()`. The
+Jaeger example (a trusted caller) sets the flag and still finds its trace by the id it sent.

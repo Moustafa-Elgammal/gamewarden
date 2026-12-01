@@ -22,9 +22,11 @@ docker run --rm --network gamewarden_default -v "$PWD/examples/tracing:/t:ro" \
   python:3.13-slim python -B /t/check.py
 ```
 
-`check.py` sends two MCP tool calls with a `traceparent` it chose, so the gateway joins that
-trace, and one dev API call with a secret-looking argument. It prints each trace as a tree of
-spans, checks that every pipeline stage and the signed backend request are there, and fails if
+`check.py` sends two MCP tool calls with a `traceparent` it chose. The overlay sets
+`GAMEWARDEN_OTEL_TRUST_TRACEPARENT=true` (the `--otel-trust-traceparent` flag), so the gateway joins
+that trace. Without it, the default for untrusted agents, each request starts a new trace that
+links to the caller's span, and the caller's sampled flag decides nothing. The script also sends
+one dev API call with a secret-looking argument. It prints each trace as a tree of spans, checks that every pipeline stage and the signed backend request are there, and fails if
 the secret appears anywhere in Jaeger. The city backend verifies every signature, so a
 successful call also shows that the `traceparent` header does not break signing.
 

@@ -21,5 +21,7 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
       - OTEL_SERVICE_NAME=gamewarden
       - OTEL_TRACES_SAMPLER=always_on   # demo only: record every call; see docs/RUNBOOK.md, "Tracing"
+      # check.py is a trusted caller, so its traceparent may set the trace. Never for agents in production.
+      - GAMEWARDEN_OTEL_TRUST_TRACEPARENT=true
     depends_on:
       jaeger: { condition: service_started }

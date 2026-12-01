@@ -22,6 +22,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- `--otel-trust-traceparent` (`GAMEWARDEN_OTEL_TRUST_TRACEPARENT`). By default an incoming
+  `traceparent` no longer becomes the parent: each request starts a new trace that links to the
+  caller's span, so an agent cannot force its calls to be traced or choose sampled trace ids.
 - Helm value `config.clientGrace` (default `24h`) for `--client-grace`.
 - Distributed tracing with OpenTelemetry, off by default. `--otel`, or the standard
   `OTEL_EXPORTER_OTLP_ENDPOINT`, exports spans with OTLP over HTTP: a server span for `/mcp`
