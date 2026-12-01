@@ -9,6 +9,14 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Linked confirmation traces: with tracing on, the approve and deny endpoints (dev API and
+  studio-signed) get a `gamewarden.confirm.approve` or `gamewarden.confirm.deny` span linked to
+  the call that asked, and the retried call's `gamewarden.confirm` span links to the asking call
+  and to the decision, so a trace backend can walk ask, decision, retried call. The confirmation
+  stores keep the two span contexts only when tracing recorded them (Postgres: two nullable
+  columns, added by the migration on start) and never show them in the confirmation JSON.
+  `confirm.Store` changes for out of tree stores: `Gate`, `Approve` and `Deny` take a
+  `traceparent`, and `Approve` and `Deny` return the confirmation.
 - Audit table baseline under the retention prune: `AUDIT_RETENTION=1h AUDIT_SAMPLE=1
   scripts/soak.sh` samples the table, its indexes, autovacuum and latency around each hourly
   prune, and the hand-started `soak-audit` workflow runs it on a hosted runner. A 3.5 hour run at

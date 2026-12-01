@@ -8,7 +8,8 @@
 // Privacy: spans carry only the attribute keys defined in this package and the HTTP method,
 // route template and status code. Never arguments, results, messages, error text, tokens,
 // tickets, signatures, idempotency keys, confirmation ids, headers or secrets (DECISIONS.md,
-// "Distributed tracing with OpenTelemetry").
+// "Distributed tracing with OpenTelemetry"). Span links, which tie a confirmation's ask,
+// decision and retried call together, carry only AttrLink.
 package tracing
 
 import (
