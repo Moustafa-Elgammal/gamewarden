@@ -18,6 +18,7 @@ oidc:
   playerClaim: game_id
   scopes: openid profile
   algs: ES256
+  backchannelLogout: true
 imagePullSecrets: [{name: regcred}]
 ingress:
   enabled: true

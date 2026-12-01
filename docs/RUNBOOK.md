@@ -303,6 +303,51 @@ What to know:
 - **Local testing** with an IdP on `http://127.0.0.1`: add `--oidc-allow-insecure-http`. Never in
   production.
 
+### Back-channel logout: cut agents off when the IdP session ends
+
+With back-channel logout on, ending a player's session at the IdP (the player logs out, an admin
+signs them out, or the account is disabled and the IdP ends its sessions) revokes the agents the
+player linked through **Sign in with your game account**. Agents linked with a link code are not
+affected; revoke those with `DELETE /v1/studio/grants`. Design and validation rules:
+[design/oidc-consent.md](design/oidc-consent.md#logout-and-revocation).
+
+1. Start the gateway with `--oidc-backchannel-logout` next to `--oidc-issuer` (Helm:
+   `oidc.backchannelLogout: true`). The log line `oidc back-channel logout enabled` shows the URI
+   and `replay_cache`: `shared` with `--redis-addr`, otherwise per process. Run several replicas
+   with Redis, so a logout token is accepted once in total.
+2. At the IdP, set the client's back-channel logout URI to the gateway's public URL plus
+   `/authorize/oidc/backchannel-logout`, for example
+   `https://gw.example.com/authorize/oidc/backchannel-logout`. Turn on "session required" (`sid` in
+   the logout token and the ID token) if the IdP offers it. The IdP must be able to reach that URL
+   from its own network.
+3. Check: sign in once through the consent page, end that session at the IdP, and look for
+   `oidc back-channel logout` in the gateway log with `grants_revoked`. The agent's next MCP request
+   gets 401.
+
+What the gateway does with a logout token:
+
+- **Which grants.** Every OIDC grant of the token's `sub`, whatever session made it; with only a
+  `sid`, the grants made in that session. The gateway records `iss`, `sub` and `sid` at sign-in, so
+  this works whatever `--oidc-player-claim` is. The identity is recorded whether or not the flag is
+  on, so turning it on later covers earlier OIDC grants too. Grants made by a gateway version older
+  than this feature have no recorded identity and are not revoked by a logout.
+- **Answers.** `200` when the token is valid (also if nothing matched), `400 invalid_request` for a
+  bad, old or replayed token, `400 temporarily_unavailable` when Redis or the store failed (nothing
+  was revoked: check the log, and revoke with the studio API if needed), `429` after 20 refused tokens
+  a minute from one address. Every answer is `Cache-Control: no-store`.
+- **Clocks.** A token more than 5 minutes old (`iat`, plus 1 minute of skew) is refused. Keep the
+  gateway's and the IdP's clocks in sync.
+- **The IdP does not send a logout when a session just times out.** Grants then stay until the next
+  logout of that account (which revokes all its OIDC grants) or a revoke through the studio API.
+
+**Keycloak.** In the client's settings set *Backchannel logout URL* and keep *Backchannel logout
+session required* on; turn *Front channel logout* off. An admin's sign-out of a user
+(`POST /admin/realms/<realm>/users/<id>/logout`) sends the token; the check script proves that path.
+Keycloak's `sub` is the user's id, not the username, which is why the gateway records it at sign-in
+even when the player claim is `preferred_username`. `scripts/oidc-keycloak-check.sh` (`make
+oidc-keycloak-check`) runs the whole cycle: sign-in, a second agent linked with a link code, an admin
+logout, and the OIDC agent's token getting 401 while the link code agent keeps working.
+
 ## Secrets and key rotation
 
 Rotation has no downtime. Both a studio key set and an admin key set are reloaded on SIGHUP.

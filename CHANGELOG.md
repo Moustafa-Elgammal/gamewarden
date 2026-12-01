@@ -23,6 +23,17 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 ### Added
 
 - Helm value `otel.trustTraceparent` (default `false`) for `--otel-trust-traceparent`.
+- OIDC back-channel logout (OpenID Connect Back-Channel Logout 1.0), off by default:
+  `--oidc-backchannel-logout` (Helm `oidc.backchannelLogout`) serves
+  `POST /authorize/oidc/backchannel-logout`. A logout token from the identity provider, verified
+  against its JWKS and every claim rule of the spec, revokes the grants that account consented
+  through OIDC sign-in (all of them by `sub`, or one session's by `sid`); link code grants are never
+  touched. Each `jti` is accepted once, across replicas with `--redis-addr`; replay cache and store
+  errors fail closed. OIDC sign-in now records the ID token's `iss`, `sub` and `sid` with the grant
+  (new Postgres table `oauth_grant_oidc`) and refuses an ID token without `sub`. `auth.Store` gains
+  `LinkOIDC` and `RevokeOIDC`. `scripts/oidc-keycloak-check.sh` proves it against Keycloak and takes
+  `KC_PROJECT`, `KC_PORT`, `KC_GW_PORT` and `KC_OPS_PORT`. See [docs/DECISIONS.md](docs/DECISIONS.md),
+  "OIDC back-channel logout".
 - A Dart pet shop backend (`examples/pet-backend-dart`) on `dart:io`'s `HttpServer`. It checks
   calls with `examples/signing/dart`, used unchanged as a path dependency, so `crypto` is its only
   package. The image is a compiled executable on `scratch`. Tutorial 3 runs it.
