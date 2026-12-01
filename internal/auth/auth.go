@@ -23,6 +23,13 @@ const (
 	TicketTTL  = 5 * time.Minute
 	AccessTTL  = 15 * time.Minute
 	RefreshTTL = 30 * 24 * time.Hour
+
+	// DefaultClientGrace is how long a new client counts as live without a grant. It covers the
+	// time between registration and the player's consent. See docs/DECISIONS.md, "A shared
+	// client cap from live clients".
+	DefaultClientGrace = 24 * time.Hour
+	// RevokedRetention is how long Prune keeps a revoked grant before deleting it.
+	RevokedRetention = 30 * 24 * time.Hour
 )
 
 // Scope is what a grant allows. It is core.Scope, shared with the gateway pipeline.
@@ -72,6 +79,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrReuse means a rotated refresh token was presented again. The grant is revoked.
 	ErrReuse = errors.New("refresh token reuse detected, grant revoked")
+	// ErrClientCap means RegisterClientCapped found the cap of live clients reached. Nothing was stored.
+	ErrClientCap = errors.New("client cap reached")
 )
 
 // Store keeps OAuth state. Every method must be safe for concurrent use.
@@ -82,6 +91,14 @@ type Store interface {
 	TakeTicket(ctx context.Context, hash string) (tenant, player string, err error)
 
 	RegisterClient(ctx context.Context, c Client) error
+	// RegisterClientCapped stores c only if fewer than limit clients are live, else it returns
+	// ErrClientCap and stores nothing. The count and the insert are atomic, also across
+	// processes that share the store, so concurrent callers never overshoot. limit <= 0 means
+	// no cap.
+	RegisterClientCapped(ctx context.Context, c Client, limit int) error
+	// CountLiveClients counts live clients: those with at least one active (not revoked) grant,
+	// and those registered less than the store's client grace period ago.
+	CountLiveClients(ctx context.Context) (int, error)
 	// Client returns ErrNotFound for an unknown id.
 	Client(ctx context.Context, id string) (Client, error)
 
@@ -107,6 +124,12 @@ type Store interface {
 	// or revoked is ErrNotFound. A token that was already rotated is ErrReuse and revokes the
 	// grant. Exactly one concurrent caller can rotate a token.
 	RotateRefresh(ctx context.Context, oldHash, newHash string, newExpires time.Time) (Grant, error)
+
+	// Prune deletes expired tickets, codes and tokens, grants revoked more than RevokedRetention
+	// ago with their tokens, and clients that are not live (older than the grace period, no
+	// active grant) with their codes. Rotated refresh tokens stay until they expire, so reuse is
+	// still detected. It returns the number of rows deleted. Callers run it periodically.
+	Prune(ctx context.Context) (int64, error)
 }
 
 // NewToken returns a random token and its storage hash.

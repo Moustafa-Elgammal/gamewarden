@@ -271,7 +271,7 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 	// "denied" from "could not check".
 	real := func(name string, err error) {
 		t.Helper()
-		if err == nil || errors.Is(err, auth.ErrNotFound) || errors.Is(err, auth.ErrReuse) {
+		if err == nil || errors.Is(err, auth.ErrNotFound) || errors.Is(err, auth.ErrReuse) || errors.Is(err, auth.ErrClientCap) {
 			t.Errorf("%s must fail with a transport error, got %v", name, err)
 		}
 	}
@@ -282,6 +282,13 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 		t.Errorf("TakeTicket returned an identity: %q %q", tn, pl)
 	}
 	real("RegisterClient", s.RegisterClient(ctx, auth.Client{ID: "c"}))
+	real("RegisterClientCapped", s.RegisterClientCapped(ctx, auth.Client{ID: "c"}, 10))
+	real("RegisterClientCapped without a cap", s.RegisterClientCapped(ctx, auth.Client{ID: "c"}, 0))
+	live, err := s.CountLiveClients(ctx)
+	real("CountLiveClients", err)
+	if live != 0 {
+		t.Errorf("CountLiveClients returned %d", live)
+	}
 	c, err := s.Client(ctx, "c")
 	real("Client", err)
 	if c.ID != "" {

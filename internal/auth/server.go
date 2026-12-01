@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -46,8 +45,10 @@ type ServerConfig struct {
 	// shared limiters (redislimit) so each replica does not grant its own budget.
 	AttemptLimiter  RateLimiter
 	RegisterLimiter RateLimiter
-	// MaxClients caps how many clients this process will register. 0 means 10000, negative
-	// disables. The count is process local (see Server.registered), so it resets on restart.
+	// MaxClients caps the live clients in the store: registration answers 503 while the store
+	// holds this many. A client is live while it has an active grant or is younger than the
+	// store's client grace period; the store's Prune removes the others. Every replica sharing
+	// the store shares the cap (Store.RegisterClientCapped). 0 means 10000, negative disables.
 	MaxClients int
 
 	// ClientIPHeader names a header, such as X-Forwarded-For or X-Real-IP, whose first value is
@@ -78,12 +79,6 @@ type Server struct {
 	cfg      ServerConfig
 	attempts RateLimiter // ticket guessing, per client address
 	regLimit RateLimiter // POST /register, per client address; nil when disabled
-
-	// registered counts clients registered by this process. auth.Store has no count method and
-	// must not grow one for this, so the cap is process local: it resets on restart and each
-	// replica counts alone. It bounds growth per process, it is not a global quota.
-	regMu      sync.Mutex
-	registered int
 }
 
 // NewServer builds the authorization server.
@@ -217,13 +212,15 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		}
 		seen[u] = true
 	}
-	if !s.reserveClient() {
+	c := Client{ID: NewID(), Name: name, RedirectURIs: req.RedirectURIs, CreatedAt: s.cfg.Now()}
+	// The store checks the cap and inserts in one step. Any store error fails closed.
+	err := s.cfg.Store.RegisterClientCapped(r.Context(), c, max(s.cfg.MaxClients, 0))
+	switch {
+	case errors.Is(err, ErrClientCap):
 		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "this server is not accepting new client registrations")
 		return
-	}
-	c := Client{ID: NewID(), Name: name, RedirectURIs: req.RedirectURIs, CreatedAt: s.cfg.Now()}
-	if err := s.cfg.Store.RegisterClient(r.Context(), c); err != nil {
-		s.releaseClient()
+	case err != nil:
+		s.cfg.Log.Error("register client", "err", err)
 		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "try again later")
 		return
 	}
@@ -249,23 +246,6 @@ func printableText(s string) bool {
 		}
 	}
 	return true
-}
-
-// reserveClient takes one slot of the client cap. See Server.registered for its limits.
-func (s *Server) reserveClient() bool {
-	s.regMu.Lock()
-	defer s.regMu.Unlock()
-	if s.cfg.MaxClients > 0 && s.registered >= s.cfg.MaxClients {
-		return false
-	}
-	s.registered++
-	return true
-}
-
-func (s *Server) releaseClient() {
-	s.regMu.Lock()
-	s.registered--
-	s.regMu.Unlock()
 }
 
 // validRedirectURI accepts https URLs and http URLs on a literal loopback address
