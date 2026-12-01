@@ -315,8 +315,15 @@ Back-channel logout:
   first logout; two replicas sharing Redis accept a token once; replay cache and store failures fail
   closed. Helm: `oidc.backchannelLogout`.
 - Against Keycloak: `scripts/oidc-keycloak-check.sh` signs a player in, links a second agent with a
-  link code, has an admin sign the user out, and checks that Keycloak's logout token revoked the OIDC
-  grant (its token gets 401 at `/mcp`) while the link code agent keeps working.
+  link code, ends the player's Keycloak session, and checks that Keycloak's logout token (with the
+  user's `sub` and the session's `sid`) revoked the OIDC grant (its token gets 401 at `/mcp`) while
+  the link code agent keeps working. Three tested ways of ending the session, each with the
+  confidential and the public client: an admin signs the user out (`LOGOUT=admin`, the default);
+  the player logs out at Keycloak's end-session endpoint in the same browser with only the session
+  cookie and confirms (`LOGOUT=self`); the game sends the player there with its own client's ID
+  token as `id_token_hint` and a registered `post_logout_redirect_uri` (`LOGOUT=self-hint`). The
+  gateway's client needs *Front channel logout* off; see the
+  [runbook](../RUNBOOK.md#back-channel-logout-cut-agents-off-when-the-idp-session-ends).
 
 ## What is not built
 

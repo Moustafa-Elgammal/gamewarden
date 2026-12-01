@@ -341,12 +341,29 @@ What the gateway does with a logout token:
   logout of that account (which revokes all its OIDC grants) or a revoke through the studio API.
 
 **Keycloak.** In the client's settings set *Backchannel logout URL* and keep *Backchannel logout
-session required* on; turn *Front channel logout* off. An admin's sign-out of a user
-(`POST /admin/realms/<realm>/users/<id>/logout`) sends the token; the check script proves that path.
-Keycloak's `sub` is the user's id, not the username, which is why the gateway records it at sign-in
-even when the player claim is `preferred_username`. `scripts/oidc-keycloak-check.sh` (`make
-oidc-keycloak-check`) runs the whole cycle: sign-in, a second agent linked with a link code, an admin
-logout, and the OIDC agent's token getting 401 while the link code agent keeps working.
+session required* on; turn *Front channel logout* off, and check it, because nothing else warns
+you. With it on, Keycloak 26 ended the session (admin and player logout alike) but posted no logout
+token to the gateway, and the OIDC agent's token kept working. Keycloak's `sub` is the user's id, not the username, which is why the gateway
+records it at sign-in even when the player claim is `preferred_username`. Three ways of ending the
+session send the logout token, and `scripts/oidc-keycloak-check.sh` (`make oidc-keycloak-check`)
+proves each with `LOGOUT=`, for the confidential and the public client (`PUBLIC_CLIENT=1`):
+
+- `admin` (the default): an admin signs the user out
+  (`POST /admin/realms/<realm>/users/<id>/logout`).
+- `self`: the player opens `/realms/<realm>/protocol/openid-connect/logout` in the browser they
+  signed in with. With only the session cookie Keycloak asks "Do you want to log out?"; after the
+  confirmation it answers "You are logged out".
+- `self-hint`: the game sends the player to the same endpoint with `id_token_hint` and a
+  `post_logout_redirect_uri`, and Keycloak logs out without asking and redirects there. The gateway
+  never hands out the ID token it checks at sign-in, so the game needs its own ID token: its own
+  Keycloak client, signed in through single sign-on from the same browser session (no password
+  again). That client must list the redirect in *Valid post logout redirect URIs*
+  (`post.logout.redirect.uris`); the example realm's `game` client does.
+
+Any of the three ends the whole Keycloak session, so the gateway's client is logged out too, whichever
+client started it. Each run then checks the gateway log line (`grants_revoked` 1 and the session's
+`sid`), that the OIDC agent's token gets 401 while the link code agent of the same player keeps
+working, and that a forged logout token is refused.
 
 ## Secrets and key rotation
 
