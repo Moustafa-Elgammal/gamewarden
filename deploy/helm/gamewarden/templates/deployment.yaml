@@ -132,6 +132,10 @@ spec:
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: {{ .Values.otel.resourceAttributes | quote }}
             {{- end }}
+            {{- if .Values.otel.trustTraceparent }}
+            - name: GAMEWARDEN_OTEL_TRUST_TRACEPARENT
+              value: "true"
+            {{- end }}
             {{- end }}
           ports:
             - { name: http, containerPort: 8080, protocol: TCP }

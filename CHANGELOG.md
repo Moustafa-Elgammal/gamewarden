@@ -22,6 +22,7 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Helm value `otel.trustTraceparent` (default `false`) for `--otel-trust-traceparent`.
 - A Dart pet shop backend (`examples/pet-backend-dart`) on `dart:io`'s `HttpServer`. It checks
   calls with `examples/signing/dart`, used unchanged as a path dependency, so `crypto` is its only
   package. The image is a compiled executable on `scratch`. Tutorial 3 runs it.
