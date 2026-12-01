@@ -22,6 +22,7 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Helm value `config.clientGrace` (default `24h`) for `--client-grace`.
 - Distributed tracing with OpenTelemetry, off by default. `--otel`, or the standard
   `OTEL_EXPORTER_OTLP_ENDPOINT`, exports spans with OTLP over HTTP: a server span for `/mcp`
   and the dev API (joining an incoming `traceparent`), one `gamewarden.call` span per tool call
@@ -74,6 +75,12 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 - Tutorial 9 (Helm chart on kind) has been run end to end and passes on kind v0.33.0, Kubernetes
   v1.37.0 and Docker 29.9.3. It is verified against v0.2.0.
+
+### Fixed
+
+- `make licenses` works again. `segmentio/asm` v1.2.1 is MIT No Attribution, which go-licenses
+  reports as unknown. The script now reads that module's own license and accepts it only if it
+  really is MIT-0. The page also lists the OpenTelemetry modules now.
 
 ## [0.2.0] - 2026-11-30
 
