@@ -21,6 +21,7 @@ type Memory struct {
 	access  map[string]tokenEntry
 	refresh map[string]*refreshEntry
 	tickets map[string]*ticketEntry
+	links   map[string]OIDCLink // grant id to the OIDC account that consented
 }
 
 type ticketEntry struct {
@@ -57,7 +58,8 @@ func NewMemory(now func() time.Time) *Memory {
 		now = time.Now
 	}
 	return &Memory{now: now, clients: map[string]Client{}, codes: map[string]*codeEntry{},
-		grants: map[string]*grantEntry{}, access: map[string]tokenEntry{}, refresh: map[string]*refreshEntry{}, tickets: map[string]*ticketEntry{}}
+		grants: map[string]*grantEntry{}, access: map[string]tokenEntry{}, refresh: map[string]*refreshEntry{}, tickets: map[string]*ticketEntry{},
+		links: map[string]OIDCLink{}}
 }
 
 // PutTicket implements Store.
@@ -225,6 +227,44 @@ func (m *Memory) RevokeGrant(_ context.Context, tenant, player, grantID string) 
 	return nil
 }
 
+// LinkOIDC implements Store.
+func (m *Memory) LinkOIDC(_ context.Context, grantID string, l OIDCLink) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.liveGrant(grantID); !ok {
+		return ErrNotFound
+	}
+	m.links[grantID] = l
+	return nil
+}
+
+// RevokeOIDC implements Store.
+func (m *Memory) RevokeOIDC(_ context.Context, tenant, issuer, subject, session string) (int, error) {
+	if subject == "" && session == "" {
+		return 0, ErrNoIdentity
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for id, l := range m.links {
+		switch {
+		case l.Issuer != issuer:
+			continue
+		case subject != "" && l.Subject != subject:
+			continue
+		case subject == "" && l.Session != session:
+			continue
+		}
+		e, ok := m.grants[id]
+		if !ok || e.revoked || e.Tenant != tenant {
+			continue
+		}
+		e.revoked, e.revokedAt = true, m.now()
+		n++
+	}
+	return n, nil
+}
+
 // PutAccess implements Store.
 func (m *Memory) PutAccess(_ context.Context, hash, grantID string, expires time.Time) error {
 	m.mu.Lock()
@@ -323,6 +363,7 @@ func (m *Memory) Prune(_ context.Context) (int64, error) {
 	for id, g := range m.grants {
 		if g.revoked && !g.revokedAt.After(old) {
 			delete(m.grants, id)
+			delete(m.links, id) // like ON DELETE CASCADE, not counted
 			n++
 			// Tokens go with the grant, like ON DELETE CASCADE. They are not counted, as in Postgres.
 			for h, t := range m.access {

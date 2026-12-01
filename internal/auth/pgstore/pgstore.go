@@ -103,6 +103,16 @@ CREATE INDEX IF NOT EXISTS oauth_grants_client
   ON oauth_grants (client_id)
   WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS oauth_codes_client ON oauth_codes (client_id);
+CREATE TABLE IF NOT EXISTS oauth_grant_oidc (
+  grant_id  text PRIMARY KEY REFERENCES oauth_grants (id) ON DELETE CASCADE,
+  issuer    text NOT NULL,
+  subject   text NOT NULL,
+  session   text NOT NULL DEFAULT '',
+  linked_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS oauth_grant_oidc_subject ON oauth_grant_oidc (issuer, subject);
+CREATE INDEX IF NOT EXISTS oauth_grant_oidc_session ON oauth_grant_oidc (issuer, session)
+  WHERE session <> '';
 `
 
 // Store implements auth.Store on Postgres.
@@ -363,6 +373,40 @@ func (s *Store) RevokeGrant(ctx context.Context, tenant, player, grantID string)
 		return auth.ErrNotFound
 	}
 	return nil
+}
+
+// LinkOIDC implements auth.Store. The insert reads the grant in the same statement, so a link is
+// only ever made for a grant that exists and is active.
+func (s *Store) LinkOIDC(ctx context.Context, grantID string, l auth.OIDCLink) error {
+	tag, err := s.db.Exec(ctx, `INSERT INTO oauth_grant_oidc (grant_id, issuer, subject, session, linked_at)
+		SELECT id, $2, $3, $4, $5 FROM oauth_grants WHERE id = $1 AND revoked_at IS NULL
+		ON CONFLICT (grant_id) DO UPDATE SET issuer = EXCLUDED.issuer, subject = EXCLUDED.subject,
+		  session = EXCLUDED.session, linked_at = EXCLUDED.linked_at`,
+		grantID, l.Issuer, l.Subject, l.Session, s.now())
+	if err != nil {
+		return fmt.Errorf("auth pgstore: link oidc: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return auth.ErrNotFound
+	}
+	return nil
+}
+
+// RevokeOIDC implements auth.Store. One UPDATE, so the grants of one identity are revoked
+// together and a concurrent token lookup sees all of them revoked or none.
+func (s *Store) RevokeOIDC(ctx context.Context, tenant, issuer, subject, session string) (int, error) {
+	if subject == "" && session == "" {
+		return 0, auth.ErrNoIdentity
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE oauth_grants g SET revoked_at = $5
+		FROM oauth_grant_oidc l
+		WHERE l.grant_id = g.id AND g.tenant = $1 AND g.revoked_at IS NULL AND l.issuer = $2
+		  AND (($3 <> '' AND l.subject = $3) OR ($3 = '' AND l.session = $4))`,
+		tenant, issuer, subject, session, s.now())
+	if err != nil {
+		return 0, fmt.Errorf("auth pgstore: revoke oidc: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 // PutAccess implements auth.Store.
