@@ -30,6 +30,12 @@ one dev API call with a secret-looking argument. It prints each trace as a tree 
 the secret appears anywhere in Jaeger. The city backend verifies every signature, so a
 successful call also shows that the `traceparent` header does not break signing.
 
+Last, it walks a confirmation: `build_structure` (`confirm: true`) through the dev API, the
+player's approval, and the retried call, each in a trace of its own. It checks that the
+`gamewarden.confirm.approve` span links to the asking `gamewarden.call`, that the retried call's
+`gamewarden.confirm` span links to both, and that the confirmation id is nowhere in Jaeger. Jaeger
+shows span links as `FOLLOWS_FROM` references.
+
 Open <http://127.0.0.1:16686> and pick the service `gamewarden` to browse the same traces.
 
 Stop it with the same files:
