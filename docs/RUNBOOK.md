@@ -611,3 +611,26 @@ its own limits), `--mix tool=weight,...` (default `get_city_state=8,sell_resourc
 Denials such as `rate_limited` are counted by code and are not failures; the demo limits are low
 by design, so a high rate on one player shows them. Use many `--players` to measure throughput
 rather than limits. A soak should show flat memory and a flat p99; watch both on the dashboard.
+
+### Soak with the audit prune
+
+`AUDIT_RETENTION=1h AUDIT_SAMPLE=1 DURATION=4h scripts/soak.sh` measures the audit table under the
+hourly retention prune, the baseline of `docs/design/audit-partitioning.md`. `AUDIT_RETENTION` sets
+`--audit-retention` (`scripts/soak.audit-retention.yml`, or the batching writer's override with
+`AUDIT_QUEUE`), so the prune deletes an hour of rows from hour two on. `AUDIT_SAMPLE=1` turns on
+statement statistics and autovacuum logging in Postgres (`scripts/soak.audit-postgres.yml`) and runs
+`scripts/soak-audit-sample.sh`: table and index sizes, live and dead rows, autovacuums and per-minute
+`INSERT` and `DELETE` timings every 60 seconds, and the gateway's latency histogram every 10 seconds.
+At the end `scripts/soak-audit-report.py` prints the sizes by hour and each prune (rows, `DELETE`
+time, the vacuum after it, calls over 25 and 100 ms) to `soak-results/<time>/audit/report.md`.
+
+The `soak-audit` workflow (`.github/workflows/soak-audit.yml`) runs the same thing on a hosted runner,
+started by hand (at most 5 hours of load, the job limit is 6). The report lands in the job summary
+and the raw samples in an artifact.
+
+The baseline (3.5 hours, two prunes of about 360,000 rows each) and its decision are in the design
+note: the table levelled off at 224 MiB once the window was full, and the autovacuum after each prune
+removed every dead row within 36 seconds.
+
+`SOAK_PROJECT` (default `gamewarden-soak`), `GAMEWARDEN_HTTP_PORT` and `GAMEWARDEN_OPS_PORT` run a
+soak beside another stack, and `SOAK_COMPOSE_FILES` adds compose override files.
