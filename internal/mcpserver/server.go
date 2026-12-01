@@ -15,6 +15,7 @@ import (
 	"net/http"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
@@ -93,6 +94,9 @@ func newServer(svc *gateway.Service, p core.Principal, reqCtx context.Context) *
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			ctx, stop := joinCancel(ctx, reqCtx)
 			defer stop()
+			// The HTTP request's span (with tracing on) is the parent of the call's spans,
+			// whatever context the SDK hands the tool handler.
+			ctx = trace.ContextWithSpan(ctx, trace.SpanFromContext(reqCtx))
 			return toResult(svc.Call(ctx, p, name, req.Params.Arguments)), nil
 		})
 	}

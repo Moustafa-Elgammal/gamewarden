@@ -9,6 +9,14 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Distributed tracing with OpenTelemetry, off by default. `--otel`, or the standard
+  `OTEL_EXPORTER_OTLP_ENDPOINT`, exports spans with OTLP over HTTP: a server span for `/mcp`
+  and the dev API (joining an incoming `traceparent`), one `gamewarden.call` span per tool call
+  with a child per pipeline stage, a client span for the signed backend request (which carries
+  `traceparent`; the signature is unchanged) and a span for relay calls. Spans never hold
+  arguments, results or secrets; a test enforces it. New dependencies: `go.opentelemetry.io/otel`,
+  `otel/sdk` and `otel/exporters/otlp/otlptrace/otlptracehttp` (v1.47.0). The Helm chart has
+  optional `otel` values. `examples/tracing/` runs the stack with Jaeger.
 - Shared link code and registration limits. With `--redis-addr`, every gateway replica counts
   against one budget per client address, instead of one budget per replica. A limiter error fails
   closed with `503`. Without Redis nothing changes. New limiters must pass `limittest.Run`.

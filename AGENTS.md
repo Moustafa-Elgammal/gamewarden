@@ -77,7 +77,8 @@ transport is stateless on purpose: identity is resolved per request, never carri
 3. A failed backend call must release its reservation and must not start a cooldown.
 4. Policy store errors fail closed.
 5. Audit stores a hash of arguments, never the arguments.
-6. Dependencies are kept minimal (today: `go-sdk`, `goccy/go-yaml`, `go-redis`, `pgx`, `coder/websocket`). Adding one needs a reason in
+6. Dependencies are kept minimal (today: `go-sdk`, `goccy/go-yaml`, `go-redis`, `pgx`, `coder/websocket`,
+   `go-oidc` for OIDC sign-in, and OpenTelemetry for tracing, off by default). Adding one needs a reason in
    the PR and an entry in `docs/DECISIONS.md`, and ask first.
 7. Compatibility changes (manifest format, signed request, policy semantics) get an entry in
    `docs/DECISIONS.md` first.
