@@ -14,6 +14,10 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/tracing"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func server(t *testing.T) *httptest.Server {
@@ -119,6 +123,69 @@ func TestConfirmationEndpoints(t *testing.T) {
 	}
 	if code, _ := do(t, "POST", srv.URL+"/v1/confirmations/"+id+"/deny", "alice", ""); code != 409 {
 		t.Errorf("denying a consumed confirmation = %d, want 409", code)
+	}
+}
+
+// TestTracedApproval runs the confirmation flow through the dev API behind the tracing front
+// door: the approval gets a span under the route's server span, linked to the call that asked,
+// and the confirmation JSON never shows the stored span context.
+func TestTracedApproval(t *testing.T) {
+	be := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"built":true}`)) }))
+	defer be.Close()
+	m, err := manifest.Parse(strings.NewReader(`{"version":1,"tools":[
+	 {"name":"build","description":"Build.","tier":"medium","confirm":true,"http":{"method":"POST","url":"/build"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	store := confirm.NewMemory(nil)
+	svc := gateway.New(m, policy.NewMemory(policy.DefaultLimits, nil), connector.NewHTTP(be.URL, "k", []byte("s"), connector.AllowPrivate()),
+		&audit.Memory{}, gateway.WithConfirmations(store), gateway.WithTracerProvider(tp))
+	srv := httptest.NewServer(tracing.Handler(tp, New(svc, Config{Tenant: "demo", Confirmations: store})))
+	defer srv.Close()
+
+	if code, body := do(t, "POST", srv.URL+"/v1/tools/build/call", "alice", `{"arguments":{}}`); code != 422 {
+		t.Fatalf("call = %d %s", code, body)
+	}
+	var ask sdktrace.ReadOnlySpan
+	for _, s := range rec.Ended() {
+		if s.Name() == "gamewarden.call" {
+			ask = s
+		}
+	}
+	if ask == nil {
+		t.Fatal("no call span")
+	}
+	_, body := do(t, "GET", srv.URL+"/v1/confirmations", "alice", "")
+	if strings.Contains(body, ask.SpanContext().TraceID().String()) || strings.Contains(body, ask.SpanContext().SpanID().String()) ||
+		strings.Contains(body, "trace") {
+		t.Fatalf("the confirmation JSON shows the span context: %s", body)
+	}
+	var list struct {
+		C []struct{ ID string } `json:"confirmations"`
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil || len(list.C) != 1 {
+		t.Fatalf("decode: %v %s", err, body)
+	}
+	if code, body := do(t, "POST", srv.URL+"/v1/confirmations/"+list.C[0].ID+"/approve", "alice", ""); code != 200 {
+		t.Fatalf("approve = %d %s", code, body)
+	}
+	var approve, server sdktrace.ReadOnlySpan
+	for _, s := range rec.Ended() {
+		switch s.Name() {
+		case "gamewarden.confirm.approve":
+			approve = s
+		case "POST /v1/confirmations/{id}/approve":
+			server = s
+		}
+	}
+	if approve == nil || server == nil || approve.Parent().SpanID() != server.SpanContext().SpanID() {
+		t.Fatal("the approval span must be a child of the route's server span")
+	}
+	links := approve.Links()
+	if len(links) != 1 || links[0].SpanContext.SpanID() != ask.SpanContext().SpanID() || links[0].SpanContext.TraceID() != ask.SpanContext().TraceID() {
+		t.Fatalf("approval links = %+v, want the asking call", links)
 	}
 }
 

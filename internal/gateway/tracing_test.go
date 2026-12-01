@@ -45,6 +45,8 @@ const secretValue = "sk_live_SECRET7f3a9c0ffee" //nolint:gosec // a fake secret 
 type traceEnv struct {
 	svc    *Service
 	rec    *tracetest.SpanRecorder
+	tp     *sdktrace.TracerProvider
+	store  *confirm.Memory
 	status *int
 
 	mu   sync.Mutex
@@ -75,9 +77,10 @@ func newTraceEnv(t *testing.T, limits policy.Limits, backendURL string) *traceEn
 	}
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(e.rec))
 	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	e.tp, e.store = tp, confirm.NewMemory(nil)
 	e.svc = New(m, policy.NewMemory(limits, nil),
 		connector.NewHTTP(backendURL, "k1", secret, connector.AllowPrivate()), &audit.Memory{},
-		WithConfirmations(confirm.NewMemory(nil)), WithTracerProvider(tp))
+		WithConfirmations(e.store), WithTracerProvider(tp))
 	return e
 }
 
@@ -274,8 +277,40 @@ func TestSpansNeverHoldSecrets(t *testing.T) {
 		e.svc.Call(context.Background(), player, "get_state", json.RawMessage(get))
 		e.svc.Call(context.Background(), player, "sell_resource", json.RawMessage(sell))
 	}
-	e.svc.Call(context.Background(), player, "build", json.RawMessage(`{"note":"`+secretValue+`"}`))
 	e.svc.Call(context.Background(), player, "sell_resource", json.RawMessage(`{"resource":"`+secretValue+`"}`))
+
+	// A confirmation: asked, approved, retried; another asked and denied; decisions on an id
+	// that does not exist and on one in the wrong state. The approval spans may name the tool,
+	// tenant, player and outcome, never the confirmation id or the hash it is bound to (the audit
+	// log stores the hash of the raw arguments, which the call span carries; the whitespace here
+	// makes the two hashes differ, so the check means something).
+	var bound []string // confirmation ids and the hashes they are bound to
+	for i, approve := range []bool{true, false} {
+		note := fmt.Sprintf("%s-%d", secretValue, i)
+		raw := ` { "note" : "` + note + `" } `
+		ask := e.svc.Call(context.Background(), player, "build", json.RawMessage(raw))
+		if ask.Code != "confirmation_required" {
+			t.Fatalf("ask: %+v", ask)
+		}
+		id := idOf(t, ask)
+		digest := argsDigest(map[string]any{"note": note})
+		if digest == audit.HashArgs([]byte(raw)) {
+			t.Fatal("test setup: the confirmation hash must differ from the audit hash")
+		}
+		bound = append(bound, id, digest)
+		if err := decideTraced(e, id, approve); err != nil {
+			t.Fatal(err)
+		}
+		e.svc.Call(context.Background(), player, "build", json.RawMessage(raw))
+	}
+	_ = decideTraced(e, secretValue, true) // not found: the id must not reach a span
+	_ = decideTraced(e, bound[2], true)    // wrong state: a denied one cannot be approved
+	_ = decideTraced(e, bound[0], false)   // wrong state: consumed
+	for _, n := range []string{"gamewarden.confirm.approve", "gamewarden.confirm.deny"} {
+		if spanNamed(e.rec.Ended(), n) == nil {
+			t.Fatalf("no %s span", n)
+		}
+	}
 
 	dead := httptest.NewServer(http.NotFoundHandler())
 	deadURL := dead.URL
@@ -290,7 +325,7 @@ func TestSpansNeverHoldSecrets(t *testing.T) {
 		t.Fatalf("only %d spans recorded", len(spans))
 	}
 	e.mu.Lock()
-	forbidden := append([]string{secretValue}, e.seen...)
+	forbidden := append(append([]string{secretValue}, e.seen...), bound...)
 	e.mu.Unlock()
 	if len(forbidden) < 3 {
 		t.Fatal("the backend saw no signed requests")

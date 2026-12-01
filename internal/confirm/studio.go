@@ -1,7 +1,6 @@
 package confirm
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -46,8 +45,8 @@ func StudioHandler(cfg StudioConfig) http.Handler {
 	s := &studio{cfg: cfg, verifier: v}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/studio/confirmations", s.list)
-	mux.HandleFunc("POST /v1/studio/confirmations/{id}/approve", s.decide(Store.Approve))
-	mux.HandleFunc("POST /v1/studio/confirmations/{id}/deny", s.decide(Store.Deny))
+	mux.HandleFunc("POST /v1/studio/confirmations/{id}/approve", s.decide(true))
+	mux.HandleFunc("POST /v1/studio/confirmations/{id}/deny", s.decide(false))
 	return mux
 }
 
@@ -104,13 +103,13 @@ func (s *studio) list(w http.ResponseWriter, r *http.Request) {
 	studioJSON(w, http.StatusOK, map[string]any{"confirmations": out})
 }
 
-func (s *studio) decide(move func(Store, context.Context, core.Principal, string) error) http.HandlerFunc {
+func (s *studio) decide(approve bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.player(w, r)
 		if !ok {
 			return
 		}
-		err := move(s.cfg.Store, r.Context(), p, r.PathValue("id"))
+		err := Decide(r.Context(), s.cfg.Store, p, r.PathValue("id"), approve)
 		switch {
 		case err == nil:
 			w.Header().Set("Cache-Control", "no-store")

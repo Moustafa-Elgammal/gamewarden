@@ -21,7 +21,11 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/tracing"
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 const (
@@ -61,7 +65,7 @@ func newHandler(store confirm.Store, c *clock) http.Handler {
 
 func mustGate(t *testing.T, s confirm.Store, p core.Principal, tool string) string {
 	t.Helper()
-	g, err := s.Gate(context.Background(), p, tool, "sha-"+tool)
+	g, err := s.Gate(context.Background(), p, tool, "sha-"+tool, "")
 	if err != nil || g.Status != confirm.StatusCreated {
 		t.Fatalf("gate: %+v %v", g, err)
 	}
@@ -180,16 +184,63 @@ func TestApproveThenGateClaims(t *testing.T) {
 	if rec := do(t, h, clk.now(), "POST", "/v1/studio/confirmations/"+id+"/approve", "bob"); rec.Code != 404 {
 		t.Fatal(rec.Code)
 	}
-	g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build")
+	g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build", "")
 	if g.Status != confirm.StatusPending {
 		t.Fatalf("still pending expected, got %v", g.Status)
 	}
 	if rec := do(t, h, clk.now(), "POST", "/v1/studio/confirmations/"+id+"/approve", "alice"); rec.Code != 204 {
 		t.Fatal(rec.Code)
 	}
-	g, _ = store.Gate(context.Background(), pr("alice"), "build", "sha-build")
+	g, _ = store.Gate(context.Background(), pr("alice"), "build", "sha-build", "")
 	if g.Status != confirm.StatusClaimed || g.ID != id {
 		t.Fatalf("want claimed %s, got %+v", id, g)
+	}
+}
+
+// TestStudioDecisionsAreTraced: behind the tracing front door, a studio-signed deny gets a
+// gamewarden.confirm.deny span linked to the asking span and its span context is stored as the
+// decision; the studio list never shows either.
+func TestStudioDecisionsAreTraced(t *testing.T) {
+	clk := newClock()
+	store := confirm.NewMemory(clk.now)
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	h := tracing.Handler(tp, newHandler(store, clk))
+
+	_, asker := tp.Tracer(tracing.Name).Start(context.Background(), "gamewarden.call")
+	askTP := tracing.RecordingTraceparent(asker)
+	asker.End()
+	g, err := store.Gate(context.Background(), pr("alice"), "build", "sha-build", askTP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := do(t, h, clk.now(), "GET", "/v1/studio/confirmations", "alice")
+	if list.Code != 200 || strings.Contains(list.Body.String(), asker.SpanContext().TraceID().String()) || strings.Contains(list.Body.String(), "trace") {
+		t.Fatalf("list = %d %s", list.Code, list.Body)
+	}
+	if r := do(t, h, clk.now(), "POST", "/v1/studio/confirmations/"+g.ID+"/deny", "alice"); r.Code != 204 {
+		t.Fatal(r.Code)
+	}
+	var deny sdktrace.ReadOnlySpan
+	for _, s := range rec.Ended() {
+		if s.Name() == "gamewarden.confirm.deny" {
+			deny = s
+		}
+	}
+	if deny == nil {
+		t.Fatal("no gamewarden.confirm.deny span")
+	}
+	if l := deny.Links(); len(l) != 1 || l[0].SpanContext.SpanID() != asker.SpanContext().SpanID() {
+		t.Fatalf("deny links = %+v", l)
+	}
+	for _, kv := range deny.Attributes() {
+		if v := kv.Value.String(); strings.Contains(v, g.ID) || strings.Contains(v, "sha-build") {
+			t.Errorf("deny span attribute %s holds the id or the hash: %q", kv.Key, v)
+		}
+	}
+	d, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build", "")
+	if d.Status != confirm.StatusDenied || d.DecisionTrace != tracing.Traceparent(deny.SpanContext()) {
+		t.Fatalf("gate = %+v, want denied with the deny span as the decision", d)
 	}
 }
 
@@ -201,7 +252,7 @@ func TestDenyThenGateDenied(t *testing.T) {
 	if rec := do(t, h, clk.now(), "POST", "/v1/studio/confirmations/"+id+"/deny", "alice"); rec.Code != 204 {
 		t.Fatal(rec.Code)
 	}
-	g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build")
+	g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build", "")
 	if g.Status != confirm.StatusDenied {
 		t.Fatalf("want denied, got %v", g.Status)
 	}
@@ -273,7 +324,7 @@ func TestSignatureFailures(t *testing.T) {
 			if rec.Header().Get("Cache-Control") != "no-store" {
 				t.Error("missing no-store")
 			}
-			g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build")
+			g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build", "")
 			if g.Status != confirm.StatusPending {
 				t.Fatalf("a rejected request changed state: %v", g.Status)
 			}
@@ -318,8 +369,12 @@ var errBoom = errors.New("boom")
 func (failStore) Pending(context.Context, core.Principal) ([]confirm.Confirmation, error) {
 	return nil, errBoom
 }
-func (failStore) Approve(context.Context, core.Principal, string) error { return errBoom }
-func (failStore) Deny(context.Context, core.Principal, string) error    { return errBoom }
+func (failStore) Approve(context.Context, core.Principal, string, string) (confirm.Confirmation, error) {
+	return confirm.Confirmation{}, errBoom
+}
+func (failStore) Deny(context.Context, core.Principal, string, string) (confirm.Confirmation, error) {
+	return confirm.Confirmation{}, errBoom
+}
 
 func TestStoreFailureIs503(t *testing.T) {
 	clk := newClock()
@@ -469,7 +524,7 @@ func TestReplayedDecisionsAreRefused(t *testing.T) {
 	if c := send(h, signedFor(id, "deny", "approve-1"), id, "deny"); c != 401 {
 		t.Fatalf("deny with a used key: %d", c)
 	}
-	g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build")
+	g, _ := store.Gate(context.Background(), pr("alice"), "build", "sha-build", "")
 	if g.Status != confirm.StatusClaimed || g.ID != id {
 		t.Fatalf("approval did not survive: %+v", g)
 	}

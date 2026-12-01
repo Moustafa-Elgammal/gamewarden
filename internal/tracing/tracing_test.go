@@ -10,6 +10,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestEnabled(t *testing.T) {
@@ -189,5 +190,53 @@ func TestHandlerDoesNotTrustIncomingTraceByDefault(t *testing.T) {
 				t.Fatalf("links = %v, want one link to the caller's span", links)
 			}
 		})
+	}
+}
+
+func TestTraceparentRoundTripsIntoALink(t *testing.T) {
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	_, asker := tp.Tracer(Name).Start(context.Background(), "ask")
+	tpv := RecordingTraceparent(asker)
+	asker.End()
+	want := "00-" + asker.SpanContext().TraceID().String() + "-" + asker.SpanContext().SpanID().String() + "-01"
+	if tpv != want {
+		t.Fatalf("traceparent = %q, want %q", tpv, want)
+	}
+
+	_, later := tp.Tracer(Name).Start(context.Background(), "later")
+	AddLink(later, tpv, LinkAsk)
+	AddLink(later, "", LinkDecision)                 // nothing stored: no link
+	AddLink(later, "00-garbage-ff-01", LinkDecision) // malformed: no link
+	AddLink(later, "00-00000000000000000000000000000000-0000000000000000-01", LinkDecision)
+	later.End()
+	links := rec.Ended()[1].Links()
+	if len(links) != 1 || links[0].SpanContext.SpanID() != asker.SpanContext().SpanID() ||
+		links[0].SpanContext.TraceID() != asker.SpanContext().TraceID() || !links[0].SpanContext.IsSampled() {
+		t.Fatalf("links = %+v, want one link to the asking span", links)
+	}
+	if a := links[0].Attributes; len(a) != 1 || a[0].Key != AttrLink || a[0].Value.AsString() != LinkAsk {
+		t.Fatalf("link attributes = %v", a)
+	}
+}
+
+// With the no-op tracer or a sampled-out span nothing is computed to be stored.
+func TestRecordingTraceparentIsEmptyWhenNotRecording(t *testing.T) {
+	remote := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}, TraceFlags: trace.FlagsSampled})
+	ctx := trace.ContextWithRemoteSpanContext(context.Background(), remote)
+	_, noopSpan := noop.NewTracerProvider().Tracer(Name).Start(ctx, "x") // carries the remote context, records nothing
+	if !noopSpan.SpanContext().IsValid() {
+		t.Fatal("test setup: the no-op span should carry the parent context")
+	}
+	never := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample()))
+	_, dropped := never.Tracer(Name).Start(context.Background(), "x")
+	for name, s := range map[string]trace.Span{"no-op": noopSpan, "sampled out": dropped} {
+		if got := RecordingTraceparent(s); got != "" {
+			t.Errorf("%s: traceparent = %q, want empty", name, got)
+		}
+		AddLink(s, "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", LinkAsk) // must not panic
+	}
+	if Traceparent(trace.SpanContext{}) != "" {
+		t.Error("an invalid span context must give an empty traceparent")
 	}
 }

@@ -43,6 +43,11 @@ type Confirmation struct {
 	State     State     `json:"state"`
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// AskTrace is the W3C traceparent of the call that asked, and DecisionTrace the one of the
+	// latest approve or deny. Empty unless tracing recorded those spans. Only tracing reads
+	// them, so they never appear in JSON (DECISIONS.md, "Confirmation traces are linked").
+	AskTrace      string `json:"-"`
+	DecisionTrace string `json:"-"`
 }
 
 // Status is what the gateway learns from Gate.
@@ -73,6 +78,10 @@ type Gate struct {
 	Status    Status
 	ID        string
 	ExpiresAt time.Time
+	// AskTrace and DecisionTrace are the stored traceparents of the confirmation, so the
+	// gateway can link the retried call to the call that asked and to the decision.
+	AskTrace      string
+	DecisionTrace string
 }
 
 // Errors from Approve and Deny.
@@ -88,17 +97,20 @@ var (
 // across processes for shared stores.
 type Store interface {
 	// Gate checks a call. It atomically claims an approved confirmation, reports a
-	// waiting, denied or in-use one, or creates a pending one.
-	Gate(ctx context.Context, p core.Principal, tool, argsSHA string) (Gate, error)
+	// waiting, denied or in-use one, or creates a pending one. askTrace is the traceparent of
+	// the asking call, kept only when a confirmation is created ("" stores nothing).
+	Gate(ctx context.Context, p core.Principal, tool, argsSHA, askTrace string) (Gate, error)
 	// Settle finishes a claim: ok consumes it, a failed call returns it to approved.
 	// Settling something that is not claimed is a no-op.
 	Settle(ctx context.Context, id string, ok bool) error
 	// Approve moves a pending confirmation to approved. Only the owning player can.
-	// Approving an approved one is a no-op.
-	Approve(ctx context.Context, p core.Principal, id string) error
+	// Approving an approved one is a no-op. On success it returns the confirmation.
+	// decisionTrace is the traceparent of the approving span, kept with the move ("" stores
+	// nothing); a no-op keeps the one already stored.
+	Approve(ctx context.Context, p core.Principal, id, decisionTrace string) (Confirmation, error)
 	// Deny moves a pending or approved confirmation to denied. Only the owning player can.
-	// Denying a denied one is a no-op.
-	Deny(ctx context.Context, p core.Principal, id string) error
+	// Denying a denied one is a no-op. Otherwise it works like Approve.
+	Deny(ctx context.Context, p core.Principal, id, decisionTrace string) (Confirmation, error)
 	// Pending lists the player's live pending confirmations, oldest first.
 	Pending(ctx context.Context, p core.Principal) ([]Confirmation, error)
 }
