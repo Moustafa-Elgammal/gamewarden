@@ -188,16 +188,21 @@ messages, Go error text, request paths and queries, headers, tokens, tickets, si
 idempotency keys, confirmation ids or secrets. Treat traces as personal data anyway: the player
 id is in them, so give the tracing backend the same retention and access rules as the audit log.
 
-**Joining traces.** An incoming W3C `traceparent` on `/mcp` or the dev API becomes the parent,
-so an agent host that traces can see the gateway inside its own trace. `tracestate` and
-`baggage` are dropped. Calls to your backend carry `traceparent` (only that header); the request
+**Joining traces.** Agents are untrusted, so by default an incoming W3C `traceparent` on `/mcp`
+or the dev API does not become the parent. Each request starts a new trace with the gateway's own
+trace id, and its server span carries a link to the caller's span, so a tracing backend can still
+connect the two. With `--otel-trust-traceparent` (or `GAMEWARDEN_OTEL_TRUST_TRACEPARENT=true`) the
+incoming `traceparent` is the parent instead, so an agent host that traces sees the gateway inside
+its own trace. Turn it on only when every caller is trusted, for example an agent host you run in
+front of the gateway. `tracestate` and `baggage` are always dropped. Calls to your backend carry `traceparent` (only that header); the request
 signature does not cover it and verifies as before, so a backend that traces can continue the
 trace. Relay calls do not send trace context to the game client.
 
-**Sampling.** The SDK default, `parentbased_always_on`, records every call and follows the
-sampled flag of the incoming `traceparent`. The agent sets that flag, so with a parent based
-sampler an agent can make all of its calls traced. In production use `traceidratio` with a small
-ratio (0.01 to 0.1): it decides by trace id alone and ignores the caller's flag. Spans are
+**Sampling.** The SDK default, `parentbased_always_on`, records every call. In production use
+`traceidratio` (or `parentbased_traceidratio`) with a small ratio, 0.01 to 0.1. By default the
+gateway picks its own trace ids, so the caller can neither set the sampled flag nor choose a trace
+id that falls inside the ratio. With `--otel-trust-traceparent` the caller does both: only trust
+callers you run. Spans are
 batched and exported off the call path, and a full export queue drops spans, not calls.
 
 To try it locally with Jaeger, see `examples/tracing/README.md`.

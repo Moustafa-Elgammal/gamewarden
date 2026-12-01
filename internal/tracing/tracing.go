@@ -125,18 +125,46 @@ func Method(m string) string {
 	return "_OTHER"
 }
 
+// HandlerOption configures Handler.
+type HandlerOption func(*handlerConfig)
+
+type handlerConfig struct{ trust bool }
+
+// TrustTraceparent makes an incoming traceparent the parent of the server span, so the gateway's
+// spans join the caller's trace and the caller's sampled flag decides whether they are recorded.
+// Use it only when the callers are trusted, for example an agent host you run in front of the
+// gateway. Without it, a caller could force every one of its requests to be traced.
+func TrustTraceparent() HandlerOption { return func(c *handlerConfig) { c.trust = true } }
+
 // Handler wraps a front door with a server span named "<method> <route>". The route is the
 // ServeMux pattern that served the request (for example "/mcp" or "/v1/tools/{name}/call"),
 // never the request path, which can carry names and ids; with no pattern it is "unmatched".
-// An incoming traceparent becomes the parent. The span records the method, the route and the
-// status code, and a 5xx sets the error status.
-func Handler(tp trace.TracerProvider, next http.Handler) http.Handler {
+//
+// By default the callers are untrusted (agents): an incoming traceparent does not become the
+// parent. The server span starts a new trace, so the gateway's own sampler decides, and it
+// carries a link to the caller's span, so the two traces can still be joined in a backend. With
+// TrustTraceparent the incoming traceparent is the parent instead. The span records the method,
+// the route and the status code, and a 5xx sets the error status.
+func Handler(tp trace.TracerProvider, next http.Handler, opts ...HandlerOption) http.Handler {
+	var cfg handlerConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
 	tr := tp.Tracer(Name)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method := Method(r.Method)
-		ctx, span := tr.Start(Extract(r.Context(), r.Header), method,
+		start := []trace.SpanStartOption{
 			trace.WithSpanKind(trace.SpanKindServer),
-			trace.WithAttributes(attribute.String("http.request.method", method)))
+			trace.WithAttributes(attribute.String("http.request.method", method)),
+		}
+		parent := r.Context()
+		if remote := Extract(r.Context(), r.Header); cfg.trust {
+			parent = remote
+		} else if sc := trace.SpanContextFromContext(remote); sc.IsValid() {
+			// A new root: the caller's trace id and sampled flag decide nothing here.
+			start = append(start, trace.WithNewRoot(), trace.WithLinks(trace.Link{SpanContext: sc}))
+		}
+		ctx, span := tr.Start(parent, method, start...)
 		defer span.End()
 		sw := &statusWriter{ResponseWriter: w}
 		r2 := r.WithContext(ctx)

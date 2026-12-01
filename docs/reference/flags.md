@@ -40,6 +40,7 @@ The gateway server.
 | `--oidc-scopes` | string | `openid` | scopes requested from the identity provider, space or comma separated (openid is always included) |
 | `--ops-addr` | string | `127.0.0.1:9090` | listen address for /healthz, /readyz and /metrics. Keep it off public networks (empty disables) |
 | `--otel` | bool | false | export traces with OTLP over HTTP (default endpoint http://localhost:4318). Also on when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set; OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none keep it off. The standard OTEL_* variables configure the rest (OTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG). Spans never hold arguments, results or secrets |
+| `--otel-trust-traceparent` | bool | `false`, or `true` when `GAMEWARDEN_OTEL_TRUST_TRACEPARENT=true` | join the trace of an incoming traceparent on /mcp and the dev API, and let its sampled flag decide. Only for trusted callers, such as an agent host you run: otherwise any agent could force its calls to be traced. Off: each request starts a new trace that links to the caller's span |
 | `--postgres-max-conns` | int | 0 | most Postgres connections the pool opens (0 keeps the driver default, the larger of 4 and the CPU count; a pool_max_conns in the URL is used when this is 0) |
 | `--postgres-min-conns` | int | 0 | Postgres connections kept open when idle (0 keeps the driver default of none; a pool_min_conns in the URL is used when this is 0) |
 | `--postgres-url` | string | from `GAMEWARDEN_POSTGRES_URL` | Postgres URL for player confirmations (default: in-memory, single process) |
@@ -62,6 +63,7 @@ Environment variables:
 |---|---|
 | `GAMEWARDEN_ADMIN_SECRET` | Secret of the admin key (`--admin-key-id`) that signs manifest and admin activity calls. Without it, and without `--admin-keys-file`, those endpoints are not mounted. Must differ from the signing secret. |
 | `GAMEWARDEN_MAX_SCOPE` | Default of `--max-scope`. |
+| `GAMEWARDEN_OTEL_TRUST_TRACEPARENT` | `true` turns on `--otel-trust-traceparent`. Only for trusted callers. |
 | `GAMEWARDEN_POSTGRES_URL` | Default of `--postgres-url`. |
 | `GAMEWARDEN_REDIS_ADDR` | Default of `--redis-addr`. |
 | `GAMEWARDEN_RELAY_ALLOWED_ORIGINS` | Default of `--relay-allowed-origins`. |

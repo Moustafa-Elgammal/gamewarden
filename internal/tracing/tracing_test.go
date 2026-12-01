@@ -48,7 +48,7 @@ func TestHandlerJoinsIncomingTrace(t *testing.T) {
 		w.WriteHeader(http.StatusTeapot)
 	})
 	inner.HandleFunc("GET /boom", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
-	srv := httptest.NewServer(Handler(tp, inner))
+	srv := httptest.NewServer(Handler(tp, inner, TrustTraceparent()))
 	defer srv.Close()
 
 	req, _ := http.NewRequest("POST", srv.URL+"/v1/tools/secret-tool-name/call?x=1", nil)
@@ -140,5 +140,54 @@ func TestInjectWritesTraceparentOnly(t *testing.T) {
 	Inject(trace.ContextWithSpanContext(context.Background(), sc), h)
 	if len(h) != 1 || h.Get("traceparent") != "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" {
 		t.Fatalf("headers = %v", h)
+	}
+}
+
+// By default callers are untrusted: a traceparent with the sampled flag set does not make the
+// gateway join the caller's trace or trust its sampling decision. The server span starts a new
+// trace under the gateway's own sampler and links to the caller's span instead.
+func TestHandlerDoesNotTrustIncomingTraceByDefault(t *testing.T) {
+	const callerTrace, callerSpan = "4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7"
+	cases := []struct {
+		name        string
+		sampler     sdktrace.Sampler
+		wantSpans   int
+		traceparent string
+	}{
+		// The caller asks for sampling (flag 01), the gateway samples nothing: no span.
+		{"caller cannot force sampling", sdktrace.ParentBased(sdktrace.NeverSample()), 0, "00-" + callerTrace + "-" + callerSpan + "-01"},
+		// The gateway samples everything: a span in a new trace, linked to the caller.
+		{"new root linked to the caller", sdktrace.ParentBased(sdktrace.AlwaysSample()), 1, "00-" + callerTrace + "-" + callerSpan + "-00"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := tracetest.NewSpanRecorder()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec), sdktrace.WithSampler(tc.sampler))
+			defer func() { _ = tp.Shutdown(context.Background()) }()
+			srv := httptest.NewServer(Handler(tp, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {})))
+			defer srv.Close()
+			req, _ := http.NewRequest("POST", srv.URL+"/mcp", nil)
+			req.Header.Set("traceparent", tc.traceparent)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			spans := rec.Ended()
+			if len(spans) != tc.wantSpans {
+				t.Fatalf("spans = %d, want %d", len(spans), tc.wantSpans)
+			}
+			if tc.wantSpans == 0 {
+				return
+			}
+			s := spans[0]
+			if s.SpanContext().TraceID().String() == callerTrace || s.Parent().IsValid() {
+				t.Fatalf("the span joined the caller's trace (trace %s, parent %v); it must be a new root", s.SpanContext().TraceID(), s.Parent())
+			}
+			links := s.Links()
+			if len(links) != 1 || links[0].SpanContext.TraceID().String() != callerTrace || links[0].SpanContext.SpanID().String() != callerSpan {
+				t.Fatalf("links = %v, want one link to the caller's span", links)
+			}
+		})
 	}
 }

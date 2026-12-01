@@ -25,13 +25,14 @@ var flagTypes = map[string]string{
 }
 
 var envText = map[string]string{ //nolint:gosec // names of secrets, not secrets
-	"GAMEWARDEN_SIGNING_SECRET":        "Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`).",
-	"GAMEWARDEN_ADMIN_SECRET":          "Secret of the admin key (`--admin-key-id`) that signs manifest and admin activity calls. Without it, and without `--admin-keys-file`, those endpoints are not mounted. Must differ from the signing secret.",
-	"GAMEWARDEN_RELAY_SECRET":          "Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`.",
-	"GAMEWARDEN_POSTGRES_URL":          "Default of `--postgres-url`.",
-	"GAMEWARDEN_REDIS_ADDR":            "Default of `--redis-addr`.",
-	"GAMEWARDEN_MAX_SCOPE":             "Default of `--max-scope`.",
-	"GAMEWARDEN_RELAY_ALLOWED_ORIGINS": "Default of `--relay-allowed-origins`.",
+	"GAMEWARDEN_SIGNING_SECRET":         "Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`).",
+	"GAMEWARDEN_ADMIN_SECRET":           "Secret of the admin key (`--admin-key-id`) that signs manifest and admin activity calls. Without it, and without `--admin-keys-file`, those endpoints are not mounted. Must differ from the signing secret.",
+	"GAMEWARDEN_RELAY_SECRET":           "Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`.",
+	"GAMEWARDEN_POSTGRES_URL":           "Default of `--postgres-url`.",
+	"GAMEWARDEN_REDIS_ADDR":             "Default of `--redis-addr`.",
+	"GAMEWARDEN_MAX_SCOPE":              "Default of `--max-scope`.",
+	"GAMEWARDEN_RELAY_ALLOWED_ORIGINS":  "Default of `--relay-allowed-origins`.",
+	"GAMEWARDEN_OTEL_TRUST_TRACEPARENT": "`true` turns on `--otel-trust-traceparent`. Only for trusted callers.",
 }
 
 var ctlText = map[string]string{
@@ -187,7 +188,8 @@ func strLit(e ast.Expr) (string, bool) {
 var durationUnits = map[string]string{"Second": "s", "Minute": "m", "Hour": "h", "Millisecond": "ms"}
 
 // renderDefault prints a flag default the way a reader expects: literals as they are,
-// `N*time.Unit` as a duration, and os.Getenv("X") as the variable that supplies it.
+// `N*time.Unit` as a duration, os.Getenv("X") as the variable that supplies it, and
+// os.Getenv("X") == "v" as a bool the variable turns on.
 func renderDefault(e ast.Expr) (string, error) {
 	switch e := e.(type) {
 	case *ast.BasicLit:
@@ -203,6 +205,14 @@ func renderDefault(e ast.Expr) (string, error) {
 			return e.Name, nil
 		}
 	case *ast.BinaryExpr:
+		// os.Getenv("X") == "v": a bool flag the variable can turn on.
+		if e.Op == token.EQL {
+			if env, ok := getenvName(e.X); ok {
+				if v, ok := strLit(e.Y); ok {
+					return "`false`, or `true` when `" + env + "=" + v + "`", nil
+				}
+			}
+		}
 		n, ok1 := e.X.(*ast.BasicLit)
 		sel, ok2 := e.Y.(*ast.SelectorExpr)
 		if e.Op == token.MUL && ok1 && ok2 {
@@ -220,6 +230,22 @@ func renderDefault(e ast.Expr) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("cannot render the default value, extend docgen/flags.go")
+}
+
+// getenvName returns X for the expression os.Getenv("X").
+func getenvName(e ast.Expr) (string, bool) {
+	call, ok := e.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return "", false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "os" || sel.Sel.Name != "Getenv" {
+		return "", false
+	}
+	return strLit(call.Args[0])
 }
 
 // repoRoot finds the directory holding go.mod, walking up from dir.

@@ -285,6 +285,7 @@ func main() {
 		oidcHTTP      = flag.Bool("oidc-allow-insecure-http", false, "DEV ONLY: allow an http issuer on a loopback address, for a local identity provider")
 		maxBody       = flag.Int64("max-body", 1048576, "largest request body in bytes. OAuth and studio endpoints keep their lower caps, manifest upload its own")
 		redisAddr     = flag.String("redis-addr", os.Getenv("GAMEWARDEN_REDIS_ADDR"), "Redis address for the shared policy store (default: in-memory, single process)")
+		otelTrust     = flag.Bool("otel-trust-traceparent", os.Getenv("GAMEWARDEN_OTEL_TRUST_TRACEPARENT") == "true", "join the trace of an incoming traceparent on /mcp and the dev API, and let its sampled flag decide. Only for trusted callers, such as an agent host you run: otherwise any agent could force its calls to be traced. Off: each request starts a new trace that links to the caller's span")
 		otelOn        = flag.Bool("otel", false, "export traces with OTLP over HTTP (default endpoint http://localhost:4318). Also on when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set; OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none keep it off. The standard OTEL_* variables configure the rest (OTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG). Spans never hold arguments, results or secrets")
 	)
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -317,8 +318,12 @@ func main() {
 			}
 		}()
 		tp = sdk
-		traceHTTP = func(h http.Handler) http.Handler { return tracing.Handler(tp, h) }
-		log.Info("tracing", "enabled", true, "exporter", "otlp/http", "note", "spans carry tool, tier, tenant, player, outcome and argument hash only")
+		var opts []tracing.HandlerOption
+		if *otelTrust {
+			opts = append(opts, tracing.TrustTraceparent())
+		}
+		traceHTTP = func(h http.Handler) http.Handler { return tracing.Handler(tp, h, opts...) }
+		log.Info("tracing", "enabled", true, "exporter", "otlp/http", "trust_traceparent", *otelTrust, "note", "spans carry tool, tier, tenant, player, outcome and argument hash only")
 	}
 
 	secret := os.Getenv("GAMEWARDEN_SIGNING_SECRET")

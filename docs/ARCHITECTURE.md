@@ -54,7 +54,7 @@ Off by default. With `--otel` or an `OTEL_EXPORTER_OTLP_ENDPOINT`, the gateway e
 OpenTelemetry spans over OTLP/HTTP (`internal/tracing`). One trace per tool call:
 
 ```text
-POST /mcp                      server span; joins an incoming W3C traceparent
+POST /mcp                      server span; links to an incoming traceparent (joins it with --otel-trust-traceparent)
   gamewarden.call              tool, tier, tenant, player, args_sha256, outcome, code
     gamewarden.admit
     gamewarden.validate

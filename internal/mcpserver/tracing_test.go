@@ -41,7 +41,7 @@ func TestMCPCallJoinsIncomingTrace(t *testing.T) {
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 	svc := gateway.New(m, policy.NewMemory(policy.DefaultLimits, nil), &fakeConn{}, &audit.Memory{}, gateway.WithTracerProvider(tp))
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", tracing.Handler(tp, Handler(svc, DevAuth("t"))))
+	mux.Handle("/mcp", tracing.Handler(tp, Handler(svc, DevAuth("t")), tracing.TrustTraceparent()))
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
