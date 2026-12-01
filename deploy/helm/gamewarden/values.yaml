@@ -58,10 +58,14 @@ oidc:
 otel:
   endpoint: ""              # for example http://otel-collector.observability.svc:4318
   serviceName: gamewarden
-  # traceidratio decides by trace id only, so an agent cannot force sampling with its traceparent.
+  # The gateway picks its own trace ids (an agent's traceparent is only linked, never joined), so
+  # traceidratio samples a fixed share that callers cannot steer.
   sampler: traceidratio
   samplerArg: "0.05"
   resourceAttributes: ""    # for example deployment.environment=prod
+  # Join the trace of an incoming traceparent (--otel-trust-traceparent). Only when every caller is
+  # trusted, such as an agent host you run: otherwise an agent could force its calls to be traced.
+  trustTraceparent: false
 
 # Seed manifest, used only when the manifest store has no active version. After that the store
 # (uploads through /v1/studio/manifest) is the source of truth. Give the manifest inline, or
