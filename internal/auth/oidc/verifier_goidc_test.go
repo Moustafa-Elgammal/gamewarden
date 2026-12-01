@@ -310,16 +310,41 @@ func TestKeyRotation(t *testing.T) {
 	}
 
 	// The provider rotates. A token with an unknown kid makes the verifier fetch the JWKS again.
+	//
+	// go-oidc's RemoteKeySet.keysFromRemote releases the waiting Verify before it clears its
+	// in-flight marker and stores the new keys in its cache. So right after any fetch, a Verify
+	// can briefly join the finished fetch and get the previous key set, or read a cache that does
+	// not hold the new keys yet. Both last only a moment, so the two checks below allow up to a
+	// second: long enough for that moment, far too short to hide a cache that is never replaced.
+	// In production the effect is at most one failed sign-in at the instant of a rotation.
 	p.publish(newKey.pub)
-	if _, err := v.Verify(ctx, newKey.mint(t, goodClaims(p.srv.URL, "n")), "n"); err != nil {
-		t.Fatalf("new key after rotation: %v", err)
+	fresh := newKey.mint(t, goodClaims(p.srv.URL, "n"))
+	deadline := time.Now().Add(time.Second)
+	for {
+		_, err := v.Verify(ctx, fresh, "n")
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("new key after rotation, still refused after a second: %v", err)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	if p.hits() <= before {
 		t.Error("the JWKS was not refetched for an unknown kid")
 	}
-	// The retired key no longer verifies once the provider stopped publishing it.
-	if _, err := v.Verify(ctx, oldKey.mint(t, goodClaims(p.srv.URL, "n")), "n"); err == nil {
-		t.Error("a token signed by a retired key is still accepted")
+	// The retired key no longer verifies once the refreshed key set is cached (same moment as
+	// above: if it is still accepted after a second, the cache is not being replaced).
+	retired := oldKey.mint(t, goodClaims(p.srv.URL, "n"))
+	deadline = time.Now().Add(time.Second)
+	for {
+		if _, err := v.Verify(ctx, retired, "n"); err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a token signed by a retired key is still accepted a second after the rotation")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
