@@ -44,7 +44,7 @@ installed from git is read only, and Unity ignores files without one.
 
 1. In the Package Manager, choose "Install package from git URL" and enter
    `https://github.com/Moustafa-Elgammal/gamewarden.git?path=examples/unity-relay-client` (add
-   `#v0.2.0` or another tag to pin a version). Or use "Install package from disk" on a checkout, or
+   `#v0.3.0` or another tag to pin a version). Or use "Install package from disk" on a checkout, or
    copy `Runtime/` into `Assets/`. To try the sample, select the package and import "Basic".
 2. The client uses Newtonsoft.Json, which Unity ships as `com.unity.nuget.newtonsoft-json`.
    `package.json` declares it, so the Package Manager installs it with the client. If you copy

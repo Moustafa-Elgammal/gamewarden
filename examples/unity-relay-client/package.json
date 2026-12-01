@@ -1,7 +1,7 @@
 {
   "name": "com.gamewarden.relay-client",
   "displayName": "gamewarden Relay Client",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "unity": "2021.3",
   "description": "A reference client for the gamewarden relay: a game opens a WebSocket to the gateway and answers the tool calls an AI agent makes for the player. Plain C# with Newtonsoft.Json, no engine references. The Basic sample runs in the Unity 6.3 editor, in Mono and IL2CPP macOS players and in a WebGL player.",
   "dependencies": { "com.unity.nuget.newtonsoft-json": "3.2.1" },

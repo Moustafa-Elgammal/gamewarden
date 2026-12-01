@@ -7,6 +7,16 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
+Running several gateway replicas is now safe: the studio replay cache, the link code and
+registration limits, and the OAuth client cap are shared through Redis or Postgres. Distributed
+tracing with OpenTelemetry (off by default, hardened so agents cannot steer sampling), OIDC
+back-channel logout (a player's agents are revoked when their identity provider session ends), and
+the Unity relay client in WebGL players. Signature verifiers in eleven languages and pet shop
+backends in ten. Studio-facing changes: `--max-clients` now counts live clients across replicas,
+and the Unity client's default name is 0.3. No manifest or signed request changes.
+
 ### Changed
 
 - `--max-clients` is a shared cap on live OAuth clients. It used to count the clients one process
@@ -102,6 +112,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Fixed
 
+- `TestKeyRotation` no longer fails about once in 300 runs. go-oidc releases a waiting verify
+  before it stores a refreshed key set, so the test now allows that moment. In production the
+  effect is at most one failed sign-in at the instant of a provider key rotation.
 - `make licenses` works again. `segmentio/asm` v1.2.1 is MIT No Attribution, which go-licenses
   reports as unknown. The script now reads that module's own license and accepts it only if it
   really is MIT-0. The page also lists the OpenTelemetry modules now.
@@ -231,6 +244,7 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Moustafa-Elgammal/gamewarden/releases/tag/v0.1.0
