@@ -1,6 +1,9 @@
 # Design note: audit table partitioning and retention
 
-Status: proposed and deferred. No baseline soak has been run, so there is no measured need yet. Nothing here is built. The default (one table, hourly `DELETE`) stays until this lands.
+Status: not needed yet. The baseline soak (see "Baseline result") showed the plain table and its
+indexes level off once the retention window is full, and autovacuum clears each prune's dead rows
+within 45 seconds. Nothing here is built. Repeat the measurement with the `soak-audit` workflow
+before reopening this note.
 Scope: how the `audit_events` table is kept small on a long-running pilot.
 
 ## The problem
@@ -16,8 +19,66 @@ in the 30 day window. A plain `DELETE` of one hour of rows (360,000) has these c
 - The delete and the vacuum that follows compete with the insert path for I/O.
 - Index entries for deleted rows are removed only by vacuum, so the `(tenant, id DESC)` indexes bloat.
 
-None of this has been measured yet. The 1 hour soak was too short to show it, and the first step of
-this note is to measure it (see "Plan").
+The first step of this note was to measure it. See "Baseline result".
+
+## Baseline result
+
+One run on 2026-12-01, on a laptop (Docker Desktop, 8 CPUs, 8 GB) with the compose stack: one
+gateway writing one `INSERT` per call, Redis, Postgres 17 with default settings and the fake
+backend. 100 calls per second from 2,000 players with `--audit-retention=1h`
+(`AUDIT_RETENTION=1h AUDIT_SAMPLE=1 scripts/soak.sh`). Postgres was sampled every 60 seconds
+(sizes, `pg_stat_user_tables`, per-minute `INSERT` and `DELETE` timings from `pg_stat_statements`),
+the gateway's latency histogram every 10 seconds, and Postgres logged every autovacuum.
+
+The run was planned for 6 hours and stopped at 3.5 hours, so it covers two prunes that deleted
+rows (hours 2 and 3; the hour 1 prune had nothing older than an hour). Other compose stacks ran on
+the same laptop, which shows as latency noise unrelated to the prune (below).
+
+Sizes, hours counted from the gateway's start (the prune ticker starts with it):
+
+| Hour | `audit_events` total | Heap | Indexes: pkey, player, tenant, time | Live rows | Peak dead rows |
+|---|---|---|---|---|---|
+| 1 | 102.4 MiB | 52.3 MiB | 7.6, 15.7, 19.1, 7.6 MiB | 354,515 | 0 |
+| 2 | 220.2 MiB | 105.3 MiB | 15.3, 45.7, 38.5, 15.3 MiB | 714,001 | 0 |
+| 3 | 223.8 MiB | 106.4 MiB | 15.5, 47.5, 38.9, 15.5 MiB | 713,010 | 359,445 |
+| 3.5 | 223.8 MiB | 106.4 MiB | 15.5, 47.5, 38.9, 15.5 MiB | 538,905 | 358,416 |
+
+No size was measured at hours 4 and 6 because the run stopped. From the first prune to 3.5 hours the total
+stayed between 222.9 and 223.8 MiB and the heap did not grow at all: new rows went into the space
+the vacuum freed.
+
+Each prune:
+
+| Prune | Rows deleted | `DELETE` time | Autovacuum after it | Calls over 100 ms in the next 60 s | p99 in those 60 s | `INSERT` mean, max that minute |
+|---|---|---|---|---|---|---|
+| Hour 2 | 359,445 | 0.80 s | took 5.6 s, done 36 s later, removed all 359,445 dead rows | 7 of 6,050 | 9.4 ms | 0.42 ms, 162 ms |
+| Hour 3 | 358,415 | 3.01 s | took 6.5 s, done 35 s later, removed all 358,416 dead rows | 23 of 6,014 | 42.3 ms | 1.05 ms, 355 ms |
+
+For comparison, away from the prunes (more than 3 minutes off) the median per-minute p99 was
+9.8 ms and the `INSERT` mean 0.13 ms. p99 values are interpolated from the gateway's histogram
+buckets (5, 10, 25, 50, 100 ms), so they are estimates; the counts over 100 ms are exact.
+
+What the numbers say:
+
+- **Size levels off.** With hourly pruning the table holds between one and two hours of rows, and
+  it stopped growing as soon as the first prune ran. Each vacuum marked a third to a half of every
+  index's pages reusable, and the four indexes together grew by 2.6 MiB between hours 2 and 3.5.
+- **Vacuum keeps up.** The autovacuum that finished 35 to 36 seconds after each `DELETE` removed
+  every dead row from it, in 5.6 and 6.5 seconds. Every other sample showed 0 dead rows, and one
+  showed 1.
+- **The prune is a small blip on the insert path.** At hour 2 the slowest `INSERT` that minute
+  took 162 ms and 7 calls went over 100 ms. At hour 3 the `DELETE` took 3 seconds and 23 calls went
+  over 100 ms. The worst stall of the run, 311 calls over 1 second, started 50 seconds *before* the
+  hour 3 `DELETE`, when every Postgres statement slowed down (including the manifest poll), so it
+  was the shared laptop, not the prune.
+
+Decision: **not needed yet.** The plain table with an hourly `DELETE` stayed flat and vacuum kept
+up. What the run does not cover: a 30 day window, where the table (about 78 GB at 100 calls per
+second) no longer fits in memory and each hourly `DELETE` and vacuum read cold pages; hours 4 to 6;
+and a quiet machine. The hourly `DELETE` itself is the same size at any retention (one hour of
+rows), so the result carries over except for cache effects. Reopen this note if the `soak-audit`
+workflow, or a pilot's own metrics, show the table or its indexes growing past the retention
+window, dead rows that outlive the next vacuum, or `DELETE` times over a few seconds.
 
 ## Proposal
 
@@ -79,7 +140,9 @@ Things that change, and the decisions:
 1. **Measure the baseline.** A 6 hour soak at 100 per second with `--audit-retention=1h`, so
    deletes start early: table and index size, vacuum time, p99 during the prune, and insert latency.
    Decide from the numbers whether the work is worth doing. If the plain table stays flat, close this
-   note as "not needed yet".
+   note as "not needed yet". Done (3.5 hours, see "Baseline result"): not needed yet. The
+   `soak-audit` workflow (`.github/workflows/soak-audit.yml`, started by hand) repeats it for up to
+   5 hours on a hosted runner.
 2. Build `--audit-partition` behind the flag with a test for each state of the migration
    (missing, plain, partitioned) and for the missing-partition fallback.
 3. Repeat the soak with the flag and compare. Add the result to the runbook.

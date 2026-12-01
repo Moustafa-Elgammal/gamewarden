@@ -7,6 +7,16 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Added
+
+- Audit table baseline under the retention prune: `AUDIT_RETENTION=1h AUDIT_SAMPLE=1
+  scripts/soak.sh` samples the table, its indexes, autovacuum and latency around each hourly
+  prune, and the hand-started `soak-audit` workflow runs it on a hosted runner. A 3.5 hour run at
+  100 calls per second levelled off at 224 MiB with every prune's dead rows vacuumed within
+  36 seconds, so audit table partitioning is closed as not needed yet
+  (`docs/design/audit-partitioning.md`). `scripts/soak.sh` also takes `SOAK_PROJECT`,
+  `GAMEWARDEN_OPS_PORT` and `SOAK_COMPOSE_FILES`; its defaults are unchanged.
+
 ## [0.3.0] - 2026-12-01
 
 Running several gateway replicas is now safe: the studio replay cache, the link code and

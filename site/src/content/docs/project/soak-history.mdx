@@ -22,3 +22,24 @@ describes both and how to read the results.
 The batching writer is not faster at this rate. It matters at higher rates and with a slower
 database, where a call no longer waits for an INSERT. A crash can lose the events that are still
 queued.
+
+## Audit table under the retention prune, 2026-12-01
+
+This run measured the audit table, not the gateway, so it is not in the table above: it was
+stopped at 3.5 of a planned 6 hours, before the load tool wrote its report. Same laptop and load
+(100 calls per second, 2,000 players, one `INSERT` per call) with `--audit-retention=1h`, so the
+hourly prune deleted about 360,000 rows at hours 2 and 3. Postgres was sampled every minute.
+
+| Hour | Table and indexes | Live rows | Prune | Vacuum after it | Calls over 100 ms in the next minute |
+|---|---|---|---|---|---|
+| 1 | 102.4 MiB | 354,515 | nothing old enough | none | 0 of 6,045 |
+| 2 | 220.2 MiB | 714,001 | 359,445 rows in 0.80 s | 5.6 s, all dead rows removed | 7 of 6,050 |
+| 3 | 223.8 MiB | 713,010 | 358,415 rows in 3.01 s | 6.5 s, all dead rows removed | 23 of 6,014 |
+| 3.5 | 223.8 MiB | 538,905 | | | |
+
+The table levelled off once the retention window was full, so partitioning it is not needed yet.
+The [design note](https://github.com/Moustafa-Elgammal/gamewarden/blob/main/docs/design/audit-partitioning.md)
+has the full numbers and the caveats. Repeat it with
+`AUDIT_RETENTION=1h AUDIT_SAMPLE=1 DURATION=4h scripts/soak.sh` or the `soak-audit` workflow.
+Gateway memory moved between 17 and 53 MiB, Postgres connections stayed at the pool cap of 8, and
+`/readyz` answered 200 in all 189 samples.
