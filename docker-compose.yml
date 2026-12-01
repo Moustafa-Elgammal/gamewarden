@@ -243,7 +243,7 @@ services:
 
   # Signature verifier examples, one per language. Each checks the shared test vector
   # (examples/signing/vector.json), a tampered request and a replayed idempotency key:
-  #   docker compose run --rm sig-go | sig-python | sig-typescript | sig-csharp | sig-java | sig-php | sig-ruby | sig-elixir | sig-rust
+  #   docker compose run --rm sig-go | sig-python | sig-typescript | sig-csharp | sig-java | sig-php | sig-ruby | sig-elixir | sig-rust | sig-dart | sig-swift
   sig-go:
     image: golang:1.26-bookworm
     profiles: [tools]
@@ -322,6 +322,25 @@ services:
     # Copied to /tmp so the read-only source tree stays clean. --locked uses Cargo.lock as committed.
     command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/rust && cargo test --locked"]
 
+  sig-dart:
+    image: dart:3.10
+    profiles: [tools]
+    volumes:
+      - ./examples/signing:/s:ro
+      - pub-cache:/root/.pub-cache
+    # Copied to /tmp so the read-only source tree stays clean. --enforce-lockfile uses pubspec.lock as committed.
+    command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/dart && dart pub get --enforce-lockfile && dart test"]
+
+  sig-swift:
+    image: swift:6.3.3-bookworm
+    profiles: [tools]
+    volumes:
+      - ./examples/signing:/s:ro
+      - swiftpm-cache:/root/.cache/org.swift.swiftpm
+    # Copied to /tmp so the read-only source tree stays clean. --force-resolved-versions uses
+    # Package.resolved as committed.
+    command: ["sh", "-c", "cp -r /s /tmp/s && cd /tmp/s/swift && swift test --force-resolved-versions"]
+
   # C# relay client for Unity games. Tests run against an in-process fake gateway:
   #   docker compose run --rm unity-client-test
   # The console sample game (needs a gateway with a relay ticket, see its README):
@@ -380,5 +399,7 @@ volumes:
   go-mod:
   go-build:
   cargo-registry:
+  pub-cache:
+  swiftpm-cache:
   site-node-modules:
   site-audit-node-modules:

@@ -1,13 +1,13 @@
 # Tutorial 3: Make your backend accept signed calls
 
 Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
-The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the nine language
+The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the eleven language
 examples, checks that this page quotes them correctly, and replays a signed request against
-the Go, Python, TypeScript, C#, Java and PHP pet shops. CI runs that script.
+the Go, Python, TypeScript, C#, Java, PHP and Elixir pet shops. CI runs that script.
 
 The gateway signs every call it makes to your backend. Your backend must check that signature
 before it trusts anything in the request, most of all the player. You will build the check in
-Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir or Rust (pick yours), test it against a
+Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir, Rust, Dart or Swift (pick yours), test it against a
 published vector, and watch it refuse a forged request and an idempotent replay.
 
 ## Prerequisites
@@ -72,7 +72,7 @@ off in either direction, then proves that a repeated idempotency key runs the ac
 ## 4. Pick your language
 
 Each example is one file with no dependencies beyond the language's standard library (Go also
-uses `pkg/agentsig` from this repository, and Rust uses the `hmac` and `sha2` crates). Copy the
+uses `pkg/agentsig` from this repository, Rust uses the `hmac` and `sha2` crates, Dart uses the `crypto` package, and Swift uses `swift-crypto`). Copy the
 file into your backend. The excerpts show the heart of each; the files have the rest. Each `sig-*` command pulls its language's image the
 first time you run it, so run only the one for your language.
 
@@ -274,15 +274,78 @@ compares in constant time. The versions are pinned in `Cargo.toml` and `Cargo.lo
 docker compose run --rm sig-rust
 ```
 
-All nine print passing tests. If you use another language, the signed string and the four
+### Dart
+
+`examples/signing/dart/lib/sigverify.dart`. A small Dart package. Dart's core libraries have no
+HMAC, so this example uses one package, `crypto`, and nothing else. It compares in constant time
+itself: equal lengths, then XOR every byte. The versions are pinned in `pubspec.yaml` and
+`pubspec.lock`. The test uses `package:test`, run with the `dart:3.10` image.
+
+<!-- from: examples/signing/dart/lib/sigverify.dart -->
+```dart
+    if ((now() - ts).abs() > maxSkew) throw Rejected('timestamp outside the allowed skew');
+    final secret = secrets[get('x-ag-key-id')];
+    if (secret == null) throw Rejected('unknown key');
+```
+
+<!-- from: examples/signing/dart/lib/sigverify.dart -->
+```dart
+    // Constant time: == would leak how many leading characters matched.
+    if (!constantTimeEquals(utf8.encode(want), utf8.encode(get('x-ag-signature')))) {
+      throw Rejected('signature mismatch');
+    }
+```
+
+<!-- from: examples/signing/dart/lib/sigverify.dart -->
+```dart
+bool constantTimeEquals(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff == 0;
+}
+```
+
+```bash
+docker compose run --rm sig-dart
+```
+
+### Swift
+
+`examples/signing/swift/Sources/SigVerify/SigVerify.swift`. A small Swift package. CryptoKit is
+Apple-only, so this example uses `swift-crypto` (`import Crypto`), the same API on Linux, and
+nothing else. The signature is decoded from hex by hand, and a wrong length is refused before
+`isValidAuthenticationCode` compares in constant time. The stored answers live in an actor. The
+version is pinned in `Package.swift` and `Package.resolved`. The test is `swift test`, run with the
+`swift:6.3.3-bookworm` image.
+
+<!-- from: examples/signing/swift/Sources/SigVerify/SigVerify.swift -->
+```swift
+        // Refuse a signature that is not hex or not exactly one SHA-256 long.
+        guard let got = unhex(get("x-ag-signature")), got.count == SHA256.byteCount else {
+            throw Rejected(reason: "signature mismatch")
+        }
+        // Constant time: isValidAuthenticationCode does not stop at the first differing byte.
+        guard HMAC<SHA256>.isValidAuthenticationCode(got, authenticating: Data(signed.utf8), using: key) else {
+            throw Rejected(reason: "signature mismatch")
+        }
+```
+
+```bash
+docker compose run --rm sig-swift
+```
+
+All eleven print passing tests. If you use another language, the signed string and the four
 rules above are all you need, and the vector tells you when you got it right.
 
 ## 5. Put it in a real backend
 
 `examples/pet-backend-go`, `examples/pet-backend-python`, `examples/pet-backend-typescript`,
-`examples/pet-backend-csharp`, `examples/pet-backend-java` and `examples/pet-backend-php` are the
-pet shop from tutorial 2, each with the verifier in front of every route. Run one behind a
-gateway:
+`examples/pet-backend-csharp`, `examples/pet-backend-java`, `examples/pet-backend-php` and
+`examples/pet-backend-elixir` are the pet shop from tutorial 2, each with the verifier in front of
+every route. Run one behind a gateway:
 
 ```bash
 docker compose -f examples/pet-backend-go/compose.yml up --build -d
@@ -342,7 +405,9 @@ a replay. Change `replay-1` to a new key to see the first call run for real.
 Clean up with `docker compose -f examples/pet-backend-go/compose.yml down`. The other
 backends work the same way with their own `compose.yml`. The PHP one keeps its state and its
 stored answers in SQLite, because PHP starts fresh for every request. The C# one is an ASP.NET
-Core minimal API that reads the body as raw bytes before it checks the signature.
+Core minimal API that reads the body as raw bytes before it checks the signature. The Elixir
+one runs on OTP's built-in `:httpd`, which hands it the raw path and body, with no Mix
+dependencies.
 
 ## What you learned
 

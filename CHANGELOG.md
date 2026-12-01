@@ -27,10 +27,19 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   gateway replica on that Redis refuses a captured request another replica already accepted.
   A Redis error fails closed with `503`. Without Redis nothing changes. New replay stores must
   pass `replaytest.Run`.
+- An Elixir pet shop backend (`examples/pet-backend-elixir`) on OTP's built-in `:httpd`, with no
+  Mix dependencies. It checks calls with `examples/signing/elixir/sigverify.ex`, and tutorial 3
+  runs it.
 - An Elixir signature verifier example (`sig-elixir`), Erlang/OTP only, with an ExUnit test.
   Tutorial 3 runs it.
 - A Rust signature verifier example (`sig-rust`, `examples/signing/rust`). Rust's standard library
   has no HMAC, so it uses the `hmac` and `sha2` crates, pinned in `Cargo.lock`. Tutorial 3 runs it.
+- A Dart signature verifier example (`sig-dart`, `examples/signing/dart`). Dart's core libraries
+  have no HMAC, so it uses `package:crypto`, pinned in `pubspec.lock`, and compares in constant
+  time itself. Tutorial 3 runs it.
+- A Swift signature verifier example (`sig-swift`, `examples/signing/swift`). CryptoKit is
+  Apple-only, so it uses `swift-crypto`, pinned in `Package.resolved`, and runs on Linux.
+  Tutorial 3 runs it.
 - A standalone player test for the Unity relay client: `examples/unity-relay-client/E2E~/unity/player.sh`
   builds the Basic sample into a macOS player with Mono or IL2CPP and runs it against the real
   gateway. Both pass in Unity 6000.3.23f1 with default stripping and no `link.xml`.
