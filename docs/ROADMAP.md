@@ -16,4 +16,35 @@ settings, documentation and launch tasks are not milestones: they are in
 | M5 Relay | WebSocket hub, signed tickets, multi-replica routing over Redis, wire protocol v1.1, C# reference client | A sample game is played by an agent through the relay | Done. The C# client's Basic sample runs in the Unity editor against the real gateway (`E2E~/unity/run.sh`); tutorial 10 walks the flow with the console sample |
 | M6 Hardening | Metrics and ops listener, SSRF-safe connector and injection tests, Helm chart, Grafana dashboard, alerts, runbook, load and soak tools | Pilot-ready in Coach mode | Done. A 1 hour soak: 359,763 calls at 99.9 per second, p99 6.5 ms, 1 failure, flat memory, Redis keys and Postgres connections |
 | M10 Pilot controls | Studio-signed kill switch API, `--max-scope` coach cap, request body limits, server timeouts, key rotation without restart | A pilot runs in Coach mode with a kill switch the studio can reach, then Operator mode by raising one flag | Done |
-| M12 Audit and integration hardening | Audit batching writer proven in a 15 minute soak (done), audit table partitioning with a retention job ([design](design/audit-partitioning.md)), OIDC against Keycloak and a public-client mode (both done), the Helm chart run on a real cluster (done on Docker Desktop, which found and fixed a migration race, and on kind v0.33.0 with Kubernetes v1.37.0), the C# relay client run in Unity and packaged for the Unity Package Manager | A pilot can run for weeks without Postgres bloat, with a common identity provider, and a Unity developer can install the client from a package | In progress. The audit batching soak is done (15 minutes, 89,900 calls, 0 dropped, flat memory; see the runbook). Partitioning is a deferred proposal until a long soak shows the hourly `DELETE` hurting. The C# client installs from a git URL as a Unity package, and its Basic sample runs in the Unity 6.3 editor and in Mono and IL2CPP macOS players, and in a WebGL player in headless Chromium; mobile and Windows players are not tried yet |
+| M12 Audit and integration hardening | Audit batching writer proven in a 15 minute soak (done), audit table partitioning with a retention job ([design](design/audit-partitioning.md)), OIDC against Keycloak and a public-client mode (both done), the Helm chart run on a real cluster (done on Docker Desktop, which found and fixed a migration race, and on kind v0.33.0 with Kubernetes v1.37.0), the C# relay client run in Unity and packaged for the Unity Package Manager | A pilot can run for weeks without Postgres bloat, with a common identity provider, and a Unity developer can install the client from a package | Done. The audit batching soak and the audit table baseline (3.5 hours with the hourly prune: the table levels off and vacuum keeps up) are in the runbook, so partitioning is closed as not needed yet (`docs/design/audit-partitioning.md`; a longer run is one click with the `soak-audit` workflow). OIDC runs against Dex and Keycloak, including back-channel logout. The Helm chart runs on Docker Desktop and kind. The Unity relay client installs from a git URL and runs in the editor, in Mono and IL2CPP macOS players and in WebGL |
+| M13 Pilot readiness on real infrastructure (proposed) | OIDC against one hosted identity provider; the Unity relay client in Windows and Android players; the audit prune at a 30-day volume on a clean runner; a one page go-live checklist | A studio can run a pilot on its own identity provider and players, with every setting it needs on one page and the long-run cost of the audit table measured | Proposed: not started. See "M13 notes" below |
+
+## M13 notes (proposed)
+
+A draft for review. Nothing here is built or scheduled.
+
+**Why this milestone.** M0 to M12 built and tested the gateway against local stand-ins: Dex and
+Keycloak, Unity on a Mac, a laptop soak. A pilot runs on the studio's own identity provider and
+players, and for weeks. These four items close the gaps that only real infrastructure shows.
+
+- **OIDC against one hosted identity provider** (Google, Microsoft Entra ID or Okta, whichever a
+  pilot studio uses). The design note names this as the one untested part: a vendor can differ in
+  which claim carries a stable player id, how it rotates keys, and whether it sends back-channel
+  logout. Needs a tenant at that provider. Exit: tutorial 8's flow and the back-channel logout
+  check pass against it, and the runbook has its notes.
+- **Unity players on Windows and Android.** The client runs in the editor, in macOS players (Mono
+  and IL2CPP) and in WebGL. Windows and Android need their Unity build modules and a machine or
+  device to run on. Exit: `E2E~/unity/player.sh` (or a sibling) passes on both.
+- **The audit prune at a 30-day volume.** The 3.5 hour baseline levelled off at 224 MiB. A 30-day
+  window at 100 calls per second is about 78 GB, where each hourly prune and its vacuum read pages
+  that are no longer in memory. Seed a table of that size quickly (bulk insert, not 30 days of
+  traffic), then run the `soak-audit` workflow on a clean runner. Exit: prune latency and vacuum
+  time at that size are recorded, and partitioning is either still not needed or gets built.
+- **A one page go-live checklist.** The production settings are spread over the runbook, the
+  security model, the decisions and the Helm values (Redis and Postgres for shared state, OIDC and
+  back-channel logout, OTLP with a ratio sampler, limits and caps, key rotation). One page, linked
+  from the chart's README, with a `make` target that lints a values file against it if that proves
+  simple.
+
+**Not in M13.** A hosted offering: whether to run gamewarden for studios is a product decision,
+not an engineering milestone.
