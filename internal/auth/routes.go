@@ -9,6 +9,7 @@ var Routes = []string{
 	"POST /authorize",
 	"POST /authorize/oidc",
 	"GET /authorize/oidc/callback",
+	"POST /authorize/oidc/backchannel-logout",
 	"POST /token",
 	"POST /v1/studio/link-tickets",
 	"GET /v1/studio/grants",

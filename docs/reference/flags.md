@@ -33,6 +33,7 @@ The gateway server.
 | `--max-scope` | string | from `GAMEWARDEN_MAX_SCOPE` | the most any player may grant: coach (read only, recommended for a first pilot) or operator. Empty means operator |
 | `--oidc-algs` | string | `RS256,ES256` | ID token signature algorithms accepted. Asymmetric only: none and the HS family are refused |
 | `--oidc-allow-insecure-http` | bool | false | DEV ONLY: allow an http issuer on a loopback address, for a local identity provider |
+| `--oidc-backchannel-logout` | bool | false | accept OIDC back-channel logout from the identity provider: a logout of an account revokes the grants it consented through OIDC sign-in. Register &lt;public-url&gt;/authorize/oidc/backchannel-logout at the provider. Needs --oidc-issuer |
 | `--oidc-client-id` | string | none | OIDC client id registered at the identity provider, with the redirect URI &lt;public-url&gt;/authorize/oidc/callback |
 | `--oidc-issuer` | string | none | turn on sign in with your identity provider at the consent page: its OIDC issuer URL. Needs --oidc-client-id and the secrets GAMEWARDEN_OIDC_CLIENT_SECRET and GAMEWARDEN_OIDC_SESSION_SECRET (not with --dev-auth) |
 | `--oidc-player-claim` | string | `sub` | ID token claim that carries the player id your game uses. It must be stable for a person for ever: not an email address or a display name |

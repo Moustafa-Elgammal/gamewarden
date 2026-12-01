@@ -20,6 +20,12 @@ type Result struct {
 	// Player is the studio's player id, from the verified ID token. Empty unless Complete
 	// returned no error.
 	Player string
+	// Issuer, Subject and SessionID are the ID token's iss, sub and sid (empty when the provider
+	// sent no sid). A back-channel logout token names the account by them, so the grant records
+	// them. Set only with Player.
+	Issuer    string
+	Subject   string
+	SessionID string
 	// Payload is the authorization request the player started, exactly as Begin received it.
 	// It is set whenever the session was authentic and the state matched, also on ErrDenied
 	// and other failures after that point, so the caller can send the player back to the
@@ -224,7 +230,16 @@ func (f *Flow) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return res, err
 	}
-	res.Player = player
+	// sub is required in an ID token (OIDC Core 2). Without it a back-channel logout could never
+	// find this grant, so the sign-in is refused rather than made unrevocable by the provider.
+	if claims.Subject == "" {
+		return res, fmt.Errorf("%w: no sub", ErrToken)
+	}
+	sid, err := optString(claims.Raw, "sid")
+	if err != nil {
+		return res, fmt.Errorf("%w: %v", ErrToken, err)
+	}
+	res.Player, res.Issuer, res.Subject, res.SessionID = player, claims.Issuer, claims.Subject, sid
 	return res, nil
 }
 

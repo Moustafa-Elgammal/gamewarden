@@ -51,6 +51,7 @@ oidc:
   scopes: openid
   algs: "RS256,ES256"   # asymmetric only
   publicClient: false   # true: the client is registered without a secret (PKCE only); then leave oidc-client-secret out
+  backchannelLogout: false  # true: accept OIDC back-channel logout; register <config.publicURL>/authorize/oidc/backchannel-logout at the provider. Use with redis so a logout token is accepted once across replicas
 
 # Tracing with OpenTelemetry (OTLP over HTTP). Off while endpoint is empty. Spans never hold tool
 # arguments, results or secrets; they do hold the player id, like the audit log. See docs/RUNBOOK.md,

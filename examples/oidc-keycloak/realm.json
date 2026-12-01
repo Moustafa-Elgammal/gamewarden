@@ -13,7 +13,13 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": ["http://127.0.0.1:18109/authorize/oidc/callback"],
-      "attributes": { "pkce.code.challenge.method": "S256" }
+      "frontchannelLogout": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "backchannel.logout.url": "http://127.0.0.1:8080/authorize/oidc/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
+      }
     },
     {
       "clientId": "gamewarden-public",
@@ -23,7 +29,13 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": ["http://127.0.0.1:18109/authorize/oidc/callback"],
-      "attributes": { "pkce.code.challenge.method": "S256" }
+      "frontchannelLogout": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "backchannel.logout.url": "http://127.0.0.1:8080/authorize/oidc/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
+      }
     }
   ],
   "users": [

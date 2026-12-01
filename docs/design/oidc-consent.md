@@ -1,7 +1,8 @@
 # Design: OIDC sign-in at the consent page
 
 Status: **built** (M3). Option (i), the `go-oidc` verifier, was chosen; see "Decision". Run it with
-the [runbook section](../RUNBOOK.md#sign-in-with-your-identity-provider-oidc).
+the [runbook section](../RUNBOOK.md#sign-in-with-your-identity-provider-oidc). Back-channel logout
+is built too (M12, opt in); see "OIDC Back-Channel Logout".
 
 ## What it is for
 
@@ -107,7 +108,7 @@ Edge cases:
 | The IdP reassigns a `sub` to someone else | They would inherit the old grants. Use a claim the studio controls |
 | The player signs in with a different account than the one logged into the game | The grant goes to the claim's player. The studio's own UI shows the grant under that player |
 | Same player, link code on one device, OIDC on another | One grant per (player, client, resource), as today: the second consent updates its scope |
-| A banned player | The studio revokes with `DELETE /v1/studio/grants`. Revoking at the IdP does not revoke grants (below) |
+| A banned player | The studio revokes with `DELETE /v1/studio/grants`. With back-channel logout on, ending the account's sessions at the IdP also revokes its OIDC grants (below) |
 
 ## Failure behavior: fail closed
 
@@ -149,12 +150,73 @@ Every failure ends without a grant. What the agent and the player see:
 
 ## Logout and revocation
 
-The gateway keeps no IdP session and does not log the player out of the IdP. Signing out of the
-IdP, or disabling the account there, does **not** revoke grants that already exist: a grant is
-the player's consent for an agent, and it lives until the player or the studio revokes it
-(`GET` and `DELETE /v1/studio/grants`, or the game's own screen). A studio that wants account
-disabling to cut agents off calls the revoke endpoint from its account-disable path. OIDC
-back-channel logout is a possible later addition and is not part of this design.
+The gateway keeps no IdP session and does not log the player out of the IdP. A grant is the
+player's consent for an agent, and it lives until the player or the studio revokes it (`GET` and
+`DELETE /v1/studio/grants`, or the game's own screen), or until the IdP ends the account's session
+with **back-channel logout** (built, opt in, below).
+
+### OIDC Back-Channel Logout
+
+With `--oidc-backchannel-logout`, the gateway is a relying party for OpenID Connect Back-Channel
+Logout 1.0. The IdP POSTs `logout_token=<JWT>` to `<public-url>/authorize/oidc/backchannel-logout`,
+which the studio registers as the client's back-channel logout URI. Decision record:
+[DECISIONS.md, "OIDC back-channel logout"](../DECISIONS.md#oidc-back-channel-logout).
+
+```mermaid
+sequenceDiagram
+  participant I as Studio IdP
+  participant G as Gateway
+  participant S as Auth store
+  participant A as Agent
+  I->>G: POST /authorize/oidc/backchannel-logout (logout_token)
+  G->>G: verify signature (JWKS) and claims
+  G->>G: claim jti in the replay cache (Redis with --redis-addr)
+  G->>S: RevokeOIDC(iss, sub or sid)
+  G-->>I: 200 (Cache-Control: no-store)
+  A->>G: next MCP request with its access token
+  G-->>A: 401
+```
+
+**Mapping.** A logout token names the IdP account by `sub` and, or, `sid`, never by the player
+claim. So every OIDC sign-in records the ID token's `iss`, `sub` and `sid` against the grant it
+creates or updates (`Store.LinkOIDC`; table `oauth_grant_oidc` in Postgres). This happens whether or
+not the flag is on. An ID token without `sub` is refused at sign-in.
+
+**What is revoked.** With `sub` in the token: every grant linked to that `sub` at this issuer, from
+any session, because a grant outlives the IdP session and an IdP sends nothing when a session only
+times out. With only `sid`: the grants made in that session. Revoking is the ordinary revoke, so
+the grant's tokens stop working on the next request. Grants consented with a link code have no IdP
+identity and are never touched, even for the same player id. A grant that was consented with a
+link code and later again through OIDC (same client and resource, so the same grant) is OIDC linked
+from then on.
+
+**Validation**, all before anything is revoked (spec section 2.6):
+
+| Check | Rule |
+|---|---|
+| Signature | Against the IdP's JWKS through the same go-oidc adapter as ID tokens, with `--oidc-algs`; `none` and HS are refused |
+| `iss` | Equals `--oidc-issuer` |
+| `aud` | Contains the client id; an `azp` naming another client is refused |
+| `iat` | Present, not in the future, at most 5 minutes old (1 minute of skew) |
+| `exp` | Optional; when present it must not have passed |
+| `jti` | Present (1 to 256 characters) and never seen before at this issuer |
+| `events` | An object with the key `http://schemas.openid.net/event/backchannel-logout`, whose value is an object |
+| `sub`, `sid` | At least one, as strings |
+| `nonce` | Must be absent, so an ID token cannot be posted as a logout token |
+
+**Replay.** The `jti` is claimed in a `studiosig.ReplayStore` for the acceptance window plus skew,
+after every other check (a bad token cannot burn a good token's `jti`) and before the revoke (a
+replay revokes nothing). With `--redis-addr` the store is Redis and shared by every replica.
+
+**Answers.** `200` for a valid token, also when no grant matched. `400` with
+`{"error":"invalid_request"}` for anything invalid or replayed, a missing `logout_token` or another
+content type. `400` with `{"error":"temporarily_unavailable"}` when the replay cache or the store
+failed: fail closed, nothing is accepted, the error is logged. Every answer is
+`Cache-Control: no-store`. The handler fetches nothing but the JWKS, which go-oidc caches. After 20
+refused tokens in a minute from one address (per process) the endpoint answers `429` without
+verifying, so forged tokens with unknown key ids cannot make the gateway hammer the IdP's JWKS.
+
+**Not built.** Front-channel logout and RP-initiated logout: the gateway has no IdP session to end.
 
 ## Configuration
 
@@ -172,8 +234,10 @@ These flags are built and checked at start (see "What is built"). The generated
 | `--oidc-scopes` | Scopes to request. `openid` is always included |
 | `--oidc-algs` | Accepted ID token algorithms. Default `RS256,ES256`; `none` and the HS family are refused |
 | `--oidc-allow-insecure-http` | Dev only: allow an `http` issuer on a loopback address |
+| `--oidc-backchannel-logout` | Accept back-channel logout tokens. Off by default. Needs `--oidc-issuer` |
 
-Register `<public-url>/authorize/oidc/callback` at the IdP as the redirect URI.
+Register `<public-url>/authorize/oidc/callback` at the IdP as the redirect URI, and, with
+back-channel logout, `<public-url>/authorize/oidc/backchannel-logout` as the back-channel logout URI.
 
 ## Implementation options
 
@@ -235,6 +299,24 @@ In `cmd/gateway`:
   covers a token signed by an unpublished key and a callback without the starting browser's cookie.
 
 In the Helm chart: the `oidc` values, with both secrets read from `existingSecret`.
+
+Back-channel logout:
+
+- `internal/auth/oidc`: `BackchannelLogout` (`Validate`), `CheckLogoutClaims`, and
+  `GoOIDCVerifier.VerifyLogout` (the go-oidc check with the expiry check off, since `exp` is
+  optional). `Result` carries `Issuer`, `Subject` and `SessionID`.
+- `internal/auth`: `ServerConfig.OIDCLogout`, `POST /authorize/oidc/backchannel-logout`, and
+  `Store.LinkOIDC` and `Store.RevokeOIDC` in the memory and Postgres stores, with `authtest`
+  contract cases.
+- `cmd/gateway`: `--oidc-backchannel-logout`; the replay cache is Redis with `--redis-addr`.
+- Tests: through `buildOIDC` with logout tokens signed by the fake provider's real RSA key, every
+  validation rule answers 400 and revokes nothing; `sub` only, `sid` only and both revoke; a link code
+  grant of the same player survives; a replayed token revokes nothing, also a grant made after the
+  first logout; two replicas sharing Redis accept a token once; replay cache and store failures fail
+  closed. Helm: `oidc.backchannelLogout`.
+- Against Keycloak: `scripts/oidc-keycloak-check.sh` signs a player in, links a second agent with a
+  link code, has an admin sign the user out, and checks that Keycloak's logout token revoked the OIDC
+  grant (its token gets 401 at `/mcp`) while the link code agent keeps working.
 
 ## What is not built
 

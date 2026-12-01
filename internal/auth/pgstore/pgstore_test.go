@@ -180,6 +180,28 @@ func TestPruneKeepsRotatedTokensAndRecentRevocations(t *testing.T) {
 
 // Nothing secret reaches the database: the store is only ever given hashes, and a
 // full dump of every table must not contain the plaintext.
+// A pruned grant takes its OIDC link with it (ON DELETE CASCADE).
+func TestPruneTakesTheOIDCLinkWithTheGrant(t *testing.T) {
+	ctx := context.Background()
+	start := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	clock := start
+	s := testStore(t, func() time.Time { return clock })
+	g, _ := s.UpsertGrant(ctx, auth.Grant{Tenant: "t", Player: "alice", ClientID: "c1", Resource: "r", Scope: auth.ScopeCoach})
+	if err := s.LinkOIDC(ctx, g.ID, auth.OIDCLink{Issuer: "https://idp.example", Subject: "sub-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.RevokeOIDC(ctx, "t", "https://idp.example", "sub-a", ""); err != nil || n != 1 {
+		t.Fatalf("revoke = %d, %v", n, err)
+	}
+	clock = start.Add(RevokedRetention + time.Hour)
+	if _, err := s.Prune(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s, "oauth_grant_oidc"); n != 0 {
+		t.Fatalf("oauth_grant_oidc has %d rows after the grant was pruned", n)
+	}
+}
+
 func TestNoPlaintextIsStored(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t, nil)
@@ -200,6 +222,7 @@ func TestNoPlaintextIsStored(t *testing.T) {
 		s.PutRefresh(ctx, hRef, g.ID, exp),
 		s.PutCode(ctx, auth.Code{Hash: hCode, ClientID: "c1", Scope: auth.ScopeCoach, Expires: exp}),
 		s.PutTicket(ctx, hTicket, "t", "alice", exp),
+		s.LinkOIDC(ctx, g.ID, auth.OIDCLink{Issuer: "https://idp.example", Subject: "sub-a", Session: "sid-1"}),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -219,8 +242,8 @@ func TestNoPlaintextIsStored(t *testing.T) {
 		tables = append(tables, n)
 	}
 	rows.Close()
-	if len(tables) != 6 {
-		t.Fatalf("expected 6 tables, found %v", tables)
+	if len(tables) != 7 {
+		t.Fatalf("expected 7 tables, found %v", tables)
 	}
 	seenHash := 0
 	for _, table := range tables {
@@ -293,6 +316,12 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 	real("Client", err)
 	if c.ID != "" {
 		t.Errorf("Client returned %+v", c)
+	}
+	real("LinkOIDC", s.LinkOIDC(ctx, "g", auth.OIDCLink{Issuer: "i", Subject: "s"}))
+	n, err := s.RevokeOIDC(ctx, "t", "i", "s", "")
+	real("RevokeOIDC", err)
+	if n != 0 {
+		t.Errorf("RevokeOIDC reported %d revoked", n)
 	}
 	real("PutCode", s.PutCode(ctx, auth.Code{Hash: "h", Expires: exp}))
 	code, err := s.TakeCode(ctx, "h")

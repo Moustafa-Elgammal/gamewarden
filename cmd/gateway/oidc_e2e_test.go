@@ -85,8 +85,10 @@ func (p *e2eIdP) issue(t *testing.T, key *rsa.PrivateKey, nonce, player string) 
 		t.Fatal(err)
 	}
 	now := time.Now()
+	// The player id comes from its own claim, as with Keycloak's preferred_username: the IdP's
+	// sub is something else, and a logout token names only sub and sid.
 	payload, _ := json.Marshal(map[string]any{
-		"iss": p.srv.URL, "sub": player, "aud": "gw-client", "nonce": nonce,
+		"iss": p.srv.URL, "sub": idpSub(player), "sid": idpSid(player), "player_id": player, "aud": "gw-client", "nonce": nonce,
 		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
 	})
 	jws, err := sg.Sign(payload)
@@ -102,11 +104,15 @@ func (p *e2eIdP) issue(t *testing.T, key *rsa.PrivateKey, nonce, player string) 
 	p.mu.Unlock()
 }
 
+func idpSub(player string) string { return "idp-user-" + player }
+func idpSid(player string) string { return "idp-session-" + player }
+
 type gatewayRig struct {
 	t     *testing.T
 	h     http.Handler
 	store *auth.Memory
 	idp   *e2eIdP
+	rs    *auth.ResourceServer
 }
 
 const (
@@ -121,18 +127,20 @@ func newGatewayRig(t *testing.T) *gatewayRig {
 	idp := newE2EIdP(t)
 	t.Setenv(envOIDCClientSecret, "idp-client-secret")
 	t.Setenv(envOIDCSessionSecret, goodSession)
-	login, err := buildOIDC(context.Background(), slog.New(slog.NewTextHandler(&strings.Builder{}, nil)), oidcOptions{
-		Issuer: idp.srv.URL, ClientID: "gw-client", PlayerClaim: "sub", Scopes: "openid", Algs: "RS256", AllowHTTP: true,
+	login, logout, err := buildOIDC(context.Background(), slog.New(slog.NewTextHandler(&strings.Builder{}, nil)), oidcOptions{
+		Issuer: idp.srv.URL, ClientID: "gw-client", PlayerClaim: "player_id", Scopes: "openid", Algs: "RS256", AllowHTTP: true,
+		BackchannelLogout: true,
 	}, "https://gw.example")
-	if err != nil || login == nil {
+	if err != nil || login == nil || logout == nil {
 		t.Fatalf("buildOIDC: %v", err)
 	}
 	st := auth.NewMemory(time.Now)
 	s := auth.NewServer(auth.ServerConfig{
 		Store: st, Issuer: "https://gw.example", Resource: e2eResource, Tenant: "t1",
-		StudioKeyID: "studio-1", StudioSecret: []byte("studio-secret"), OIDC: login,
+		StudioKeyID: "studio-1", StudioSecret: []byte("studio-secret"), OIDC: login, OIDCLogout: logout,
 	})
-	return &gatewayRig{t, s.Handler(), st, idp}
+	rs := &auth.ResourceServer{Store: st, Resource: e2eResource, Tenant: "t1", MetadataURL: "https://gw.example/.well-known/oauth-protected-resource/mcp"}
+	return &gatewayRig{t, s.Handler(), st, idp, rs}
 }
 
 func (g *gatewayRig) do(r *http.Request) *httptest.ResponseRecorder {

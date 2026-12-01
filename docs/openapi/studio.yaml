@@ -681,6 +681,34 @@ paths:
         '400': {description: "No trustworthy session: nothing is redirected (HTML)."}
         '404': {description: "No identity provider is configured."}
         '429': {description: "Too many attempts."}
+  /authorize/oidc/backchannel-logout:
+    post:
+      tags: [OAuth]
+      operationId: oidcBackchannelLogout
+      summary: OpenID Connect Back-Channel Logout from the identity provider
+      description: |
+        Called by the identity provider, never by a player or an agent. Register this URL, on the gateway's public
+        address, as the client's back-channel logout URI. Needs `--oidc-backchannel-logout`; answers 404 without it.
+        The logout token is checked as OpenID Connect Back-Channel Logout 1.0 section 2.6 says: signature against the
+        provider's JWKS (asymmetric algorithms from `--oidc-algs` only), `iss`, `aud`, `iat` at most 5 minutes old,
+        `exp` when present, `jti` accepted once (shared across replicas with Redis), the back-channel logout event,
+        `sub` or `sid`, and no `nonce`. A valid token revokes the grants consented through OIDC sign-in by that
+        account (every grant of the `sub`, or the grants of the `sid` session when the token has no `sub`). Link code
+        grants are never touched. Every response has `Cache-Control: no-store`. See docs/design/oidc-consent.md.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [logout_token]
+              properties:
+                logout_token: {type: string, description: The signed logout token (a JWT).}
+      responses:
+        '200': {description: "The token was valid; the account's OIDC grants are revoked (also when it had none)."}
+        '400': {description: "`{\"error\":\"invalid_request\"}` for a bad, expired or replayed token, or `{\"error\":\"temporarily_unavailable\"}` when the replay cache or the store failed. Nothing was revoked or accepted."}
+        '404': {description: "Back-channel logout is not enabled."}
+        '429': {description: "Too many refused tokens from this address in the last minute. Retry-After says when."}
   /token:
     post:
       tags: [OAuth]

@@ -54,6 +54,7 @@ func ParseAlgs(list string) ([]string, error) {
 // only narrows what it accepts and maps the result to Claims; the flow still runs CheckClaims.
 type GoOIDCVerifier struct {
 	v  *goidc.IDTokenVerifier
+	lv *goidc.IDTokenVerifier // the same checks for logout tokens, without the expiry check
 	hc *http.Client
 }
 
@@ -90,7 +91,11 @@ func NewGoOIDCVerifier(ctx context.Context, cfg Config, algs []string, hc *http.
 		return nil, fmt.Errorf("%w: %v", ErrDiscovery, err)
 	}
 	v := p.VerifierContext(cctx, &goidc.Config{ClientID: cfg.ClientID, SupportedSigningAlgs: algs, Now: now})
-	return &GoOIDCVerifier{v: v, hc: hc}, nil
+	// A logout token may have no exp (Back-Channel Logout 1.0, section 2.4), so go-oidc's expiry
+	// check is off for it; CheckLogoutClaims checks iat, and exp when present. Keys, algorithms,
+	// issuer and audience are checked exactly as for ID tokens, against the same cached JWKS.
+	lv := p.VerifierContext(cctx, &goidc.Config{ClientID: cfg.ClientID, SupportedSigningAlgs: algs, Now: now, SkipExpiryCheck: true})
+	return &GoOIDCVerifier{v: v, lv: lv, hc: hc}, nil
 }
 
 // Verify implements Verifier. It never returns claims for a token whose signature, algorithm,
@@ -103,6 +108,21 @@ func (g *GoOIDCVerifier) Verify(ctx context.Context, rawIDToken, nonce string) (
 	if nonce == "" || subtle.ConstantTimeCompare([]byte(nonce), []byte(tok.Nonce)) != 1 {
 		return Claims{}, ErrNonce
 	}
+	return claimsOf(tok)
+}
+
+// VerifyLogout implements LogoutVerifier: the signature, algorithm, issuer and audience of a
+// back-channel logout token. The caller must still run CheckLogoutClaims.
+func (g *GoOIDCVerifier) VerifyLogout(ctx context.Context, rawLogoutToken string) (Claims, error) {
+	tok, err := g.lv.Verify(goidc.ClientContext(ctx, g.hc), rawLogoutToken)
+	if err != nil {
+		return Claims{}, err
+	}
+	return claimsOf(tok)
+}
+
+// claimsOf maps a verified token to Claims, keeping every claim in Raw.
+func claimsOf(tok *goidc.IDToken) (Claims, error) {
 	var parts map[string]json.RawMessage
 	if err := tok.Claims(&parts); err != nil {
 		return Claims{}, fmt.Errorf("%w: %v", ErrToken, err)

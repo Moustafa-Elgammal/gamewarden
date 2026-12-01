@@ -207,6 +207,10 @@ func TestOIDCCallback(t *testing.T) {
 	}{
 		{name: "signed in", wantCode: 303, wantGrant: true,
 			result: func(id string) oidc.Result {
+				return oidc.Result{Player: "p-42", Issuer: "https://idp.example", Subject: "sub-42", SessionID: "sid-1", Payload: payloadFor(id, cb, ch, auth.ScopeOperator)}
+			}},
+		{name: "a player but no subject to revoke by", wantCode: 303, wantErr: "access_denied",
+			result: func(id string) oidc.Result {
 				return oidc.Result{Player: "p-42", Payload: payloadFor(id, cb, ch, auth.ScopeOperator)}
 			}},
 		{name: "player declined at the idp", wantCode: 303, wantErr: "access_denied", err: oidc.ErrDenied,
@@ -233,15 +237,15 @@ func TestOIDCCallback(t *testing.T) {
 		// The session is authentic but its request no longer validates: never redirect to it.
 		{name: "redirect uri no longer registered (open redirect)", wantCode: 400,
 			result: func(id string) oidc.Result {
-				return oidc.Result{Player: "p-42", Payload: payloadFor(id, "https://evil.example/cb", ch, auth.ScopeCoach)}
+				return oidc.Result{Player: "p-42", Issuer: "https://idp.example", Subject: "sub-42", SessionID: "sid-1", Payload: payloadFor(id, "https://evil.example/cb", ch, auth.ScopeCoach)}
 			}},
 		{name: "unknown client in the session", wantCode: 400,
 			result: func(string) oidc.Result {
-				return oidc.Result{Player: "p-42", Payload: payloadFor("nope", cb, ch, auth.ScopeCoach)}
+				return oidc.Result{Player: "p-42", Issuer: "https://idp.example", Subject: "sub-42", SessionID: "sid-1", Payload: payloadFor("nope", cb, ch, auth.ScopeCoach)}
 			}},
 		{name: "operator under a coach cap", max: auth.ScopeCoach, wantCode: 303, wantErr: "invalid_scope",
 			result: func(id string) oidc.Result {
-				return oidc.Result{Player: "p-42", Payload: payloadFor(id, cb, ch, auth.ScopeOperator)}
+				return oidc.Result{Player: "p-42", Issuer: "https://idp.example", Subject: "sub-42", SessionID: "sid-1", Payload: payloadFor(id, cb, ch, auth.ScopeOperator)}
 			}},
 	}
 	for _, tt := range tests {
@@ -289,7 +293,7 @@ func TestOIDCSignInYieldsAWorkingGrant(t *testing.T) {
 	e := oidcEnv(t, l, "")
 	id := e.client("A", cb)
 	verifier, ch := pkce()
-	l.result = oidc.Result{Player: "p-42", Payload: payloadFor(id, cb, ch, auth.ScopeCoach)}
+	l.result = oidc.Result{Player: "p-42", Issuer: "https://idp.example", Subject: "sub-42", SessionID: "sid-1", Payload: payloadFor(id, cb, ch, auth.ScopeCoach)}
 	code := location(t, e.oidcCallback()).Query().Get("code")
 	if code == "" {
 		t.Fatal("no code")
@@ -301,6 +305,10 @@ func TestOIDCSignInYieldsAWorkingGrant(t *testing.T) {
 	gs, _ := e.store.Grants(context.Background(), "t1", "p-42")
 	if len(gs) != 1 || gs[0].Scope != auth.ScopeCoach || gs[0].Resource != testResource {
 		t.Fatalf("grants = %+v", gs)
+	}
+	// The grant carries the identity provider account, so a logout of that account finds it.
+	if n, err := e.store.RevokeOIDC(context.Background(), "t1", "https://idp.example", "", "sid-1"); err != nil || n != 1 {
+		t.Fatalf("revoke by the sign-in's session = %d, %v; the link was not recorded", n, err)
 	}
 }
 

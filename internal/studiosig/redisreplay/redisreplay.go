@@ -24,10 +24,19 @@ func New(rdb redis.Cmdable, prefix string) *Store {
 	return &Store{rdb: rdb, prefix: prefix}
 }
 
+func (s *Store) key(k string) string {
+	sum := sha256.Sum256([]byte(k))
+	return s.prefix + hex.EncodeToString(sum[:])
+}
+
+// Release implements studiosig.ReplayReleaser: it deletes the key, so a retry can claim it.
+func (s *Store) Release(ctx context.Context, key string) error {
+	return s.rdb.Del(ctx, s.key(key)).Err()
+}
+
 // Claim implements studiosig.ReplayStore. The key is hashed, so the Redis key has a fixed
 // length whatever idempotency key a studio sends. An error is returned as is: the verifier
 // fails closed.
 func (s *Store) Claim(ctx context.Context, key string, ttl time.Duration) (bool, error) {
-	sum := sha256.Sum256([]byte(key))
-	return s.rdb.SetNX(ctx, s.prefix+hex.EncodeToString(sum[:]), 1, ttl).Result()
+	return s.rdb.SetNX(ctx, s.key(key), 1, ttl).Result()
 }

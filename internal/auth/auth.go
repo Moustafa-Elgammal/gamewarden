@@ -60,6 +60,14 @@ type Grant struct {
 	CreatedAt time.Time
 }
 
+// OIDCLink is the identity provider account that consented to a grant through OIDC sign-in. A
+// back-channel logout token names the account by these values, not by the player id.
+type OIDCLink struct {
+	Issuer  string // iss of the ID token
+	Subject string // sub of the ID token, never empty
+	Session string // sid of the ID token, empty when the provider sent none
+}
+
 // Code is a pending authorization code. Hash is the SHA-256 of the code handed to the client.
 type Code struct {
 	Hash        string
@@ -81,6 +89,8 @@ var (
 	ErrReuse = errors.New("refresh token reuse detected, grant revoked")
 	// ErrClientCap means RegisterClientCapped found the cap of live clients reached. Nothing was stored.
 	ErrClientCap = errors.New("client cap reached")
+	// ErrNoIdentity means RevokeOIDC was given neither a subject nor a session.
+	ErrNoIdentity = errors.New("a subject or a session is required")
 )
 
 // Store keeps OAuth state. Every method must be safe for concurrent use.
@@ -115,6 +125,16 @@ type Store interface {
 	// RevokeGrant revokes one of the player's grants and every token of it.
 	// Another player's grant, an unknown id and an already revoked grant are ErrNotFound.
 	RevokeGrant(ctx context.Context, tenant, player, grantID string) error
+
+	// LinkOIDC records that the active grant grantID was consented through OIDC sign-in by the
+	// identity provider account l, replacing an earlier link of that grant. An unknown or revoked
+	// grant is ErrNotFound. The link goes when the grant is deleted.
+	LinkOIDC(ctx context.Context, grantID string, l OIDCLink) error
+	// RevokeOIDC revokes, atomically, the tenant's active grants linked to issuer and: when
+	// subject is not empty, that subject (every session); otherwise that session. It returns how
+	// many grants it revoked. Grants with no link (link code consents) are never touched. Both
+	// subject and session empty is ErrNoIdentity.
+	RevokeOIDC(ctx context.Context, tenant, issuer, subject, session string) (int, error)
 
 	PutAccess(ctx context.Context, hash, grantID string, expires time.Time) error
 	// Access returns the grant behind an access token. Unknown, expired and revoked are ErrNotFound.

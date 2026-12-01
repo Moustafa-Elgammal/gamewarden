@@ -70,6 +70,18 @@ header-trusting dev API is not mounted.
   (503) and never evicts early. With `--redis-addr` the pairs live in Redis, shared by every
   replica, and a Redis error fails closed (503). A captured approve, deny or revoke cannot be
   replayed, on any replica.
+- OIDC back-channel logout (`--oidc-backchannel-logout`, off by default): the identity provider
+  POSTs a logout token to `/authorize/oidc/backchannel-logout`, an unauthenticated endpoint. The
+  token is trusted only after the go-oidc adapter verified its signature against the provider's
+  JWKS (the asymmetric `--oidc-algs` only, never `none` or HS) and every claim rule of Back-Channel
+  Logout 1.0 section 2.6 passed: issuer, audience, `iat` at most 5 minutes old, the logout event,
+  `sub` or `sid`, and no `nonce` (so an ID token cannot be posted instead). Its `jti` is accepted
+  once, in Redis across replicas when `--redis-addr` is set, and claimed before anything is
+  revoked, so a replay revokes nothing. A valid token revokes the grants recorded at OIDC sign-in
+  for that IdP account (by `sub`, or by `sid` when the token has no `sub`); link code grants are
+  never touched. A replay cache or store error answers 400 and accepts nothing. Refused tokens are
+  counted per address (20 a minute per process, then 429 without verifying), so forged tokens with
+  unknown key ids cannot turn the endpoint into a flood of JWKS fetches at the IdP.
 - Known limits: the authorization server state is in memory (lost on restart) unless it uses
   Postgres, and dynamic client registration is unauthenticated (rate limited and capped, see
   below). The link code limiter and the registration rate limit are per client address; with

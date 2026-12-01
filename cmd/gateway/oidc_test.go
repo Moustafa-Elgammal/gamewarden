@@ -81,7 +81,7 @@ func TestBuildOIDC(t *testing.T) {
 			t.Setenv(envOIDCSessionSecret, tt.sessionSec)
 			var logs bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&logs, nil))
-			got, err := buildOIDC(context.Background(), log, tt.opts(tt.issuer), "http://127.0.0.1:8080")
+			got, _, err := buildOIDC(context.Background(), log, tt.opts(tt.issuer), "http://127.0.0.1:8080")
 			if len(tt.wantErr) == 0 && err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}

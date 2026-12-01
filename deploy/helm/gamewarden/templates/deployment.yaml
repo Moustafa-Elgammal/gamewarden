@@ -88,6 +88,9 @@ spec:
             {{- if .Values.oidc.publicClient }}
             - --oidc-public-client
             {{- end }}
+            {{- if .Values.oidc.backchannelLogout }}
+            - --oidc-backchannel-logout
+            {{- end }}
             {{- end }}
             {{- range .Values.config.extraArgs }}
             - {{ . | quote }}
