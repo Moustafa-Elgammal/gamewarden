@@ -902,3 +902,80 @@ or sets the flag.
 recorded. With `ParentBased(AlwaysSample)` the server span has a new trace id, no parent, and one
 link to the caller's span. The joining behavior keeps its tests behind `TrustTraceparent()`. The
 Jaeger example (a trusted caller) sets the flag and still finds its trace by the id it sent.
+
+## OIDC back-channel logout
+
+**Problem.** A grant made through OIDC sign-in at consent (see "OIDC at consent (M3)") lives until
+the player or the studio revokes it. Ending the player's session at the studio's identity provider
+(IdP), or disabling the account there, left their agents working. A studio had to call
+`DELETE /v1/studio/grants` from its own account-disable path to cut them off.
+
+**Decision.** The gateway implements OpenID Connect Back-Channel Logout 1.0 as a relying party. The
+IdP POSTs a signed logout token to the gateway, and the gateway revokes the grants that were
+consented through an OIDC sign-in by that IdP identity.
+
+- **Opt in.** `--oidc-backchannel-logout` turns it on, only together with `--oidc-issuer` (a start
+  error otherwise). Off by default. The endpoint is `POST /authorize/oidc/backchannel-logout`;
+  register `<public-url>/authorize/oidc/backchannel-logout` at the IdP as the client's back-channel
+  logout URI. Like the other OIDC routes it is always registered and answers 404 while off. Helm:
+  `oidc.backchannelLogout`.
+- **What is recorded at sign-in.** A logout token names the IdP identity by `sub` and, or, `sid`,
+  not by the gateway's player claim (`--oidc-player-claim`, which may be `preferred_username` or a
+  custom claim). So when an OIDC sign-in records a grant, the store also records the ID token's
+  `iss`, `sub` and `sid` (when present) against that grant: `Store.LinkOIDC`, a new table
+  `oauth_grant_oidc` in Postgres (one row per grant, deleted with the grant) and a map in the
+  memory store. It is recorded whether or not back-channel logout is on, so turning it on later
+  also covers grants made before. An ID token without `sub` is refused at sign-in (OIDC Core makes
+  it required), so every OIDC grant has one.
+- **What is revoked.** `Store.RevokeOIDC(tenant, issuer, sub, sid)` revokes, in one statement, the
+  active grants of the tenant linked to that issuer and:
+  - when the token has `sub`: every grant linked to that `sub`, whatever session it was made in;
+  - when the token has only `sid`: the grants made in that IdP session.
+
+  Revoking by `sub` when it is present is deliberate. A grant outlives the IdP session it was made
+  in, and an IdP does not send a logout token when a session simply times out. If only the session
+  named by `sid` counted, disabling an account would miss every grant made in a session that had
+  already expired. Logging out of the IdP therefore cuts off all of that person's agents that were
+  linked through OIDC sign-in. Revoking is the existing revoke: the grant is marked revoked and its
+  access and refresh tokens stop working on the next request.
+- **Link code grants are not affected.** A grant consented with a link code has no IdP identity
+  recorded, and the logout leaves it alone, even for the same player id. If a player consents with
+  OIDC for a (client, resource) that already had a link code grant, the upsert keeps the grant id
+  and the grant becomes OIDC linked, because the latest consent was proven by the IdP. A later link
+  code consent for that grant does not remove the link.
+- **Validation** (spec section 2.6), all of it before anything is revoked: the signature against the
+  IdP's JWKS with the same algorithm allow-list as ID tokens (`--oidc-algs`; never `none` or HS),
+  through the same go-oidc adapter with its expiry check off because `exp` is optional in a logout
+  token; `iss` equals the configured issuer; `aud` contains the client id, and an `azp` naming
+  another client is refused; `iat` present, not in the future and at most 5 minutes old (1 minute
+  of skew); `exp`, when present, not passed; `jti` present; `events` an object with the key
+  `http://schemas.openid.net/event/backchannel-logout` whose value is an object; `sub` or `sid`
+  present, as strings; and no `nonce` claim, so an ID token cannot be posted as a logout token.
+- **Replay.** `jti` (with the issuer) is claimed in a `studiosig.ReplayStore` for the acceptance
+  window plus skew. With `--redis-addr` it is the shared Redis store (prefix
+  `gamewarden:replay:oidc-logout:`), so a token is accepted once across replicas; without Redis it
+  is per process, like the studio replay cache. The claim happens after every other check and
+  before the revoke, so a replayed token revokes nothing.
+- **Responses.** `200` on success, also when no grant matched (the identity may have no OIDC
+  grants, and saying so would tell an attacker nothing useful but would make the IdP retry for
+  nothing). `400` with `{"error":"invalid_request"}` for a bad or replayed token, a missing
+  `logout_token`, or a wrong content type. Every response has `Cache-Control: no-store`. Nothing
+  but the JWKS (cached by go-oidc) is fetched while answering.
+- **Fail closed.** A replay cache error or a store error is never an accept: the answer is `400`
+  with `{"error":"temporarily_unavailable"}` (the spec says a logout that failed answers 400), and
+  the error is logged. A token whose `jti` was claimed before a store error cannot be sent again;
+  the studio can still revoke with `DELETE /v1/studio/grants`.
+- **Cost of a public endpoint.** Anyone can POST to it. A token that names an unknown key id makes
+  go-oidc fetch the JWKS again, so a flood of forged tokens would turn into a flood of JWKS fetches
+  at the IdP. Each client address gets 20 failed logout tokens a minute per process; after that the
+  endpoint answers `429` without verifying. A correctly configured IdP never fails, so it is never
+  slowed.
+- **Not done.** No front-channel logout and no RP-initiated logout: the gateway keeps no IdP session
+  to end. There is a short window between recording a grant and recording its OIDC link at sign-in;
+  a logout token that lands exactly then does not see that grant.
+
+**Compatibility.** No change unless the flag is set, except that an OIDC sign-in now writes one
+more row, and refuses an ID token without `sub`. New route, new flag, new Helm value. `auth.Store`
+gains `LinkOIDC` and `RevokeOIDC`; out of tree stores must add them and pass the new `authtest`
+cases. `oidc.Result` gains `Issuer`, `Subject` and `SessionID`. Postgres gets a new table through
+the existing idempotent migration.
