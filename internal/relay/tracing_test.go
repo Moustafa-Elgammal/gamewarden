@@ -13,7 +13,7 @@ import (
 )
 
 func TestRelayCallSpan(t *testing.T) {
-	const secretArg = "sk_live_RELAYSECRET42"
+	const secretArg = "sk_live_RELAYSECRET42" //nolint:gosec // a fake secret the test must not find in spans
 	cases := []struct {
 		name    string
 		online  bool
@@ -65,7 +65,7 @@ func TestRelayCallSpan(t *testing.T) {
 			}
 			got := map[string]string{}
 			for _, kv := range span.Attributes() {
-				v := kv.Value.Emit()
+				v := kv.Value.String()
 				got[string(kv.Key)] = v
 				if strings.Contains(v, secretArg) || strings.Contains(v, "idem-secret") {
 					t.Errorf("attribute %s holds call data: %q", kv.Key, v)

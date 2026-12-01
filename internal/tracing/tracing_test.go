@@ -80,8 +80,8 @@ func TestHandlerJoinsIncomingTrace(t *testing.T) {
 	}
 	want := map[string]string{"http.request.method": "POST", "http.route": "/v1/tools/{name}/call", "http.response.status_code": "418"}
 	for _, kv := range s.Attributes() {
-		if w, ok := want[string(kv.Key)]; !ok || w != kv.Value.Emit() {
-			t.Errorf("unexpected attribute %s=%s", kv.Key, kv.Value.Emit())
+		if w, ok := want[string(kv.Key)]; !ok || w != kv.Value.String() {
+			t.Errorf("unexpected attribute %s=%s", kv.Key, kv.Value.String())
 		}
 	}
 	if s.Status().Code == codes.Error {

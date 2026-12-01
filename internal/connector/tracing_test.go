@@ -74,7 +74,7 @@ func TestTraceparentReachesBackendAndSignatureStillVerifies(t *testing.T) {
 				t.Errorf("client span = %s %+v", client.Name(), client.Status())
 			}
 			for _, kv := range client.Attributes() {
-				if v := kv.Value.Emit(); strings.Contains(v, "food") || strings.Contains(v, "idem-1") || strings.Contains(v, "quantity") {
+				if v := kv.Value.String(); strings.Contains(v, "food") || strings.Contains(v, "idem-1") || strings.Contains(v, "quantity") {
 					t.Errorf("client span attribute %s holds request data: %q", kv.Key, v)
 				}
 			}

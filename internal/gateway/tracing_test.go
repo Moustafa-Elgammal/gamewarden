@@ -39,7 +39,7 @@ const traceDoc = `{"version":1,"tools":[
 
 // secretValue looks like a credential. It goes into arguments and comes back from the backend
 // in bodies, and must never reach a span.
-const secretValue = "sk_live_SECRET7f3a9c0ffee"
+const secretValue = "sk_live_SECRET7f3a9c0ffee" //nolint:gosec // a fake secret the test must not find in spans
 
 // traceEnv is one gateway with a recording tracer and a backend whose answer the test picks.
 type traceEnv struct {
@@ -67,7 +67,7 @@ func newTraceEnv(t *testing.T, limits policy.Limits, backendURL string) *traceEn
 		e.mu.Unlock()
 		w.WriteHeader(st)
 		// Echo the arguments and the secret back, as a careless backend would.
-		_, _ = fmt.Fprintf(w, `{"echo":%q,"token":%q}`, string(body)+r.URL.RawQuery, secretValue)
+		_, _ = fmt.Fprintf(w, `{"echo":%q,"token":%q}`, string(body)+r.URL.RawQuery, secretValue) //nolint:gosec // test backend, JSON quoted
 	}))
 	t.Cleanup(srv.Close)
 	if backendURL == "" {
@@ -309,7 +309,7 @@ func assertNoSecrets(t *testing.T, spans []sdktrace.ReadOnlySpan, forbidden ...s
 	}
 	checkKV := func(where string, kvs []attribute.KeyValue) {
 		for _, kv := range kvs {
-			check(where+" attribute "+string(kv.Key), string(kv.Key)+"="+kv.Value.Emit())
+			check(where+" attribute "+string(kv.Key), string(kv.Key)+"="+kv.Value.String())
 		}
 	}
 	for _, s := range spans {
