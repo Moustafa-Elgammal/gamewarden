@@ -22,6 +22,15 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- A Dart pet shop backend (`examples/pet-backend-dart`) on `dart:io`'s `HttpServer`. It checks
+  calls with `examples/signing/dart`, used unchanged as a path dependency, so `crypto` is its only
+  package. The image is a compiled executable on `scratch`. Tutorial 3 runs it.
+- A Ruby pet shop backend (`examples/pet-backend-ruby`) on the `webrick` gem, pinned in a
+  `Gemfile.lock`, and nothing else. It checks calls with `examples/signing/ruby/sigverify.rb`, and
+  tutorial 3 runs it.
+- A Rust pet shop backend (`examples/pet-backend-rust`) on `tiny_http`. It checks calls with the
+  verifier crate in `examples/signing/rust`, reads and writes its JSON by hand, pins every crate in
+  `Cargo.lock`, and tutorial 3 runs it.
 - `--otel-trust-traceparent` (`GAMEWARDEN_OTEL_TRUST_TRACEPARENT`). By default an incoming
   `traceparent` no longer becomes the parent: each request starts a new trace that links to the
   caller's span, so an agent cannot force its calls to be traced or choose sampled trace ids.

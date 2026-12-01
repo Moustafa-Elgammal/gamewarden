@@ -1,0 +1,12 @@
+name: pet_shop
+description: The pet shop from tutorial 2, accepting the gateway's signed calls.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+# The verifier in examples/signing/dart, used unchanged. It brings the one package it needs: crypto.
+dependencies:
+  sigverify:
+    path: ../signing/dart
