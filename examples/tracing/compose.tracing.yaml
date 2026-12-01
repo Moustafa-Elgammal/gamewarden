@@ -1,0 +1,25 @@
+# Optional overlay: the compose stack with tracing on, exported to Jaeger all-in-one.
+# From the repository root:
+#
+#   docker compose -f docker-compose.yml -f examples/tracing/compose.tracing.yaml up -d --build gateway
+#   open http://127.0.0.1:16686 (Jaeger UI), service "gamewarden"
+#
+# See examples/tracing/README.md for a call and a query of Jaeger's HTTP API.
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    expose:
+      - "4318"    # OTLP over HTTP, used by the gateway on the compose network
+      - "16686"   # UI and HTTP query API
+    ports:
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
+
+  gateway:
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+      - OTEL_SERVICE_NAME=gamewarden
+      - OTEL_TRACES_SAMPLER=always_on   # demo only: record every call; see docs/RUNBOOK.md, "Tracing"
+    depends_on:
+      jaeger: { condition: service_started }
