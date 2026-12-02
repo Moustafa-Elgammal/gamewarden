@@ -1,6 +1,6 @@
 # Tutorial 3: Make your backend accept signed calls
 
-Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`03-accept-signed-calls.sh`](03-accept-signed-calls.sh) runs the eleven language
 examples, checks that this page quotes them correctly, and replays a signed request against
 the Go, Python, TypeScript, C#, Java, PHP, Ruby, Elixir, Dart and Rust pet shops. CI runs that script.

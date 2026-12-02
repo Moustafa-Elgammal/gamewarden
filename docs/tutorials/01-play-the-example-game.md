@@ -1,6 +1,6 @@
 # Tutorial 1: Play the example game with an agent
 
-Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`01-play-the-example-game.sh`](01-play-the-example-game.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 

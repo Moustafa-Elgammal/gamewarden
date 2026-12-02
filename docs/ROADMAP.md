@@ -17,11 +17,12 @@ settings, documentation and launch tasks are not milestones: they are in
 | M6 Hardening | Metrics and ops listener, SSRF-safe connector and injection tests, Helm chart, Grafana dashboard, alerts, runbook, load and soak tools | Pilot-ready in Coach mode | Done. A 1 hour soak: 359,763 calls at 99.9 per second, p99 6.5 ms, 1 failure, flat memory, Redis keys and Postgres connections |
 | M10 Pilot controls | Studio-signed kill switch API, `--max-scope` coach cap, request body limits, server timeouts, key rotation without restart | A pilot runs in Coach mode with a kill switch the studio can reach, then Operator mode by raising one flag | Done |
 | M12 Audit and integration hardening | Audit batching writer proven in a 15 minute soak (done), audit table partitioning with a retention job ([design](design/audit-partitioning.md)), OIDC against Keycloak and a public-client mode (both done), the Helm chart run on a real cluster (done on Docker Desktop, which found and fixed a migration race, and on kind v0.33.0 with Kubernetes v1.37.0), the C# relay client run in Unity and packaged for the Unity Package Manager | A pilot can run for weeks without Postgres bloat, with a common identity provider, and a Unity developer can install the client from a package | Done. The audit batching soak and the audit table baseline (3.5 hours with the hourly prune: the table levels off and vacuum keeps up) are in the runbook, so partitioning is closed as not needed yet (`docs/design/audit-partitioning.md`; a longer run is one click with the `soak-audit` workflow). OIDC runs against Dex and Keycloak, including back-channel logout. The Helm chart runs on Docker Desktop and kind. The Unity relay client installs from a git URL and runs in the editor, in Mono and IL2CPP macOS players and in WebGL |
-| M13 Pilot readiness on real infrastructure (proposed) | OIDC against one hosted identity provider; the Unity relay client in Windows and Android players; the audit prune at a 30-day volume on a clean runner; a one page go-live checklist | A studio can run a pilot on its own identity provider and players, with every setting it needs on one page and the long-run cost of the audit table measured | Proposed: not started. See "M13 notes" below |
+| M13 Pilot readiness on real infrastructure | OIDC against one hosted identity provider; the Unity relay client in Windows and Android players; the audit prune at a 30-day volume on a clean runner; a one page go-live checklist | A studio can run a pilot on its own identity provider and players, with every setting it needs on one page and the long-run cost of the audit table measured | Planned: not started. See "M13 notes" below |
 
-## M13 notes (proposed)
+## M13 notes
 
-A draft for review. Nothing here is built or scheduled.
+Planned. Nothing here is built yet. Items 1 and 2 need access (a provider tenant, Unity build
+modules and a device) before they can start.
 
 **Why this milestone.** M0 to M12 built and tested the gateway against local stand-ins: Dex and
 Keycloak, Unity on a Mac, a laptop soak. A pilot runs on the studio's own identity provider and

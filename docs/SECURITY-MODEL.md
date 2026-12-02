@@ -162,8 +162,8 @@ See [SECURITY.md](../SECURITY.md).
 ## Public OAuth endpoint hardening (M3)
 
 - `POST /register` is limited to 10 registrations per hour per address (every attempt counts),
-  and the process registers at most 10000 clients. The cap is process local: it resets on restart
-  and is not shared between replicas. Redirect URIs must be unique and at most 2048 bytes, and
+  and at most 10000 live clients are registered (`--max-clients`, counted in the auth store and
+  shared by every replica with Postgres; see "Known limits" above). Redirect URIs must be unique and at most 2048 bytes, and
   `client_name` must be printable text.
 - **Client address behind a proxy.** The ticket limiter and the registration limiter key on the
   connection's address by default, so behind a reverse proxy every player shares one budget. The

@@ -1,6 +1,6 @@
 # Tutorial 12: Connect Claude Desktop to a game (for players)
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 10 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 10 minutes.
 The script [`12-connect-claude-desktop-as-a-player.sh`](12-connect-claude-desktop-as-a-player.sh)
 plays Claude's part against a local gateway and checks every page and message this tutorial
 describes. CI runs that script.

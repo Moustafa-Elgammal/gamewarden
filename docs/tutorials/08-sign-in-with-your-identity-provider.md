@@ -1,6 +1,6 @@
 # Tutorial 8: Sign in with your identity provider
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`08-sign-in-with-your-identity-provider.sh`](08-sign-in-with-your-identity-provider.sh)
 runs every command below against a throwaway Docker project, and CI runs that script.
 
@@ -241,6 +241,30 @@ your identity provider to put it in a claim (for example `game_id`) and set `--o
 The tutorial uses Dex's `name` only because the demo account has no better claim. The gateway
 refuses ids that are empty, longer than 128 characters or that contain spaces or control
 characters.
+
+## When the player logs out: back-channel logout
+
+A grant made through sign-in outlives the identity provider session. If the player logs out, or
+you disable their account, their agent keeps working until someone revokes it. Back-channel logout
+closes that gap: the identity provider tells the gateway that the session ended, and the gateway
+revokes the agents that account linked through sign-in. Agents linked with a link code are not
+touched.
+
+Dex, which this tutorial uses, does not send back-channel logouts, so there is nothing to run here.
+To turn it on with a provider that does (Keycloak, and most hosted providers):
+
+1. Start the gateway with `--oidc-backchannel-logout` next to `--oidc-issuer` (Helm:
+   `oidc.backchannelLogout: true`). With several replicas, also set `--redis-addr`, so each logout
+   token is accepted once in total.
+2. At the identity provider, set the client's back-channel logout URL to your public URL plus
+   `/authorize/oidc/backchannel-logout`. The provider must be able to reach it.
+3. In Keycloak, keep *Backchannel logout session required* on and turn *Front channel logout*
+   **off**. With it on, Keycloak ends the session but never tells the gateway, and nothing warns
+   you.
+
+`make oidc-keycloak-check` proves it against Keycloak for an admin logout and for a player logging
+out themselves. Every rule and answer is in the
+[runbook](../RUNBOOK.md#back-channel-logout-cut-agents-off-when-the-idp-session-ends).
 
 ## In production
 

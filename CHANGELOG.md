@@ -30,6 +30,16 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   token revokes the OIDC grant. The example realm gains that `game` client. The runbook says what
   Keycloak needs for this: *Front channel logout* off on the gateway's client.
 
+### Docs and examples
+
+- Docs review after 0.3.0. The README, `FEATURES.md`, the site's landing page, the FAQ, best
+  practices, troubleshooting and tutorials 6 and 8 now cover what 0.3.0 added: shared limits and
+  caches across replicas, the live client cap, OpenTelemetry tracing, OIDC back-channel logout and
+  WebGL. Fixed stale claims: the client cap described as per process, grants described as memory
+  only, the kill switch API described as not built, confirmations tied to the wrong tier, and the
+  release named in the FAQ. Every tutorial is verified again. `LAUNCH-CHECKLIST.md`,
+  `OPEN-SOURCE-PLAN.md` and `AUDIT-REPORT.md` are marked historical, and M13 is planned.
+
 ## [0.3.0] - 2026-12-01
 
 Running several gateway replicas is now safe: the studio replay cache, the link code and

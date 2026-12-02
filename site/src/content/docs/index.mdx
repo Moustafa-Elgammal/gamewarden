@@ -108,6 +108,15 @@ import Overhead from '../../components/Overhead.astro';
   <Card title="MCP over streamable HTTP" icon="rocket">
     Works with any MCP client. A stdio bridge covers desktop clients.
   </Card>
+  <Card title="Many replicas, one budget" icon="list-format">
+    With Redis and Postgres, limits, caps, the replay cache and the client cap are shared, and store errors fail closed.
+  </Card>
+  <Card title="Tracing without leaks" icon="magnifier">
+    OpenTelemetry spans for every pipeline stage. No arguments or secrets, and agents cannot force their calls to be traced.
+  </Card>
+  <Card title="Logout revokes agents" icon="information">
+    With OIDC back-channel logout, ending a player's session at your identity provider revokes the agents they linked.
+  </Card>
 </CardGrid>
 
 </div>

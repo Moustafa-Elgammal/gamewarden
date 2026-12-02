@@ -1,6 +1,6 @@
 # Tutorial 6: Go live
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`06-go-live.sh`](06-go-live.sh) runs every command below against a throwaway Docker
 project, and CI runs that script.
 
@@ -21,11 +21,13 @@ end.
 
 | Piece | Why | What happens without it |
 |---|---|---|
-| Postgres (`--postgres-url`) | confirmations, OAuth clients and grants, manifest versions, the activity feed | the same stores live in memory and are lost on restart |
-| Redis (`--redis-addr`) | rate limits, caps, cooldowns and switches shared by every replica | each replica counts on its own, so caps are per replica |
+| Postgres (`--postgres-url`) | confirmations, OAuth clients and grants, the live client cap (`--max-clients`), manifest versions, the activity feed | the same stores live in memory and are lost on restart, and each replica keeps its own client cap |
+| Redis (`--redis-addr`) | rate limits, caps, cooldowns and switches; the replay cache of signed studio, admin and back-channel logout requests; the link code and registration limits, all shared by every replica | each replica counts on its own, so caps and limits are per replica, and a captured signed request is accepted once per replica |
 | Two keys | the **studio key** signs player calls (tickets, grants, confirmations). The **admin key** signs manifest and admin calls | one leaked key should not let anyone change your tools |
 | A public HTTPS URL (`--public-url`) | it is the OAuth issuer and the MCP audience | tokens are bound to it, so it must be the address agents use |
 | `--client-ip-header` | behind a proxy every request comes from the proxy | rate limits would treat all players as one address |
+| Tracing (optional, `--otel` or `OTEL_EXPORTER_OTLP_ENDPOINT`) | follow one call through every stage and into your backend | nothing: tracing is off by default and costs nothing when off |
+| Back-channel logout (optional, with OIDC sign-in) | ending a player's session at your identity provider revokes their agents | agents linked by sign-in keep working until someone revokes them |
 
 The compose file already starts Postgres and Redis next to the gateway. The override for this
 tutorial, `examples/tutorials/compose.golive.yml`, adds the admin key, a key file and the trusted
@@ -489,6 +491,21 @@ gateway_calls_total{tool="sell_resource",outcome="invalid_arguments"} 1
 `outcome` is `ok` or the denial code. A rise in `rate_limited`, `backend_unavailable` or
 `policy_unavailable` is your early warning. The repository ships a Grafana dashboard
 (`deploy/grafana/gamewarden.json`) and Prometheus alert rules (`deploy/prometheus/alerts.yaml`).
+
+## Tracing and back-channel logout
+
+Neither is part of this tutorial's stack, and both are off by default.
+
+- **Tracing.** Point the gateway at your OpenTelemetry collector with
+  `OTEL_EXPORTER_OTLP_ENDPOINT` (or `--otel`), and sample a fixed share with
+  `OTEL_TRACES_SAMPLER=traceidratio` and `OTEL_TRACES_SAMPLER_ARG=0.05`. Leave
+  `--otel-trust-traceparent` off unless every caller is yours: by default an agent's `traceparent`
+  is only linked, so agents cannot force their calls to be traced. Spans never hold arguments,
+  results or secrets. Helm: the `otel` values. Details: the runbook,
+  [Tracing](../RUNBOOK.md#tracing).
+- **Back-channel logout.** If you use OIDC sign-in ([tutorial 8](08-sign-in-with-your-identity-provider.md)),
+  turn on `--oidc-backchannel-logout`, so ending a player's session at your identity provider
+  revokes the agents they linked. See the tutorial's section on it for the provider settings.
 
 ## Other ways to cut access
 

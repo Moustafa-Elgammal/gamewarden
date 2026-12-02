@@ -308,6 +308,47 @@ provider's status.
 browser. Pressing back and reloading the callback also counts as a second use. **Fix:** start again
 from the agent. With several replicas, every replica must have the same `GAMEWARDEN_OIDC_SESSION_SECRET`.
 
+## Replicas, logout, tracing and the browser
+
+### `/register` answers 503: "not accepting new client registrations"
+
+- **Likely cause:** the live OAuth clients reached `--max-clients` (default 10000). Live means a
+  client with an active grant, or one registered less than `--client-grace` (default 24h) ago.
+- **Check:** the runbook has a query that counts live clients. A wave of registrations that never
+  linked fills the cap until the hourly prune removes clients past the grace period.
+- **Fix:** raise `--max-clients`, or wait for the prune. Every replica sharing Postgres shares the cap.
+
+### Ending the session at the identity provider does not revoke the agent
+
+- **Likely cause:** back-channel logout is off (the endpoint answers 404), the provider has no
+  back-channel logout URL or cannot reach the gateway, or, in Keycloak, *Front channel logout* is on.
+  With it on, Keycloak ends the session but never sends the logout token.
+- **Check:** the startup log `oidc back-channel logout enabled` with its `uri`. After a logout, look
+  for `oidc back-channel logout` with `grants_revoked`, or `oidc back-channel logout refused` with
+  its `reason` (a token more than 5 minutes old is refused: keep the clocks in sync).
+- **Fix:** see [tutorial 8](../tutorials/08-sign-in-with-your-identity-provider.md#when-the-player-logs-out-back-channel-logout).
+  Agents linked with a link code, or by a gateway version without this feature, are never revoked
+  by a logout: revoke them through the studio API.
+
+### No traces reach the collector
+
+- **Likely cause:** tracing is off (`OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` win
+  over everything), the endpoint is wrong or unreachable, or the sampler ratio drops most calls.
+- **Check:** the startup log `tracing` with `enabled=true`, and `otel export` warnings with the
+  exporter's error.
+- **Fix:** set `OTEL_EXPORTER_OTLP_ENDPOINT` to the collector's OTLP over HTTP address (port 4318),
+  and allow egress to it. An agent's own `traceparent` does not decide sampling unless
+  `--otel-trust-traceparent` is on.
+
+### A WebGL game cannot open the relay socket (403)
+
+- **Likely cause:** the page's origin is not in `--relay-allowed-origins`. Browsers send an
+  `Origin` header; native players do not and are never refused for it.
+- **Check:** the startup log `relay` with `browser_origins`. A bad ticket gets 401 before the
+  origin is looked at, so 403 always means the origin.
+- **Fix:** list the game's origins, for example `--relay-allowed-origins=https://play.example.com`.
+  A wildcard that matches almost every page (`*`, `*.*`) is refused at startup.
+
 ## Still stuck
 
 The [runbook](../RUNBOOK.md) has a symptom table for operators, and the [FAQ](faq.md) answers common questions. Report bugs on the project's GitHub issues page.
