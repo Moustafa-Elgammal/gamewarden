@@ -23,7 +23,7 @@ this project's Apache-2.0 license. The generator fails the run otherwise.
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT |
 | github.com/jackc/pgx/v5 | v5.13.0 | MIT |
 | github.com/jackc/puddle/v2 | v2.2.4 | MIT |
-| github.com/modelcontextprotocol/go-sdk | v1.8.0 | Apache-2.0 |
+| github.com/modelcontextprotocol/go-sdk | v1.9.0 | Apache-2.0 |
 | github.com/redis/go-redis/v9 | v9.24.1 | BSD-2-Clause |
 | github.com/segmentio/asm/ascii | v1.2.1 | MIT-0 |
 | github.com/segmentio/asm/base64 | v1.2.1 | MIT-0 |
