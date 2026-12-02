@@ -16,6 +16,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   36 seconds, so audit table partitioning is closed as not needed yet
   (`docs/design/audit-partitioning.md`). `scripts/soak.sh` also takes `SOAK_PROJECT`,
   `GAMEWARDEN_OPS_PORT` and `SOAK_COMPOSE_FILES`; its defaults are unchanged.
+- `LOGOUT=self` and `LOGOUT=self-hint` in `scripts/oidc-keycloak-check.sh`: the player logs out
+  at Keycloak's end-session endpoint (with the session cookie and Keycloak's confirmation page, or
+  with a game client's `id_token_hint` and `post_logout_redirect_uri`), and the back-channel logout
+  token revokes the OIDC grant. The example realm gains that `game` client. The runbook says what
+  Keycloak needs for this: *Front channel logout* off on the gateway's client.
 
 ## [0.3.0] - 2026-12-01
 
