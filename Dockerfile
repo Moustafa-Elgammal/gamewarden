@@ -13,7 +13,7 @@ CMD ["bash"]
 
 # ---- k8s: kind, kubectl and helm for the Kubernetes tutorial (make k8s-tutorial-check) ----
 # Talks to the host's Docker through the mounted socket, so kind creates its node containers there.
-FROM docker:29.9.3-cli AS k8s
+FROM docker:29.10.1-cli AS k8s
 ARG TARGETARCH
 ARG KIND_VERSION=v0.33.0
 ARG KUBECTL_VERSION=v1.37.3
