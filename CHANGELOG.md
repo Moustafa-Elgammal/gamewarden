@@ -30,6 +30,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   token revokes the OIDC grant. The example realm gains that `game` client. The runbook says what
   Keycloak needs for this: *Front channel logout* off on the gateway's client.
 
+### Changed
+
+- go-sdk v1.8.0 to v1.9.0 (no new protocol revision). Among its changes: idle SSE response streams
+  get a keep-alive comment every 30 seconds, numbers in structured tool results decode exactly,
+  and clients on protocol 2026-07-28 can no longer `ping`. The gateway and `gwbridge` need no code
+  change; a bridge test that used `ping` now makes a second call instead.
+
 ### Security
 
 - Cleared every open Dependabot alert (15, all in npm tooling; nothing in the gateway or its
