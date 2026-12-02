@@ -273,9 +273,11 @@ func TestUpstreamFailureAfterStartIsToolError(t *testing.T) {
 	if logs.String() == "" {
 		t.Error("failure should be logged")
 	}
-	// The local session survives.
-	if err := cs.Ping(context.Background(), nil); err != nil {
-		t.Errorf("local session should survive: %v", err)
+	// The local session survives: a second call still gets an answer. (Not a ping: protocol
+	// 2026-07-28, which go-sdk v1.9.0 negotiates, has no ping.)
+	res = call(t, cs, "get_state", nil)
+	if !res.IsError || !strings.Contains(text(t, res), "could not be reached") {
+		t.Errorf("local session should survive and answer again, got %+v", res)
 	}
 }
 
