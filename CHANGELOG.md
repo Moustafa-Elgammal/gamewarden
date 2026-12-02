@@ -7,6 +7,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Added
+
+- A `demo` Docker target and `glama.json` for MCP directories such as Glama. The image runs
+  the example city backend, the gateway (dev auth, in-memory stores) and `gwbridge` in one
+  container and serves MCP over stdio: `docker build --target demo -t gamewarden-demo .` then
+  `docker run -i --rm gamewarden-demo`. Dev only.
+
 ## [0.4.0] - 2026-12-02
 
 Linked confirmation traces (ask, decision and retried call in one walkable chain), go-sdk
