@@ -230,7 +230,7 @@ services:
   # Build first: make site-a11y does both. Screenshots land in site/audit/out/ (override with
   # SITE_AUDIT_OUT).
   site-audit:
-    image: mcr.microsoft.com/playwright:v1.49.1-noble
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
     profiles: [tools]
     working_dir: /repo/site/audit
     environment:

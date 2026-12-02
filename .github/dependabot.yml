@@ -15,3 +15,13 @@ updates:
     schedule: { interval: weekly }
     groups:
       actions: { patterns: ["*"] }
+  # npm is used only by tooling: the docs site, its accessibility audit and the Unity WebGL test
+  # driver. None of it ships in the gateway images.
+  - package-ecosystem: npm
+    directories:
+      - /site
+      - /site/audit
+      - /examples/unity-relay-client/E2E~/unity/webgl/driver
+    schedule: { interval: weekly }
+    groups:
+      npm-tooling: { patterns: ["*"] }
