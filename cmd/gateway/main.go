@@ -606,7 +606,8 @@ func main() {
 		mux.Handle("/v1/studio/grants/", as.StudioHandler())
 		// Same for approving or denying a confirmation: without --dev-auth this is the only
 		// player path, and it is signed by the studio, never reachable with an agent's token.
-		studio := confirm.StudioHandler(confirm.StudioConfig{Store: confirmations, Tenant: *tenant, KeyID: *studioKeyID, Secret: []byte(secret), Verifier: sv})
+		// Traced like the other front doors, so an approval's span links to the call that asked.
+		studio := traceHTTP(confirm.StudioHandler(confirm.StudioConfig{Store: confirmations, Tenant: *tenant, KeyID: *studioKeyID, Secret: []byte(secret), Verifier: sv}))
 		mux.Handle("/v1/studio/confirmations", studio)
 		mux.Handle("/v1/studio/confirmations/", studio)
 		// The player's own activity feed: what their agents did, signed by the studio.

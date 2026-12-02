@@ -180,6 +180,17 @@ HTTP request (`POST`, `GET`, ...) or a `gamewarden.relay` span. Expected denials
 infrastructure trouble: `backend_unavailable`, `outcome_unknown`, `policy_unavailable`,
 `confirmation_unavailable`. Each of those maps to a "Failure" outcome above.
 
+**Confirmations.** A tool with `confirm: true` takes three requests, each its own trace: the
+call that asks (`confirmation_required`), the player's approval or denial, and the agent's
+retried call. Span links join them. The approve and deny routes (dev API and studio-signed) have
+a `gamewarden.confirm.approve` or `gamewarden.confirm.deny` span with `gamewarden.outcome` (`ok`,
+`not_found`, `wrong_state`, `error`) and a link to the asking `gamewarden.call`. The retried
+call's `gamewarden.confirm` span links to the asking call and to the decision; each link carries
+`gamewarden.link=ask` or `decision`. In Jaeger, open the retried call and follow its references.
+To keep the links the confirmation store holds two `traceparent` values (Postgres columns
+`ask_trace` and `decision_trace`), set only when the span was recorded and never returned by the
+confirmation APIs. A sampled-out ask leaves nothing to link to.
+
 **In spans:** tool name (`unknown` for a name not in the manifest), tier, tenant, player id (the
 audit log stores it too), outcome and result code, `gamewarden.args_sha256` (the audit hash, so
 a trace can be matched with its audit event), HTTP method, route pattern, the manifest URL

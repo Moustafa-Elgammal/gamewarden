@@ -7,7 +7,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -117,13 +116,13 @@ func New(svc *gateway.Service, cfg Config) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]any{"confirmations": list})
 	})
 
-	decide := func(act func(context.Context, core.Principal, string) error, verb string) http.HandlerFunc {
+	decide := func(approve bool, verb string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			p, ok := needStore(w, r)
 			if !ok {
 				return
 			}
-			switch err := act(r.Context(), p, r.PathValue("id")); {
+			switch err := confirm.Decide(r.Context(), confirmations, p, r.PathValue("id"), approve); {
 			case err == nil:
 				writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": verb})
 			case errors.Is(err, confirm.ErrNotFound):
@@ -135,12 +134,8 @@ func New(svc *gateway.Service, cfg Config) http.Handler {
 			}
 		}
 	}
-	mux.HandleFunc("POST /v1/confirmations/{id}/approve", decide(func(ctx context.Context, p core.Principal, id string) error {
-		return confirmations.Approve(ctx, p, id)
-	}, "approved"))
-	mux.HandleFunc("POST /v1/confirmations/{id}/deny", decide(func(ctx context.Context, p core.Principal, id string) error {
-		return confirmations.Deny(ctx, p, id)
-	}, "denied"))
+	mux.HandleFunc("POST /v1/confirmations/{id}/approve", decide(true, "approved"))
+	mux.HandleFunc("POST /v1/confirmations/{id}/deny", decide(false, "denied"))
 
 	// Admin: kill switches. The studio's side. Dev only: it needs X-Dev-Admin: true,
 	// which proves nothing, so this listener must stay on loopback.

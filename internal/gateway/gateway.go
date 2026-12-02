@@ -217,7 +217,7 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 	if t.Confirm {
 		var stop *core.Result
 		sctx, st := s.tracer.Start(ctx, "gamewarden.confirm")
-		claim, stop = s.gate(sctx, p, t, args)
+		claim, stop = s.gate(sctx, p, t, args, tracing.RecordingTraceparent(span))
 		var gateErr error
 		if stop != nil && stopOutcome(stop.Code) == "error" {
 			gateErr = errGate
@@ -332,17 +332,25 @@ func newIdempotencyKey() string {
 }
 
 // gate runs the confirmation check. It returns the claim id when the call may proceed,
-// or a Result that stops it.
-func (s *Service) gate(ctx context.Context, p core.Principal, t core.Tool, args map[string]any) (string, *core.Result) {
+// or a Result that stops it. ask is the traceparent of this call's span ("" when tracing is
+// off), kept with a new confirmation so the approval can link to it.
+func (s *Service) gate(ctx context.Context, p core.Principal, t core.Tool, args map[string]any, ask string) (string, *core.Result) {
 	if s.confirm == nil {
 		return "", deniedPtr("confirmation_unavailable", "this action needs the player's approval, but approvals are not available. Nothing was changed.")
 	}
-	g, err := s.confirm.Gate(ctx, p, t.Name, argsDigest(args))
+	g, err := s.confirm.Gate(ctx, p, t.Name, argsDigest(args), ask)
 	if err != nil {
 		return "", deniedPtr("confirmation_unavailable", "approvals are unavailable right now, try again later. Nothing was changed.")
 	}
 	if !g.Status.Valid() { // a store bug must never read as an approval
 		return "", deniedPtr("confirmation_unavailable", "approvals are unavailable right now, try again later. Nothing was changed.")
+	}
+	if g.Status != confirm.StatusCreated {
+		// A later call of the same confirmation: link the stage span to the call that asked and
+		// to the player's decision, so a trace backend can walk ask, decision, retried call.
+		st := trace.SpanFromContext(ctx)
+		tracing.AddLink(st, g.AskTrace, tracing.LinkAsk)
+		tracing.AddLink(st, g.DecisionTrace, tracing.LinkDecision)
 	}
 	switch g.Status {
 	case confirm.StatusClaimed:

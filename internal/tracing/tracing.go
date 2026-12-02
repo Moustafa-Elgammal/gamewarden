@@ -8,7 +8,8 @@
 // Privacy: spans carry only the attribute keys defined in this package and the HTTP method,
 // route template and status code. Never arguments, results, messages, error text, tokens,
 // tickets, signatures, idempotency keys, confirmation ids, headers or secrets (DECISIONS.md,
-// "Distributed tracing with OpenTelemetry").
+// "Distributed tracing with OpenTelemetry"). Span links, which tie a confirmation's ask,
+// decision and retried call together, carry only AttrLink.
 package tracing
 
 import (
@@ -42,6 +43,14 @@ const (
 	AttrDenied  = attribute.Key("gamewarden.denied")      // true for an expected denial
 	AttrBackend = attribute.Key("gamewarden.backend")     // http or relay
 	AttrKept    = attribute.Key("gamewarden.kept")        // settle: the reservation was kept
+	AttrLink    = attribute.Key("gamewarden.link")        // on a span link: ask or decision
+)
+
+// Link kinds, the values of AttrLink. A confirmation ties three requests together with links:
+// the call that asked, the approval or denial (the decision), and the retried call.
+const (
+	LinkAsk      = "ask"
+	LinkDecision = "decision"
 )
 
 // Enabled reports whether tracing should run: forced by the flag, or an OTLP endpoint is set in
@@ -105,6 +114,40 @@ func Inject(ctx context.Context, h http.Header) {
 	if v := m.Get("traceparent"); v != "" {
 		h.Set("traceparent", v)
 	}
+}
+
+// Traceparent returns the W3C traceparent of sc ("00-<trace id>-<span id>-<flags>"), or "" when
+// sc is not valid. It is how a span context is kept in a store for a later span link.
+func Traceparent(sc trace.SpanContext) string {
+	if !sc.IsValid() {
+		return ""
+	}
+	m := propagation.MapCarrier{}
+	tc.Inject(trace.ContextWithSpanContext(context.Background(), sc.WithTraceState(trace.TraceState{})), m)
+	return m.Get("traceparent")
+}
+
+// RecordingTraceparent returns Traceparent of span when it is recording, otherwise "". With
+// the no-op tracer or a sampled-out span there is nothing to link to later, so nothing is kept.
+func RecordingTraceparent(span trace.Span) string {
+	if !span.IsRecording() {
+		return ""
+	}
+	return Traceparent(span.SpanContext())
+}
+
+// AddLink links span to the span context in traceparent (as Traceparent wrote it), with
+// AttrLink set to kind. An empty or malformed value, or a span that is not recording, adds
+// nothing.
+func AddLink(span trace.Span, traceparent, kind string) {
+	if traceparent == "" || !span.IsRecording() {
+		return
+	}
+	sc := trace.SpanContextFromContext(tc.Extract(context.Background(), propagation.MapCarrier{"traceparent": traceparent}))
+	if !sc.IsValid() {
+		return
+	}
+	span.AddLink(trace.Link{SpanContext: sc, Attributes: []attribute.KeyValue{AttrLink.String(kind)}})
 }
 
 // Tracer returns the gamewarden tracer of the provider behind the span in ctx. Code below the

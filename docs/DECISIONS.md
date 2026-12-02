@@ -986,3 +986,34 @@ token revokes nothing. If the revoke then fails (the store cannot answer), the j
 temporarily_unavailable`. Without the release, the provider's retry of the same token would be
 refused as a replay while the player's agents stayed linked: fail open for the one thing this
 endpoint is for. A jti is never released after a successful revoke.
+
+## Confirmation traces are linked
+
+**Problem.** A tool with `confirm: true` takes three requests: the call that asks
+(`confirmation_required`), the player's approval or denial, and the agent's retried call. With
+tracing on they were three unrelated traces, and the approve and deny endpoints had no spans, so a
+trace backend could not show who waited on what.
+
+**Decision.** Span links tie them together, only when tracing is on.
+
+- When the gate creates a confirmation, the store also keeps the W3C `traceparent` (trace id, span
+  id, flags) of the asking `gamewarden.call` span (`ask_trace`). The approve and deny handlers (dev
+  API and studio-signed) get a span, `gamewarden.confirm.approve` or `gamewarden.confirm.deny`, with
+  a link to that span, and the store keeps its own `traceparent` as the decision (`decision_trace`).
+  The retried call's `gamewarden.confirm` stage span links to both. A backend walks ask, decision,
+  retried call. Links carry one attribute, `gamewarden.link` (`ask` or `decision`).
+- A link, not a parent: the three requests come from different callers at different times, and the
+  approval must not join a trace the agent may have chosen.
+- The approval span carries tool, tenant, player and outcome (`ok`, `not_found`, `wrong_state`,
+  `error`). Never the arguments, the arguments hash or the confirmation id. The studio
+  confirmation endpoints now get the front door server span too.
+- The span context is kept only when the asking span is recording. With the no-op tracer, or a
+  sampled-out call, the store keeps nothing (an empty field in memory, `NULL` in Postgres). The
+  value is not secret but serves only tracing, so the confirmation JSON (dev API, studio list)
+  never shows it. Repeats of a pending call and idempotent approvals keep the first value.
+
+**Compatibility.** No manifest, signed request or policy change. `confirm.Store` changes: `Gate`
+takes the asking span's `traceparent` and `Gate` reports both stored values; `Approve` and `Deny`
+take the deciding span's `traceparent` and return the confirmation. Out of tree stores must follow
+and pass `confirmtest.Run`. Postgres gets two nullable columns through the existing idempotent
+migration (`ADD COLUMN IF NOT EXISTS`).

@@ -58,16 +58,24 @@ POST /mcp                      server span; links to an incoming traceparent (jo
   gamewarden.call              tool, tier, tenant, player, args_sha256, outcome, code
     gamewarden.admit
     gamewarden.validate
-    gamewarden.confirm         tools with confirm only
+    gamewarden.confirm         tools with confirm only; on a repeat, links to the ask and the decision
     gamewarden.reserve
     gamewarden.backend         backend=http|relay
       POST                     client span of the signed request; sends traceparent
       gamewarden.relay         relay tools instead
     gamewarden.settle          kept=true|false
     gamewarden.audit
+
+POST /v1/confirmations/{id}/approve      dev API, or the studio-signed /v1/studio/confirmations/{id}/approve
+  gamewarden.confirm.approve   tool, tenant, player, outcome; links to the gamewarden.call that asked
+                               (gamewarden.confirm.deny for a denial)
 ```
 
 A stage that stops the call ends the list (a rate limited call has admit and audit only).
+A confirmation spans three traces joined by span links (`gamewarden.link=ask|decision`): the
+call that asks, the player's decision and the retried call. The confirmation store keeps the
+`traceparent` of the asking call and of the decision, only when those spans are recorded, and
+never shows them in the confirmation JSON.
 Denials are an attribute (`gamewarden.denied`), not a span error; the error status is kept for
 the audit outcome `error`. The connector adds only `traceparent` to the signed request, and the
 signature does not cover it. Spans never hold arguments, results, messages, error text, tokens,

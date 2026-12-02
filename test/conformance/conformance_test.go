@@ -372,14 +372,14 @@ func TestConfirmedToolNeedsThePlayerNotTheAgent(t *testing.T) {
 	}
 
 	// The agent has no tool to approve, and another player cannot approve for alice.
-	if err := g.conf.Approve(ctx, core.Principal{TenantID: "conf", PlayerID: "mallory"}, id); err == nil {
+	if _, err := g.conf.Approve(ctx, core.Principal{TenantID: "conf", PlayerID: "mallory"}, id, ""); err == nil {
 		t.Fatal("only the owning player can approve")
 	}
 	if body, _ := call(t, cs, "build_structure", args); body["code"] != "confirmation_required" {
 		t.Fatalf("still waiting, got %v", body)
 	}
 
-	if err := g.conf.Approve(ctx, alice, id); err != nil {
+	if _, err := g.conf.Approve(ctx, alice, id, ""); err != nil {
 		t.Fatal(err)
 	}
 	if body, isErr := call(t, cs, "build_structure", map[string]any{"kind": "farm", "x": 2, "y": 4}); !isErr || body["code"] != "confirmation_required" {

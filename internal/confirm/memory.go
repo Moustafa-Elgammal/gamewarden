@@ -40,7 +40,7 @@ func (m *Memory) owns(c *Confirmation, p core.Principal) bool {
 func (m *Memory) live(c *Confirmation) bool { return m.now().Before(c.ExpiresAt) }
 
 // Gate implements Store.
-func (m *Memory) Gate(_ context.Context, p core.Principal, tool, argsSHA string) (Gate, error) {
+func (m *Memory) Gate(_ context.Context, p core.Principal, tool, argsSHA, askTrace string) (Gate, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var match *Confirmation
@@ -54,7 +54,7 @@ func (m *Memory) Gate(_ context.Context, p core.Principal, tool, argsSHA string)
 		}
 	}
 	if match != nil {
-		g := Gate{ID: match.ID, ExpiresAt: match.ExpiresAt}
+		g := Gate{ID: match.ID, ExpiresAt: match.ExpiresAt, AskTrace: match.AskTrace, DecisionTrace: match.DecisionTrace}
 		switch match.State {
 		case StateApproved:
 			match.State = StateClaimed
@@ -70,9 +70,9 @@ func (m *Memory) Gate(_ context.Context, p core.Principal, tool, argsSHA string)
 	}
 	now := m.now()
 	c := &Confirmation{ID: NewID(), Tenant: p.TenantID, Player: p.PlayerID, Tool: tool, ArgsSHA: argsSHA,
-		State: StatePending, CreatedAt: now, ExpiresAt: now.Add(TTL)}
+		State: StatePending, CreatedAt: now, ExpiresAt: now.Add(TTL), AskTrace: askTrace}
 	m.byID[c.ID] = c
-	return Gate{Status: StatusCreated, ID: c.ID, ExpiresAt: c.ExpiresAt}, nil
+	return Gate{Status: StatusCreated, ID: c.ID, ExpiresAt: c.ExpiresAt, AskTrace: askTrace}, nil
 }
 
 func rank(s State) int {
@@ -114,39 +114,39 @@ func (m *Memory) find(p core.Principal, id string) *Confirmation {
 }
 
 // Approve implements Store.
-func (m *Memory) Approve(_ context.Context, p core.Principal, id string) error {
+func (m *Memory) Approve(_ context.Context, p core.Principal, id, decisionTrace string) (Confirmation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c := m.find(p, id)
 	if c == nil {
-		return ErrNotFound
+		return Confirmation{}, ErrNotFound
 	}
 	switch c.State {
 	case StatePending:
-		c.State = StateApproved
-		return nil
+		c.State, c.DecisionTrace = StateApproved, decisionTrace
+		return *c, nil
 	case StateApproved:
-		return nil
+		return *c, nil
 	}
-	return ErrState
+	return Confirmation{}, ErrState
 }
 
 // Deny implements Store.
-func (m *Memory) Deny(_ context.Context, p core.Principal, id string) error {
+func (m *Memory) Deny(_ context.Context, p core.Principal, id, decisionTrace string) (Confirmation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c := m.find(p, id)
 	if c == nil {
-		return ErrNotFound
+		return Confirmation{}, ErrNotFound
 	}
 	switch c.State {
 	case StatePending, StateApproved:
-		c.State = StateDenied
-		return nil
+		c.State, c.DecisionTrace = StateDenied, decisionTrace
+		return *c, nil
 	case StateDenied:
-		return nil
+		return *c, nil
 	}
-	return ErrState
+	return Confirmation{}, ErrState
 }
 
 // Pending implements Store.

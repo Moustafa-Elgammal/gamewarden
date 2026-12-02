@@ -18,6 +18,16 @@ import (
 // own schema, dropped afterwards.
 func testStore(t *testing.T, now func() time.Time) *Store {
 	t.Helper()
+	s := New(testPool(t), now)
+	if err := s.Migrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// testPool connects to a fresh, empty schema.
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	url := os.Getenv("GAMEWARDEN_TEST_POSTGRES_URL")
 	if url == "" {
 		t.Skip("GAMEWARDEN_TEST_POSTGRES_URL not set; run through docker compose run --rm dev")
@@ -47,11 +57,71 @@ func testStore(t *testing.T, now func() time.Time) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	s := New(pool, now)
+	return pool
+}
+
+// The table as it was before the trace columns. Migrate must upgrade it in place.
+const schemaV1 = `
+CREATE TABLE confirmations (
+  id         text PRIMARY KEY,
+  tenant     text NOT NULL,
+  player     text NOT NULL,
+  tool       text NOT NULL,
+  args_sha   text NOT NULL,
+  state      text NOT NULL CHECK (state IN ('pending','approved','claimed','consumed','denied','expired')),
+  created_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+CREATE UNIQUE INDEX confirmations_one_live
+  ON confirmations (tenant, player, tool, args_sha)
+  WHERE state IN ('pending','approved','claimed','denied');
+`
+
+func TestMigrateAddsTraceColumnsToAnOldTable(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, schemaV1); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, err := pool.Exec(ctx, `INSERT INTO confirmations VALUES ('old', 't', 'alice', 'build', 'sha', 'pending', $1, $2)`,
+		now, now.Add(confirm.TTL)); err != nil {
+		t.Fatal(err)
+	}
+	s := New(pool, nil)
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	return s
+	p := core.Principal{TenantID: "t", PlayerID: "alice"}
+	c, err := s.Approve(ctx, p, "old", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
+	if err != nil || c.AskTrace != "" || c.DecisionTrace == "" {
+		t.Fatalf("a row from before the migration: %+v %v", c, err)
+	}
+	g, err := s.Gate(ctx, p, "build", "sha", "")
+	if err != nil || g.Status != confirm.StatusClaimed || g.ID != "old" {
+		t.Fatalf("gate after migration: %+v %v", g, err)
+	}
+}
+
+// Without tracing the gateway passes "", and the columns stay NULL rather than holding "".
+func TestEmptyTracesAreNull(t *testing.T) {
+	s := testStore(t, nil)
+	ctx := context.Background()
+	p := core.Principal{TenantID: "t", PlayerID: "alice"}
+	g, err := s.Gate(ctx, p, "build", "sha", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Approve(ctx, p, g.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	var set int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM confirmations WHERE ask_trace IS NOT NULL OR decision_trace IS NOT NULL`).Scan(&set); err != nil {
+		t.Fatal(err)
+	}
+	if set != 0 {
+		t.Fatalf("%d rows hold a trace with tracing off", set)
+	}
 }
 
 func TestPostgresContract(t *testing.T) {
@@ -72,15 +142,15 @@ func TestApprovalSurvivesANewStore(t *testing.T) {
 	a := testStore(t, nil)
 	p := core.Principal{TenantID: "t", PlayerID: "alice"}
 	ctx := context.Background()
-	g, err := a.Gate(ctx, p, "build", "sha")
+	g, err := a.Gate(ctx, p, "build", "sha", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Approve(ctx, p, g.ID); err != nil {
+	if _, err := a.Approve(ctx, p, g.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	b := New(a.db, nil) // same database, fresh store
-	g2, err := b.Gate(ctx, p, "build", "sha")
+	g2, err := b.Gate(ctx, p, "build", "sha", "")
 	if err != nil || g2.Status != confirm.StatusClaimed || g2.ID != g.ID {
 		t.Fatalf("the other replica must see the approval: %+v %v", g2, err)
 	}
@@ -101,10 +171,10 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	p := core.Principal{TenantID: "t", PlayerID: "alice"}
-	if g, err := s.Gate(ctx, p, "build", "sha"); err == nil || g.Status == confirm.StatusClaimed {
+	if g, err := s.Gate(ctx, p, "build", "sha", ""); err == nil || g.Status == confirm.StatusClaimed {
 		t.Errorf("Gate must error, got %+v %v", g, err)
 	}
-	if err := s.Approve(ctx, p, "x"); err == nil {
+	if _, err := s.Approve(ctx, p, "x", ""); err == nil {
 		t.Error("Approve must error")
 	}
 	if _, err := s.Pending(ctx, p); err == nil {

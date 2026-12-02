@@ -96,7 +96,7 @@ func TestConfirmationFlow(t *testing.T) {
 		t.Fatalf("a repeat must share the pending confirmation, got %+v", r2)
 	}
 
-	if err := f.store.Approve(context.Background(), player, id); err != nil {
+	if _, err := f.store.Approve(context.Background(), player, id, ""); err != nil {
 		t.Fatal(err)
 	}
 	if r := f.call("build", buildArgs); !r.OK {
@@ -118,7 +118,7 @@ func TestConfirmationFlow(t *testing.T) {
 func TestApprovalBindsToArguments(t *testing.T) {
 	f := setupConfirm(t, confirm.NewMemory(nil))
 	id := idOf(t, f.call("build", buildArgs))
-	_ = f.store.Approve(context.Background(), player, id)
+	_, _ = f.store.Approve(context.Background(), player, id, "")
 	if r := f.call("build", `{"kind":"farm","x":1}`); r.Code != "confirmation_required" {
 		t.Fatalf("changed arguments need a new approval, got %+v", r)
 	}
@@ -133,7 +133,7 @@ func TestApprovalBindsToArguments(t *testing.T) {
 func TestDeniedConfirmation(t *testing.T) {
 	f := setupConfirm(t, confirm.NewMemory(nil))
 	id := idOf(t, f.call("build", buildArgs))
-	_ = f.store.Deny(context.Background(), player, id)
+	_, _ = f.store.Deny(context.Background(), player, id, "")
 	for i := 0; i < 2; i++ {
 		if r := f.call("build", buildArgs); r.Code != "confirmation_denied" {
 			t.Fatalf("want confirmation_denied, got %+v", r)
@@ -147,7 +147,7 @@ func TestDeniedConfirmation(t *testing.T) {
 func TestFailedBackendCallKeepsTheApproval(t *testing.T) {
 	f := setupConfirm(t, confirm.NewMemory(nil))
 	id := idOf(t, f.call("build", buildArgs))
-	_ = f.store.Approve(context.Background(), player, id)
+	_, _ = f.store.Approve(context.Background(), player, id, "")
 
 	*f.fail = true
 	if r := f.call("build", buildArgs); r.Code != "backend_unavailable" {
@@ -163,17 +163,17 @@ func TestPolicyDenialKeepsTheApproval(t *testing.T) {
 	f := setupConfirm(t, confirm.NewMemory(nil))
 	// First confirmed collect succeeds and starts the cooldown.
 	id := idOf(t, f.call("collect", `{}`))
-	_ = f.store.Approve(context.Background(), player, id)
+	_, _ = f.store.Approve(context.Background(), player, id, "")
 	if r := f.call("collect", `{}`); !r.OK {
 		t.Fatalf("first collect: %+v", r)
 	}
 	// Second one is approved but hits the cooldown. The approval must not be burned.
 	id2 := idOf(t, f.call("collect", `{}`))
-	_ = f.store.Approve(context.Background(), player, id2)
+	_, _ = f.store.Approve(context.Background(), player, id2, "")
 	if r := f.call("collect", `{}`); r.Code != "cooldown" {
 		t.Fatalf("want cooldown, got %+v", r)
 	}
-	g, err := f.store.Gate(context.Background(), player, "collect", argsDigest(map[string]any{}))
+	g, err := f.store.Gate(context.Background(), player, "collect", argsDigest(map[string]any{}), "")
 	if err != nil || g.Status != confirm.StatusClaimed || g.ID != id2 {
 		t.Fatalf("the approval must still be usable: %+v %v", g, err)
 	}
@@ -182,7 +182,7 @@ func TestPolicyDenialKeepsTheApproval(t *testing.T) {
 func TestOtherPlayersApprovalDoesNotCount(t *testing.T) {
 	f := setupConfirm(t, confirm.NewMemory(nil))
 	id := idOf(t, f.call("build", buildArgs))
-	_ = f.store.Approve(context.Background(), player, id)
+	_, _ = f.store.Approve(context.Background(), player, id, "")
 	other := core.Principal{TenantID: "t", PlayerID: "p2"}
 	if r := f.svc.Call(context.Background(), other, "build", json.RawMessage(buildArgs)); r.Code != "confirmation_required" {
 		t.Fatalf("p1's approval must not cover p2, got %+v", r)
@@ -191,7 +191,7 @@ func TestOtherPlayersApprovalDoesNotCount(t *testing.T) {
 
 type brokenConfirm struct{ confirm.Store }
 
-func (brokenConfirm) Gate(context.Context, core.Principal, string, string) (confirm.Gate, error) {
+func (brokenConfirm) Gate(context.Context, core.Principal, string, string, string) (confirm.Gate, error) {
 	return confirm.Gate{}, errors.New("db down")
 }
 
