@@ -24,6 +24,13 @@ What is built today and where it lives in the code. The roadmap is in [ROADMAP.m
 | Optional batched audit writes: bounded queue, one `COPY` per batch, drop-and-count overflow, drained on shutdown (`--audit-queue`) | `internal/audit` (`Batcher`), `internal/audit/pgstore` |
 | Activity feed: what a player's agents did, player and admin views, retention (memory or Postgres) | `internal/activity`, `internal/audit/pgstore` |
 | Manifest CLI | `cmd/gwctl` |
+| Shared studio replay cache: a signed studio, admin or logout request is accepted once across every replica (Redis), fails closed | `internal/studiosig`, `internal/studiosig/redisreplay` |
+| Shared link code and registration limits per client address (Redis sliding window, fails closed) | `internal/auth`, `internal/auth/redislimit` |
+| OAuth client cap over live clients, shared through the auth store, with a grace period and pruning (`--max-clients`, `--client-grace`) | `internal/auth`, `internal/auth/pgstore` |
+| OIDC back-channel logout: a logout token from the identity provider revokes the agents the player linked through sign-in (`--oidc-backchannel-logout`) | `internal/auth`, `internal/auth/oidc` |
+| Distributed tracing with OpenTelemetry (off by default, `--otel`): a span per pipeline stage, the signed backend call and relay calls, linked confirmations, no arguments or secrets in spans, untrusted `traceparent` by default (`--otel-trust-traceparent`) | `internal/tracing`, `internal/gateway`, `internal/confirm` |
+| Relay browser origins for Unity WebGL (`--relay-allowed-origins`) | `internal/relay` |
+| Stdio bridge for desktop MCP clients | `cmd/gwbridge`, `internal/bridge` |
 
 Optional sign in with the studio's own OIDC identity provider at the consent page (`--oidc-issuer`; see [the design](design/oidc-consent.md) and the [runbook](RUNBOOK.md#sign-in-with-your-identity-provider-oidc)). Set `--postgres-url` to
 keep clients, grants and approvals across restarts.
@@ -54,4 +61,5 @@ Flags: `--public-url` (issuer, default `http://127.0.0.1:8080`), `--studio-key-i
 `GAMEWARDEN_SIGNING_SECRET`), `--studio-keys-file` and `--admin-keys-file` (extra keys for rotation,
 reloaded on SIGHUP), `--admin-key-id` (secret is `GAMEWARDEN_ADMIN_SECRET`), `--manifest-poll`
 (how often replicas pick up a manifest change, default 15s), `--register-per-hour`, `--max-clients` (live clients, shared through the auth store), `--client-grace`, `--client-ip-header`, `--ops-addr` (loopback `/healthz`, `/readyz`, `/metrics`, default `127.0.0.1:9090`). The scripted end to end test is `test/conformance/auth_test.go`.
-Grants live in memory for now, so restarting the gateway makes players link again.
+With `--postgres-url`, clients, grants and approvals are kept in Postgres and survive restarts.
+Without it they live in memory, and a restart makes players link again.

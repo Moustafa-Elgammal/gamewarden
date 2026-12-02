@@ -61,7 +61,9 @@ validate args -> confirmation gate (tools with `confirm`) -> Reserve (cooldown, 
 never Go errors. Transport failures are Go errors so callers fail closed.
 
 Packages: `core` (types), `manifest`, `policy`, `confirm`, `connector`, `audit`, `gateway`, `httpapi`
-(dev only, trusts `X-Dev-Player`, loopback only), `pkg/agentsig` (public signing library).
+(dev only, trusts `X-Dev-Player`, loopback only), `auth` (OAuth, OIDC sign-in and back-channel logout,
+rate limits: `redislimit`), `studiosig` (studio and admin signatures, replay cache: `redisreplay`),
+`relay`, `tracing` (OpenTelemetry, off by default), `pkg/agentsig` (public signing library).
 Details: `docs/ARCHITECTURE.md`, protocol: `docs/PROTOCOL.md`, security: `docs/SECURITY-MODEL.md`.
 
 `make fmt` only checks (fails if `gofmt -l` lists files); it does not rewrite. Fix with
@@ -86,13 +88,14 @@ transport is stateless on purpose: identity is resolved per request, never carri
 9. Anything that needs a service or tool gets a Dockerfile target or compose service. Never ask
    the user to install it on the host.
 
-## Current focus: M12 (audit and integration hardening)
+## Current focus: M13 (pilot readiness on real infrastructure, planned)
 
-Status and history for every milestone live in `docs/ROADMAP.md`. M12 work: audit batching writer
-(soak done, see `docs/RUNBOOK.md`), audit table partitioning with a retention job (deferred proposal,
-`docs/design/audit-partitioning.md`), OIDC against Keycloak and public-client mode (done,
-`make oidc-keycloak-check`), Helm chart on a real cluster (done), and the C# relay client in Unity
-packaged for the Unity Package Manager (open).
+Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.3.0. M12
+is done: audit partitioning is closed as not needed yet (baseline in
+`docs/design/audit-partitioning.md`; rerun it with the hand-started `soak-audit` workflow). M13: OIDC
+against one hosted identity provider, the Unity relay client in Windows and Android players, the
+audit prune at a 30-day volume, and a one page go-live checklist. The first two need access this
+repository cannot provide (a provider tenant, Unity build modules and a device).
 
 Standing rules from earlier milestones:
 

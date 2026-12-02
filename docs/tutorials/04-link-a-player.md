@@ -1,6 +1,6 @@
 # Tutorial 4: Link a player
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`04-link-a-player.sh`](04-link-a-player.sh) runs every command below against a
 throwaway Docker project, and CI runs that script.
 

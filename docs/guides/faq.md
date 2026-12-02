@@ -61,14 +61,32 @@ uploading a manifest without it.
 
 ### Is there a panic button?
 
-Kill switches exist in the policy store, but the only HTTP surface today is the dev admin API. In
-production, upload or roll back a manifest, or revoke grants. A signed kill-switch endpoint is not
-built yet.
+Yes. The kill switch endpoints (`PUT /v1/studio/switches`, signed with the admin key) turn a tool,
+a player or the whole game off, and the next call on every replica is refused with `switched_off`.
+Turn it back on the same way. See [PROTOCOL.md](../PROTOCOL.md#studio-kill-switch-endpoints) and
+[tutorial 6](../tutorials/06-go-live.md). Uploading or rolling back a manifest, or revoking grants,
+also work without a restart.
 
 ### What is in the audit log?
 
 One event per attempt: time, tenant, player, tool, tier, outcome, code and a SHA-256 hash of the
 arguments. The arguments themselves are never stored. See [audit events](../reference/audit-events.md).
+
+### Can I trace a call through the gateway?
+
+Yes, with OpenTelemetry, off by default. Set `OTEL_EXPORTER_OTLP_ENDPOINT` (or `--otel`) and each
+call gets a span per pipeline stage, the signed request to your backend carries `traceparent`, and a
+confirmation's ask, approval and retried call are linked. Spans hold the tool, tier, tenant, player,
+outcome and argument hash, like the audit log, never the arguments, results or secrets. An agent's
+own `traceparent` is only linked, so it cannot make the gateway trace its calls. See the runbook,
+[Tracing](../RUNBOOK.md#tracing).
+
+### What happens when a player logs out of our identity provider?
+
+With OIDC sign-in and `--oidc-backchannel-logout`, the provider tells the gateway, and the agents the
+player linked through sign-in are revoked. Without it, those agents keep working until the player or
+the studio revokes them. See
+[tutorial 8](../tutorials/08-sign-in-with-your-identity-provider.md#when-the-player-logs-out-back-channel-logout).
 
 ### How long are events kept?
 
@@ -88,8 +106,9 @@ No. You run it. Hosting is an open question in [DECISIONS.md](../DECISIONS.md).
 
 ### How do I run more than one replica?
 
-Configure Redis and Postgres first. Without them each replica keeps its own limits and stores, and
-a player could get the budget twice. The Helm chart in `deploy/helm/gamewarden` runs several ([tutorial 9](../tutorials/09-run-it-on-kubernetes.md)).
+Configure Redis and Postgres first. With them every replica shares the limits and caps, the replay
+cache of signed studio requests, the link code and registration limits and the OAuth client cap.
+Without them each replica keeps its own, and a player could get the budget twice. The Helm chart in `deploy/helm/gamewarden` runs several ([tutorial 9](../tutorials/09-run-it-on-kubernetes.md)).
 
 ### What does it cost to run?
 
@@ -120,8 +139,11 @@ IL2CPP macOS players, and in a WebGL player in headless Chromium (list your page
 
 ### Which backend languages are supported?
 
-Any. The contract is a manifest plus a signed HTTP request. Go has a library, other languages
-implement the signing described in the protocol document.
+Any. The contract is a manifest plus a signed HTTP request. Go has a library, and
+[`examples/signing`](https://github.com/Moustafa-Elgammal/gamewarden/tree/main/examples/signing)
+has a short verifier with tests in eleven languages (Go, Python, TypeScript, C#, Java, PHP, Ruby,
+Elixir, Rust, Dart and Swift). [Tutorial 3](../tutorials/03-accept-signed-calls.md) runs them all
+and puts ten of them in front of the same example backend.
 
 ### Can the agent do things a player cannot?
 
@@ -137,7 +159,7 @@ Yes. `examples/city` is a fake backend that runs with `docker compose up`, and t
 
 ### Is it production ready?
 
-It is a `0.1` release, before 1.0. The manifest format, the signed request and some protocol details may still
+It is a `0.3` release, before 1.0. The manifest format, the signed request and some protocol details may still
 change, and each change has an entry in [DECISIONS.md](../DECISIONS.md) and the changelog. Pin a
 version.
 

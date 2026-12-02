@@ -1,6 +1,6 @@
 # Tutorial 5: Ask the player before big actions
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`05-ask-before-big-actions.sh`](05-ask-before-big-actions.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 

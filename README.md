@@ -97,9 +97,10 @@ manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optio
 at consent, the project site and twelve tutorials are built. The tutorial scripts run in CI,
 except the two Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
 and tutorial 9 passes with `make k8s-tutorial-check` on kind v0.33.0 (Kubernetes v1.37.0, Docker
-29.9.3), with kind, kubectl and helm in a container. OIDC sign-in has been run against Dex and Keycloak. Not yet: a hosted offering, a
-hosted identity provider, and Unity players other than macOS for the relay client (its sample runs
-in the Unity editor and in Mono and IL2CPP macOS players; see [docs/ROADMAP.md](docs/ROADMAP.md)).
+29.10.1), with kind, kubectl and helm in a container. OIDC sign-in and back-channel logout have
+been run against Dex and Keycloak. The relay client's Unity sample runs in the editor, in Mono and
+IL2CPP macOS players and in WebGL. Not yet: a hosted offering, a hosted identity provider, and Unity
+players on Windows and Android (see [docs/ROADMAP.md](docs/ROADMAP.md), M13).
 
 Before 1.0, the manifest format, the signed request and some protocol details
 may still change. Every such change is recorded in [docs/DECISIONS.md](docs/DECISIONS.md) and
@@ -112,11 +113,19 @@ the [CHANGELOG](CHANGELOG.md). Pin a version if you build on it.
   tiers, kill switches. Policy outages fail closed.
 - Signed backend calls (HMAC-SHA256, timestamp, idempotency key). Go backends can import
   [`pkg/agentsig`](pkg/agentsig); other languages follow [docs/PROTOCOL.md](docs/PROTOCOL.md).
-- Player confirmations for sensitive tools, linked through an embedded OAuth 2.1 server.
+- Player confirmations for tools marked `confirm`, and players link their agents through an
+  embedded OAuth 2.1 server.
 - Versioned manifests with upload, rollback and hot swap, no restart. Key rotation.
 - Activity feed for players and studios. Audit stores hashes of arguments, never the arguments.
 - Relay for client-authoritative games, across several gateway replicas.
-- Sign-in with your own identity provider at consent (OIDC, confidential or public client).
+- Sign-in with your own identity provider at consent (OIDC, confidential or public client), and
+  back-channel logout: when a player's session ends there, the agents they linked are revoked.
+- Safe to run as several replicas: with Redis and Postgres, limits, caps, the replay cache of
+  signed requests and the OAuth client cap are shared, and store errors fail closed.
+- Distributed tracing with OpenTelemetry, off by default: a span per pipeline stage, linked
+  confirmations, no arguments or secrets in spans, and agents cannot force their calls to be traced.
+- A Unity relay client (git URL package) that runs in the editor, macOS players and WebGL.
+- Signature verifier examples in eleven languages and example backends in ten.
 - Metrics, health checks, an SSRF-safe connector, a Helm chart and a runbook.
 - Measured, not claimed: a 1 hour soak and an overhead benchmark you can repeat
   ([results](https://elgx.me/gamewarden/project/soak-history/)).

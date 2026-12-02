@@ -1,7 +1,7 @@
 # Tutorial 9: Run it on Kubernetes
 
-Verified against gamewarden v0.2.0 (see the [changelog](../../CHANGELOG.md)) on kind v0.33.0
-(Kubernetes v1.37.0) with Docker 29.9.3. About 25 minutes.
+Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)) on kind v0.33.0
+(Kubernetes v1.37.0) with Docker 29.10.1. About 25 minutes.
 The script [`09-run-it-on-kubernetes.sh`](09-run-it-on-kubernetes.sh) runs every command below
 against a local cluster. Unlike the other tutorials it needs a Kubernetes cluster, so it is not part
 of `make guides-check`. It runs with `make k8s-tutorial-check`.

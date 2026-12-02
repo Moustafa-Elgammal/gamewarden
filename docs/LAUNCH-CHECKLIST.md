@@ -1,5 +1,9 @@
 # Launch checklist for v0.1.0
 
+> **Historical.** This was the checklist for the first public release. Releases now follow
+> [RELEASING.md](RELEASING.md) (dry run, verification, then the tag); the latest is v0.3.0. The
+> section "Not covered by any local check" below is kept up to date.
+
 For the maintainer. Do the steps in order. Everything marked "agent" was checked locally; the
 GitHub steps can only be done by you, and the release workflow has never run, so the rc tag in
 step 4 is the real test.

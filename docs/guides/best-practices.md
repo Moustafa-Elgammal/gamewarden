@@ -131,10 +131,17 @@ that player a way to talk to every other player's agent.
   caps and cooldowns mean the policy is working. The shipped alert rules follow this split.
 - **Read the activity feed during an incident.** It shows the tool, outcome, code and a hash of the
   arguments for each attempt. Filter by player and by outcome.
-- **Kill switches are a dev tool today.** In production, take a tool away by uploading a manifest
-  without it (or rolling back), or revoke a player's agents. Both take effect without a restart.
+- **Use the kill switch in an incident.** `PUT /v1/studio/switches`, signed with the admin key,
+  takes a tool, a player or the game off at once on every replica. For a lasting change, upload a
+  manifest without the tool (or roll back), or revoke a player's agents. None needs a restart.
 - **Run Redis and Postgres before you run two replicas.** Without them each replica keeps its own
-  limits, and a player could get the budget twice.
+  limits, caps, replay cache and client cap, and a player could get the budget twice.
+- **Sample traces, and keep agents out of the decision.** If you turn tracing on, sample a fixed
+  share (`OTEL_TRACES_SAMPLER=traceidratio`, 0.01 to 0.1) and leave `--otel-trust-traceparent` off
+  unless every caller is yours. Give the trace backend the audit log's retention and access rules:
+  spans carry the player id.
+- **Turn on back-channel logout with OIDC sign-in.** Otherwise disabling an account at your
+  identity provider leaves that player's agents working until someone revokes them.
 - **Keep audit longer than the default if you need it.** `--audit-retention` defaults to 30 days.
   The gateway also writes each audit event to stdout, so keep that in your log pipeline.
 

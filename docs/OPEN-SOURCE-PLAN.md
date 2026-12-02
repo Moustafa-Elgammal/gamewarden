@@ -1,5 +1,8 @@
 # Plan: publish as open source, docs site, developer guides
 
+> **Historical.** This plan (M7 to M9) is done: the repository is public, the site is live and the
+> guides and tutorials are built. Current work is in [ROADMAP.md](ROADMAP.md).
+
 Three milestones, M7 to M9 in `ROADMAP.md`. M7 can start now and runs in parallel with M4.
 M8 and M9 should start after M4 closes, so the reference pages do not churn while the studio
 APIs are still changing. Everything builds in containers, like the rest of the project.

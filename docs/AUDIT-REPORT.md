@@ -1,5 +1,8 @@
 # Pre-publication audit (M7, step 7.1)
 
+> **Historical.** The audit done before the repository went public. It is kept as a record and is
+> not updated. For the current security design see [SECURITY-MODEL.md](SECURITY-MODEL.md).
+
 Scope: the `gamewarden` repository, the `tinycity-mock` repository and the workspace root
 repository, working trees and full history (`--all`). Everything ran in containers. Nothing was
 pushed or posted.
