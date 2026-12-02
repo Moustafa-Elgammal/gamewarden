@@ -22,7 +22,7 @@ services:
       - "127.0.0.1:${WEBGL_PAGE_PORT:-18181}:8000"
 
   browser:
-    image: mcr.microsoft.com/playwright:v1.49.1-noble
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
     profiles: [tools]
     init: true
     ipc: host

@@ -30,6 +30,15 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   token revokes the OIDC grant. The example realm gains that `game` client. The runbook says what
   Keycloak needs for this: *Front channel logout* off on the gateway's client.
 
+### Security
+
+- Cleared every open Dependabot alert (15, all in npm tooling; nothing in the gateway or its
+  images). The docs site moves to Mermaid 12.4.1, which brings KaTeX 0.18.10 and drops the
+  vulnerable lodash-es and uuid copies. The site's accessibility audit and the Unity WebGL test
+  driver move to Playwright 1.65.2 (browser image `mcr.microsoft.com/playwright:v1.65.2-noble`).
+  Dependabot now also watches these three npm projects. Mermaid 12's on-demand chunks are over
+  Vite's 500 kB warning, so the site allows chunks up to 1600 kB.
+
 ### Docs and examples
 
 - Docs review after 0.3.0. The README, `FEATURES.md`, the site's landing page, the FAQ, best

@@ -49,6 +49,10 @@ addEventListener('resize', mark);
 export default defineConfig({
   site: SITE,
   base: BASE,
+  // Mermaid 12 bundles two large chunks that load only on demand: the ELK layout engine (about
+  // 1.5 MB, fetched only for `layout: elk`, which no page uses) and its diagram parser. The
+  // default 500 kB limit warns on them, and site-check fails on any warning, so allow them here.
+  vite: { build: { chunkSizeWarningLimit: 1600 } },
   trailingSlash: 'always',
   integrations: [
     {
