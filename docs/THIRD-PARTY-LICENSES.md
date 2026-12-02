@@ -46,7 +46,7 @@ this project's Apache-2.0 license. The generator fails the run otherwise.
 | go.opentelemetry.io/otel/trace | v1.47.0 | Apache-2.0 |
 | go.opentelemetry.io/proto/otlp | v1.11.0 | Apache-2.0 |
 | go.uber.org/atomic | v1.12.0 | MIT |
-| golang.org/x/net | v0.60.0 | BSD-3-Clause |
+| golang.org/x/net | v0.62.0 | BSD-3-Clause |
 | golang.org/x/oauth2 | v0.38.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
 | golang.org/x/sys | v0.50.0 | BSD-3-Clause |

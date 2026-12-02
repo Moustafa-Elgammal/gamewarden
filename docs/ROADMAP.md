@@ -49,3 +49,20 @@ players, and for weeks. These four items close the gaps that only real infrastru
 
 **Not in M13.** A hosted offering: whether to run gamewarden for studios is a product decision,
 not an engineering milestone.
+
+## Road to 1.0
+
+Version 1.0 is a promise, not a grade: from 1.0 on, the manifest format, the signed request, the
+studio and admin APIs and the store interfaces change only in a new major version. Until then a
+minor release may change them, with an entry in [DECISIONS.md](DECISIONS.md) and the
+[changelog](../CHANGELOG.md). 1.0 is tagged when all four of these hold:
+
+1. **M13 is done**, including OIDC sign-in and back-channel logout against at least one hosted
+   identity provider.
+2. **One pilot studio has run it in production for a few weeks**, on its own identity provider
+   and players, and what it found is fixed or recorded.
+3. **One or two minor releases in a row ship with no breaking change** to the manifest, the signed
+   request, the studio and admin APIs, or the store interfaces (`policy`, `confirm`, the auth
+   store, `studiosig.ReplayStore`, `auth.RateLimiter`).
+4. **[RELEASING.md](RELEASING.md) has a compatibility and deprecation policy**: what 1.x
+   promises, which surfaces it covers, and how a change is announced before anything is removed.

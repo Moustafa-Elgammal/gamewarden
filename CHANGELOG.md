@@ -7,6 +7,15 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
+Linked confirmation traces (ask, decision and retried call in one walkable chain), go-sdk
+v1.9.0, every open Dependabot alert cleared, a docs review that brings the guides and tutorials up
+to 0.3.0's features, and a "Road to 1.0" section in the roadmap. Upgrading: stores written outside
+this repository must follow the `confirm.Store` change below (`Gate`, `Approve` and `Deny` take a
+`traceparent`). The Postgres confirmation table gains two nullable columns, added by the migration
+on start. The Unity client's default name is 0.4. No manifest or signed request changes.
+
 ### Added
 
 - Linked confirmation traces: with tracing on, the approve and deny endpoints (dev API and
@@ -39,6 +48,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Security
 
+- `golang.org/x/net` v0.60.0 to v0.62.0 (GO-2026-6860, GO-2026-6866). govulncheck found no
+  call path from the gateway to either; the bump clears them anyway.
 - Cleared every open Dependabot alert (15, all in npm tooling; nothing in the gateway or its
   images). The docs site moves to Mermaid 12.4.1, which brings KaTeX 0.18.10 and drops the
   vulnerable lodash-es and uuid copies. The site's accessibility audit and the Unity WebGL test
@@ -293,7 +304,8 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Moustafa-Elgammal/gamewarden/releases/tag/v0.1.0
