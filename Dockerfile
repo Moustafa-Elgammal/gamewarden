@@ -63,7 +63,7 @@ ENTRYPOINT ["/backend"]
 
 # ---- demo: backend + gateway + stdio bridge in one container, for MCP directories (Glama) ----
 # DEV ONLY (dev auth, in-memory stores). docker build --target demo -t gamewarden-demo . && docker run -i --rm gamewarden-demo
-FROM busybox:1.37-musl AS demo
+FROM busybox:1.38-musl AS demo
 COPY --from=build /out/gateway /out/gwbridge /out/backend /usr/local/bin/
 COPY examples/city/manifest.yaml /etc/gamewarden/manifest.yaml
 COPY deploy/glama/start.sh /usr/local/bin/start.sh
