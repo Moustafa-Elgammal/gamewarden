@@ -7,6 +7,15 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+A security release with one dev-only addition. Go moves to 1.26.12 and `golang.org/x/net` to
+v0.64.0, clearing five standard library advisories in `net/http` and `mime/multipart` (one is
+reachable from the OAuth token endpoint), and every open Dependabot alert is cleared. Also new: a
+`demo` image for MCP directory listings, and CI on pull requests that skips the Go jobs a change
+does not need. Upgrading: nothing to do beyond the new images or binaries. The Unity client's
+default name is 0.5. No manifest, signed request or store changes.
+
 ### Added
 
 - A `demo` Docker target and `glama.json` for MCP directories such as Glama. The image runs
@@ -16,6 +25,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Changed
 
+- Dependencies: go-sdk v1.9.1, go-oidc v3.22.0, coder/websocket v1.8.16, OpenTelemetry v1.48.0,
+  the CodeQL actions 4.39.6, busybox 1.38 in the `demo` image, and Astro 7.5.1 and Starlight
+  0.43.3 for the site. Licenses unchanged (`docs/THIRD-PARTY-LICENSES.md` regenerated).
 - CI on pull requests runs `lint`, `govulncheck` and CodeQL only when Go code, `go.mod`, `go.sum`
   or their config changes, and `test` only when something the Go tests read changes (Go code,
   `docs/`, `examples/`, root Markdown). `scripts/ci-changes.sh` holds the rules. Pushes to `main`,
@@ -328,7 +340,8 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.1.0...v0.2.0

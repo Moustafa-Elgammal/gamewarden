@@ -97,7 +97,7 @@ transport is stateless on purpose: identity is resolved per request, never carri
 
 ## Current focus: M13 (pilot readiness on real infrastructure, planned)
 
-Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.4.0. M12
+Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.5.0. M12
 is done: audit partitioning is closed as not needed yet (baseline in
 `docs/design/audit-partitioning.md`; rerun it with the hand-started `soak-audit` workflow). M13: OIDC
 against one hosted identity provider, the Unity relay client in Windows and Android players, the
