@@ -20,6 +20,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   GO-2026-7052 in `net/http` and `mime/multipart`). govulncheck traced the OAuth token endpoint's
   form parsing to one of them.
 - `golang.org/x/net` v0.62.0 to v0.64.0 (GO-2026-7051, GO-2026-7052).
+- Site tooling only, nothing in the gateway: `dompurify` 3.4.18 to 3.5.1 (via mermaid), and
+  `css-what` 7.0.0 to 8.1.0 through an npm override in `site/package.json`, because `svgo` 4.1.0
+  still asks for `^7`. Drop the override once `svgo` allows 8. Clears Dependabot alerts 16, 17 and 18.
 
 ## [0.4.0] - 2026-12-02
 
