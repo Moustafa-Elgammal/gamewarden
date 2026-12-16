@@ -44,7 +44,9 @@ Shortcuts: `make docker-test`, `docker-vet`, `docker-fmt`, `docker-lint`, `docke
 `docker-shell`, `up`, `down` (these call the compose commands above).
 
 Images (see `Dockerfile`): `dev` (golang + gcc for -race + govulncheck + golangci-lint),
-`gateway` and `city-backend` (distroless, non-root, static binaries). Source is mounted into
+`gateway`, `bridge` (gwbridge) and `city-backend` (distroless, non-root, static binaries), `k8s` (kind,
+kubectl, helm for the Kubernetes tutorials) and `demo` (backend, gateway and gwbridge in one container,
+MCP over stdio, for directory listings via `glama.json`; dev only). Source is mounted into
 `dev`; module and build caches live in named volumes. Published ports bind to 127.0.0.1 only.
 The signing secret comes from `GAMEWARDEN_SIGNING_SECRET` (default `dev-secret`, dev only).
 
@@ -63,7 +65,10 @@ never Go errors. Transport failures are Go errors so callers fail closed.
 Packages: `core` (types), `manifest`, `policy`, `confirm`, `connector`, `audit`, `gateway`, `httpapi`
 (dev only, trusts `X-Dev-Player`, loopback only), `auth` (OAuth, OIDC sign-in and back-channel logout,
 rate limits: `redislimit`), `studiosig` (studio and admin signatures, replay cache: `redisreplay`),
-`relay`, `tracing` (OpenTelemetry, off by default), `pkg/agentsig` (public signing library).
+`relay`, `tracing` (OpenTelemetry, off by default), `mcpserver` (the `/mcp` endpoint), `manifeststore`
+(manifest versions, upload and rollback without restart), `switchapi` (studio kill switch, admin key),
+`activity` (player and admin feeds read from audit), `obs` (dependency-free Prometheus metrics),
+`bodylimit`, `pkg/agentsig` (public signing library).
 Details: `docs/ARCHITECTURE.md`, protocol: `docs/PROTOCOL.md`, security: `docs/SECURITY-MODEL.md`.
 
 `make fmt` only checks (fails if `gofmt -l` lists files); it does not rewrite. Fix with
@@ -80,7 +85,7 @@ transport is stateless on purpose: identity is resolved per request, never carri
 4. Policy store errors fail closed.
 5. Audit stores a hash of arguments, never the arguments.
 6. Dependencies are kept minimal (today: `go-sdk`, `goccy/go-yaml`, `go-redis`, `pgx`, `coder/websocket`,
-   `go-oidc` for OIDC sign-in, and OpenTelemetry for tracing, off by default). Adding one needs a reason in
+   `go-oidc` and `go-jose` for OIDC sign-in, and OpenTelemetry for tracing, off by default). Adding one needs a reason in
    the PR and an entry in `docs/DECISIONS.md`, and ask first.
 7. Compatibility changes (manifest format, signed request, policy semantics) get an entry in
    `docs/DECISIONS.md` first.
@@ -90,7 +95,7 @@ transport is stateless on purpose: identity is resolved per request, never carri
 
 ## Current focus: M13 (pilot readiness on real infrastructure, planned)
 
-Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.3.0. M12
+Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.4.0. M12
 is done: audit partitioning is closed as not needed yet (baseline in
 `docs/design/audit-partitioning.md`; rerun it with the hand-started `soak-audit` workflow). M13: OIDC
 against one hosted identity provider, the Unity relay client in Windows and Android players, the
