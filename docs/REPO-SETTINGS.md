@@ -29,12 +29,14 @@ gh repo edit Moustafa-Elgammal/gamewarden \
   --add-topic golang --add-topic rate-limiting --add-topic audit-log \
   --add-topic websocket --add-topic kubernetes --add-topic helm \
   --add-topic mcp-server --add-topic agentic-ai --add-topic llm-security --add-topic game-server \
-  --enable-discussions --enable-issues --enable-wiki=false
+  --enable-discussions --enable-issues --enable-wiki=false --delete-branch-on-merge
 gh repo edit Moustafa-Elgammal/gamewarden --visibility public --accept-visibility-change-consequences
 ```
 
 A shorter description for a tighter card: "Let a player's AI agent play your game safely. MCP
 gateway with policy, caps, confirmations, signed backend calls and audit."
+
+`--delete-branch-on-merge` deletes a pull request's branch when it merges, Dependabot's included.
 
 The website is the docs site. If the custom domain goes away, use the default Pages URL
 `https://moustafa-elgammal.github.io/gamewarden/`.
