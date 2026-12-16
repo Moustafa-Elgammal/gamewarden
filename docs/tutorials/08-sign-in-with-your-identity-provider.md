@@ -1,6 +1,6 @@
 # Tutorial 8: Sign in with your identity provider
 
-Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.5.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`08-sign-in-with-your-identity-provider.sh`](08-sign-in-with-your-identity-provider.sh)
 runs every command below against a throwaway Docker project, and CI runs that script.
 
