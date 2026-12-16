@@ -7,6 +7,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
+A bug fix release. Gateway pods that start together no longer restart when Redis or Postgres is
+not reachable for their first seconds: the gateway retries both within `--startup-wait` (default
+30s) instead of exiting after one try. Upgrading: nothing to do. The new flag has a safe default
+and `--startup-wait=0` keeps the old behavior. No manifest, signed request or store changes.
+
 ### Fixed
 
 - The gateway retries Redis and Postgres at startup instead of exiting after one try. New pods
@@ -353,7 +360,8 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.2.0...v0.3.0
