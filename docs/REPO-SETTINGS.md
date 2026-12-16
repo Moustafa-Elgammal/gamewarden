@@ -63,6 +63,10 @@ JSON
 Check the job names against `.github/workflows` first. A required check that never runs blocks
 every merge.
 
+So never put a `paths` filter on a workflow that holds a required job. A pull request skips `test`,
+`lint` and `govulncheck` (and CodeQL) through a `changes` job and an `if` instead: a job skipped
+by `if` reports as passed. `scripts/ci-changes.sh` decides which paths need which job.
+
 ## Security features
 
 ```bash

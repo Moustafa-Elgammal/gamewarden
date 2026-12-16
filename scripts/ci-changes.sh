@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Decides which CI jobs a pull request needs, from the paths it changes.
+#
+# Reads changed paths (one per line) on stdin and prints GitHub step outputs:
+#   go=true|false    Go code or modules changed: lint, govulncheck, CodeQL
+#   test=true|false  anything the Go tests read changed: test
+#
+# The test set is wider than the Go set on purpose: test/docs and other tests
+# read docs/, README.md, the site's index.mdx and the example manifests, and
+# the guide link checks follow links to the root Markdown files.
+# When unsure, a path belongs in the set. A job that runs for nothing costs
+# minutes; a job skipped by mistake lets a broken change merge.
+#
+# Used by .github/workflows/{ci,vuln,codeql}.yml. Push, schedule and manual
+# runs do not call it: they always run every job.
+#
+#   printf 'docs/FAQ.md\n' | scripts/ci-changes.sh
+set -euo pipefail
+
+go_re='(\.go$|^go\.(mod|sum)$|^\.golangci\.yml$|^\.github/workflows/(ci|vuln|codeql)\.yml$|^scripts/ci-changes\.sh$)'
+test_re='(^(internal|cmd|pkg|test|examples|docs)/|^[^/]+\.md$|^Makefile$|^site/src/content/docs/index\.mdx$)'
+
+go=false
+test=false
+while IFS= read -r path; do
+  [ -z "$path" ] && continue
+  if [[ $path =~ $go_re ]]; then
+    go=true
+    test=true
+  elif [[ $path =~ $test_re ]]; then
+    test=true
+  fi
+done
+
+echo "go=$go"
+echo "test=$test"

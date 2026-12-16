@@ -8,7 +8,37 @@ permissions:
   contents: read
 
 jobs:
+  # Which jobs this pull request needs (scripts/ci-changes.sh). Push, schedule and manual runs need
+  # them all. If this job fails, the jobs below still run: a skipped required check counts as passed.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      test: ${{ steps.filter.outputs.test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci-changes.sh
+          sparse-checkout-cone-mode: false
+      - id: filter
+        shell: bash # -eo pipefail: a failed gh call fails the job instead of reading as "no changes"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'go=true\ntest=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
   analyze:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
