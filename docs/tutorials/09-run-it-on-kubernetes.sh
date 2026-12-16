@@ -97,7 +97,13 @@ expect "$PODS" "1/1"
 READY=$(kubectl -n gamewarden-tutorial get deploy gamewarden -o jsonpath='{.status.readyReplicas}')
 [ "$READY" = 2 ] || fail "want 2 ready replicas, got $READY"
 RESTARTS=$(kubectl -n gamewarden-tutorial get pods -l app.kubernetes.io/name=gamewarden -o jsonpath='{range .items[*]}{.status.containerStatuses[0].restartCount}{"\n"}{end}' | awk '{s+=$1} END{print s+0}')
-[ "$RESTARTS" = 0 ] || fail "a gateway pod restarted $RESTARTS times while starting (two replicas migrating the schema at once used to do this)"
+if [ "$RESTARTS" != 0 ]; then
+  # Show why: the last lines each restarted container wrote before it exited.
+  for p in $(kubectl -n gamewarden-tutorial get pods -l app.kubernetes.io/name=gamewarden -o name); do
+    kubectl -n gamewarden-tutorial logs "$p" --previous --tail=5 2>/dev/null | sed "s#^#$p: #" >&2 || true
+  done
+  fail "a gateway pod restarted $RESTARTS times while starting (its log before the restart is above)"
+fi
 
 step "6. The ops port answers: health, readiness, metrics"
 forward gamewarden-ops "$OPS_PORT:9090"

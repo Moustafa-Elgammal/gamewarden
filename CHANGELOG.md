@@ -7,6 +7,19 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- The gateway retries Redis and Postgres at startup instead of exiting after one try. New pods
+  could fail to reach a ready Service for their first seconds: the 5 second Redis ping timed out,
+  the gateway exited, and Kubernetes counted a restart (tutorial 9 on kind failed 2 of 6 runs this
+  way). `--startup-wait` (default 30s, one budget for both) sets how long it keeps trying, with
+  backoff and a `waiting for redis` or `waiting for postgres` warning per retry. Connecting,
+  waiting for the migration lock and migrating are one attempt, so a replica waiting for another's
+  migration no longer fails at a fixed 10 seconds. A store that never answers still stops the
+  gateway. `--startup-wait=0` keeps the old single try.
+- Tutorial 9's restart check prints the restarted pods' last log lines instead of blaming
+  schema migrations.
+
 ## [0.5.0] - 2026-12-16
 
 A security release with one dev-only addition. Go moves to 1.26.12 and `golang.org/x/net` to
