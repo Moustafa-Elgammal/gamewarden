@@ -14,6 +14,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   container and serves MCP over stdio: `docker build --target demo -t gamewarden-demo .` then
   `docker run -i --rm gamewarden-demo`. Dev only.
 
+### Security
+
+- Go toolchain go1.26.11 to go1.26.12 (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051,
+  GO-2026-7052 in `net/http` and `mime/multipart`). govulncheck traced the OAuth token endpoint's
+  form parsing to one of them.
+- `golang.org/x/net` v0.62.0 to v0.64.0 (GO-2026-7051, GO-2026-7052).
+
 ## [0.4.0] - 2026-12-02
 
 Linked confirmation traces (ask, decision and retried call in one walkable chain), go-sdk
