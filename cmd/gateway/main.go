@@ -286,6 +286,7 @@ func main() {
 		oidcBCL       = flag.Bool("oidc-backchannel-logout", false, "accept OIDC back-channel logout from the identity provider: a logout of an account revokes the grants it consented through OIDC sign-in. Register <public-url>/authorize/oidc/backchannel-logout at the provider. Needs --oidc-issuer")
 		maxBody       = flag.Int64("max-body", 1048576, "largest request body in bytes. OAuth and studio endpoints keep their lower caps, manifest upload its own")
 		redisAddr     = flag.String("redis-addr", os.Getenv("GAMEWARDEN_REDIS_ADDR"), "Redis address for the shared policy store (default: in-memory, single process)")
+		startupWait   = flag.Duration("startup-wait", 30*time.Second, "how long to keep retrying Redis and Postgres at startup before exiting, shared by both. Pods that start together can fail to reach a ready service for their first seconds. 0 tries each once")
 		otelTrust     = flag.Bool("otel-trust-traceparent", os.Getenv("GAMEWARDEN_OTEL_TRUST_TRACEPARENT") == "true", "join the trace of an incoming traceparent on /mcp and the dev API, and let its sampled flag decide. Only for trusted callers, such as an agent host you run: otherwise any agent could force its calls to be traced. Off: each request starts a new trace that links to the caller's span")
 		otelOn        = flag.Bool("otel", false, "export traces with OTLP over HTTP (default endpoint http://localhost:4318). Also on when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set; OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none keep it off. The standard OTEL_* variables configure the rest (OTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG). Spans never hold arguments, results or secrets")
 	)
@@ -374,13 +375,20 @@ func main() {
 	// Link code and registration limits. Nil keeps them per process; with Redis every replica
 	// counts against one budget per client address.
 	var attemptLimiter, registerLimiter auth.RateLimiter
+	// Redis and Postgres share one startup budget (--startup-wait), so the gateway either serves
+	// or exits well inside the chart's startup probe window.
+	startupDeadline := time.Now().Add(*startupWait)
+	startupLeft := func() time.Duration { return max(time.Until(startupDeadline), 0) }
+	retryLog := func(dep string) func(int, time.Duration, error) {
+		return func(n int, wait time.Duration, err error) {
+			log.Warn("waiting for "+dep, "attempt", n, "retry_in", wait.String(), "err", err)
+		}
+	}
 	if *redisAddr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: *redisAddr})
 		defer func() { _ = rdb.Close() }()
 		rs := redisstore.New(rdb, "gamewarden:", policy.DefaultLimits, nil)
-		pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err := rs.Ping(pingCtx)
-		cancel()
+		err := waitForDependency(ctx0, startupLeft(), 5*time.Second, rs.Ping, retryLog("redis"))
 		if err != nil {
 			log.Error("redis", "addr", *redisAddr, "err", err)
 			os.Exit(1)
@@ -429,8 +437,8 @@ func main() {
 	var manifests manifeststore.Store = manifeststore.NewMemory(nil)
 	var auditStore audit.Store = &audit.Ring{}
 	if *postgresURL != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		pool, err := newPGPool(ctx, log, *postgresURL, *pgMaxConns, *pgMinConns)
+		// newPGPool only checks the settings: pgx connects on first use, inside the retried step below.
+		pool, err := newPGPool(context.Background(), log, *postgresURL, *pgMaxConns, *pgMinConns)
 		if err == nil {
 			obs.RegisterPgxPool(metrics.Reg, func() obs.PoolStats {
 				s := pool.Stat()
@@ -445,15 +453,18 @@ func main() {
 			ms := mspg.New(pool, nil)
 			aus := auditpg.New(pool)
 			aus.OnError = func(err error) { log.Error("audit store write failed", "err", err) }
-			// One migration at a time across replicas (see withMigrationLock).
-			err = withMigrationLock(ctx, pool, func() error {
-				for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate} {
-					if err := m(ctx); err != nil {
-						return err
+			// One migration at a time across replicas (see withMigrationLock). Connecting, waiting
+			// for the lock and migrating are one attempt, retried within the startup budget.
+			err = waitForDependency(ctx0, startupLeft(), 10*time.Second, func(ctx context.Context) error {
+				return withMigrationLock(ctx, pool, func() error {
+					for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate} {
+						if err := m(ctx); err != nil {
+							return err
+						}
 					}
-				}
-				return nil
-			})
+					return nil
+				})
+			}, retryLog("postgres"))
 			if err == nil {
 				confirmations, authStore, manifests, auditStore = cs, as, ms, aus
 				defer pool.Close()
@@ -491,7 +502,6 @@ func main() {
 				log.Info("stores", "confirmations", "postgres", "auth", "postgres", "manifests", "postgres", "audit", "postgres")
 			}
 		}
-		cancel()
 		if err != nil {
 			log.Error("postgres", "err", err)
 			os.Exit(1)

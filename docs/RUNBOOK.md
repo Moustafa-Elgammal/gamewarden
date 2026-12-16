@@ -52,6 +52,7 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--backend-key-file` | none | `{"id","secret"}` of the key that signs calls to the backend, reloaded on SIGHUP |
 | `--redis-addr` | `$GAMEWARDEN_REDIS_ADDR` | Redis address |
 | `--postgres-url` | `$GAMEWARDEN_POSTGRES_URL` | Postgres URL |
+| `--startup-wait` | `30s` | how long to keep retrying Redis and Postgres at startup (connect, migration lock, migrations) before exiting, one budget for both. Each retry logs `waiting for redis` or `waiting for postgres`. Keep it under the startup probe window (60s in the chart). `0` tries each once |
 | `--audit-retention` | `720h` | audit events older than this are deleted hourly. `0` keeps them forever |
 | `--audit-queue`, `--audit-batch-size`, `--audit-flush-interval`, `--audit-overflow` | `0`, `500`, `200ms`, `drop` | batch audit writes (Postgres only). `--audit-queue` is the queue size in events, 0 writes each event before the call returns. See "Audit write path" below |
 | `--manifest-poll` | `15s` | how often a replica picks up a manifest activated elsewhere. `0` disables |

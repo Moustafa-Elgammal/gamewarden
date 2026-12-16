@@ -52,6 +52,7 @@ The gateway server.
 | `--relay-max-frames-per-sec` | int | 100 | frames per second one game client may send before its socket is closed (burst is twice this) |
 | `--relay-max-in-flight` | int | 8 | calls that may wait on one player's game client at once; more get the denied result client_busy |
 | `--relay-ticket-ttl` | duration | 60s | how long a relay ticket stays valid (secret: GAMEWARDEN_RELAY_SECRET; unset disables the relay) |
+| `--startup-wait` | duration | 30s | how long to keep retrying Redis and Postgres at startup before exiting, shared by both. Pods that start together can fail to reach a ready service for their first seconds. 0 tries each once |
 | `--studio-key-id` | string | `dev-1` | key id the studio backend uses to sign link ticket requests (secret: GAMEWARDEN_SIGNING_SECRET) |
 | `--studio-keys-file` | string | none | JSON file {"key-id":"secret"} of extra studio keys, for rotation. Reloaded on SIGHUP. Added to --studio-key-id |
 | `--studio-keys-only` | bool | false | accept only the keys in --studio-keys-file; the key from --studio-key-id and GAMEWARDEN_SIGNING_SECRET is retired, so it can be rotated with SIGHUP and no restart |
