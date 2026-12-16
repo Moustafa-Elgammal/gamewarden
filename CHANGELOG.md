@@ -14,6 +14,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   container and serves MCP over stdio: `docker build --target demo -t gamewarden-demo .` then
   `docker run -i --rm gamewarden-demo`. Dev only.
 
+### Changed
+
+- CI on pull requests runs `lint`, `govulncheck` and CodeQL only when Go code, `go.mod`, `go.sum`
+  or their config changes, and `test` only when something the Go tests read changes (Go code,
+  `docs/`, `examples/`, root Markdown). `scripts/ci-changes.sh` holds the rules. Pushes to `main`,
+  the weekly vulnerability scan and manual runs still run every job.
+
 ### Security
 
 - Go toolchain go1.26.11 to go1.26.12 (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051,
