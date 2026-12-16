@@ -1,6 +1,6 @@
 # Tutorial 6: Go live
 
-Verified against gamewarden v0.3.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden v0.5.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`06-go-live.sh`](06-go-live.sh) runs every command below against a throwaway Docker
 project, and CI runs that script.
 
