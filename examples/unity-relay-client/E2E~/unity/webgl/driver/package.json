@@ -5,6 +5,6 @@
   "type": "module",
   "description": "Headless Chromium driver for the Unity WebGL relay test. Runs only in the browser container.",
   "dependencies": {
-    "playwright": "1.65.2"
+    "playwright": "1.66.0"
   }
 }

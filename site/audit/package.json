@@ -6,6 +6,6 @@
   "description": "Accessibility and layout audit of the built site. Runs only in the site-audit container.",
   "dependencies": {
     "@axe-core/playwright": "4.14.1",
-    "playwright": "1.65.2"
+    "playwright": "1.66.0"
   }
 }
