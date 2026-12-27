@@ -28,6 +28,14 @@ if (fences.length) {
   const dark = document.documentElement.dataset.theme !== 'light';
   mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'default', securityLevel: 'strict' });
   await mermaid.run({ nodes: document.querySelectorAll('pre.mermaid:not([data-processed])') });
+  // Mermaid 13 draws each diagram as role=img without a name, which a screen reader announces as
+  // an unlabelled image. Name it after the heading above it, unless the diagram sets accTitle.
+  const headings = [...document.querySelectorAll('h1, .sl-markdown-content :is(h2, h3, h4)')];
+  for (const svg of document.querySelectorAll('pre.mermaid svg')) {
+    if (svg.querySelector(':scope > title') || svg.hasAttribute('aria-label') || svg.hasAttribute('aria-labelledby')) continue;
+    const above = headings.filter((h) => h.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+    svg.setAttribute('aria-label', 'Diagram: ' + (above?.textContent.trim() || document.title));
+  }
 }
 `;
 
