@@ -7,6 +7,14 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- The accessibility audit and the Unity WebGL test run again: their Playwright images move to
+  1.66.1, the version of the npm package. The package had been bumped without the image, so the
+  browser was missing. A test now fails when the two differ. Tooling only, nothing in the gateway.
+- Diagrams on the docs site have an accessible name again, taken from the heading above them.
+  Mermaid 13 draws them as images without one.
+
 ## [0.5.1] - 2026-12-16
 
 A bug fix release. Gateway pods that start together no longer restart when Redis or Postgres is
