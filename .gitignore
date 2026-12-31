@@ -22,6 +22,7 @@ site/src/content/docs/project/*
 /.tutorial-keys/
 .tutorial-tmp/
 /soak-results/
+/audit-volume-results/
 .DS_Store
 /.unity-out/
 /.claude/worktrees/

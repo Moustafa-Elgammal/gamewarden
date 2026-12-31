@@ -1,0 +1,41 @@
+name: audit-volume
+
+# The audit prune on a full 30 day window (docs/design/audit-partitioning.md). Started by hand: it
+# loads about 260 million rows into a throwaway Postgres. The report is in the job summary.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Retention window to fill, in hours
+        default: "720"
+      rate:
+        description: Calls per second the window was written at
+        default: "100"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-volume
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Free disk space
+        # Toolchains the hosted image ships and this job does not use.
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+          free -h
+      - name: Measure
+        env:
+          HOURS: ${{ inputs.hours }}
+          RATE: ${{ inputs.rate }}
+        run: scripts/audit-volume.sh
+      - name: Report
+        if: always()
+        run: cat audit-volume-results/report.md >> "$GITHUB_STEP_SUMMARY" || echo "no report" >> "$GITHUB_STEP_SUMMARY"
