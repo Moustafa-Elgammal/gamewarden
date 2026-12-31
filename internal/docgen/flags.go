@@ -34,8 +34,8 @@ var envText = map[string]string{ //nolint:gosec // names of secrets, not secrets
 	"GAMEWARDEN_MAX_SCOPE":                 "Default of `--max-scope`.",
 	"GAMEWARDEN_RELAY_ALLOWED_ORIGINS":     "Default of `--relay-allowed-origins`.",
 	"GAMEWARDEN_PORTAL_POSTGRES_URL":       "Required. The portal's own database.",
-	"GAMEWARDEN_PORTAL_SECRET":             "Required, at least 32 random bytes. Encrypts the games' admin keys in the database and the sign-in cookie. Keep a copy: without it every game's key must be entered again.",
-	"GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET": "Client secret registered at the identity provider. Leave it out only with `--oidc-public-client`.",
+	"GAMEWARDEN_PORTAL_SECRET":             "Required, at least 32 random bytes. Encrypts the games' admin keys and the authenticator secrets in the database, and the sign-in cookie. Keep a copy: without it every game's key must be entered again and every local account needs a reset link.",
+	"GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET": "Client secret registered at the identity provider. Leave it out only with `--oidc-public-client` or without `--oidc-issuer`.",
 	"GAMEWARDEN_PORTAL_SETUP_CODE":         "Makes the first person who opens `/login?invite=CODE` and signs in an admin. Works only while there is no staff. At least 24 characters. Remove it afterwards.",
 	"GAMEWARDEN_OTEL_TRUST_TRACEPARENT":    "`true` turns on `--otel-trust-traceparent`. Only for trusted callers.",
 }

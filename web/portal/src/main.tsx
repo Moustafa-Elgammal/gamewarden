@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, ApiError, type Session } from './api';
+import { ChangePassword, Enroll, LocalSignIn, type Ways } from './Account';
 import { GamePage } from './Game';
 import { Games } from './Games';
 import { Log } from './Log';
@@ -16,13 +17,15 @@ const signInErrors: Record<string, string> = {
   temporarily_unavailable: 'The portal cannot reach its database. Try again in a moment.',
 };
 
-function SignIn({ error }: { error: string }) {
+function SignIn({ error, ways }: { error: string; ways: Ways }) {
   return (
     <main className="signin">
       <h1>Studio portal</h1>
       <p>Manage the tools that AI agents can use in your games.</p>
       {error && <p className="problem" role="alert">{error}</p>}
-      <a className="button" href="/login">Sign in with your studio account</a>
+      {ways.sso && <a className="button" href="/login">Sign in with your studio account</a>}
+      {ways.sso && ways.local && <p>Or with a password:</p>}
+      {ways.local && <LocalSignIn done={() => location.replace('/')} />}
     </main>
   );
 }
@@ -37,6 +40,7 @@ function Portal({ me }: { me: Session }) {
   const read = () => location.hash.replace(/^#\/?/, '') || 'games';
   const [path, setPath] = useState(read);
   const [error, setError] = useState('');
+  const [password, setPassword] = useState<'open' | 'done'>();
   useEffect(() => {
     const go = () => setPath(read());
     addEventListener('hashchange', go);
@@ -56,10 +60,13 @@ function Portal({ me }: { me: Session }) {
           {open.map((p) => <a key={p.path} href={'#/' + p.path} aria-current={p === page ? 'page' : undefined}>{p.name}</a>)}
         </nav>
         <span className="me">{me.login}</span>
+        {me.local && <button className="quiet" onClick={() => setPassword('open')}>Password</button>}
         <button className="quiet" onClick={() => void signOut()}>Sign out</button>
       </div>
       <main>
         {error && <p className="problem" role="alert">{error}</p>}
+        {password === 'done' && <p className="notice" role="status">Your password is changed.</p>}
+        {password === 'open' && <ChangePassword close={() => setPassword(undefined)} saved={() => setPassword('done')} />}
         {page.path === 'games' && game && <GamePage key={game} id={game} tab={tab} query={query} />}
         {page.path === 'games' && !game && <Games manage={me.permissions.includes('games.manage')} />}
         {page.path === 'staff' && <Staff />}
@@ -69,22 +76,35 @@ function Portal({ me }: { me: Session }) {
   );
 }
 
+/** The code in an invite or reset link: #/join/CODE or #/reset/CODE. */
+const enrollment = () => /^#\/(join|reset)\/([^/?]+)$/.exec(location.hash);
+
 function App() {
   const [me, setMe] = useState<Session | null>();
+  const [ways, setWays] = useState<Ways>();
   const [error, setError] = useState('');
+  const [enroll] = useState(enrollment);
   useEffect(() => {
     const code = new URLSearchParams(location.search).get('error');
     if (code) {
       setError(signInErrors[code] ?? signInErrors.sign_in_failed!);
       history.replaceState(null, '', '/');
     }
-    api<Session>('GET', '/session').then(setMe, (e: ApiError) => {
-      if (e.code !== 'signed_out') setError(e.message);
-      setMe(null);
-    });
-  }, []);
-  if (me === undefined) return null;
-  return me ? <Portal me={me} /> : <SignIn error={error} />;
+    // A link opened in a tab that shows the portal already changes only the part after the #.
+    const go = () => { if (enrollment()) location.reload(); };
+    addEventListener('hashchange', go);
+    api<Ways>('GET', '/signin').then(setWays, (e: Error) => { setError(e.message); setWays({ sso: false, local: false }); });
+    if (!enroll) {
+      api<Session>('GET', '/session').then(setMe, (e: ApiError) => {
+        if (e.code !== 'signed_out') setError(e.message);
+        setMe(null);
+      });
+    }
+    return () => removeEventListener('hashchange', go);
+  }, [enroll]);
+  if (enroll && ways) return <Enroll kind={enroll[1] as 'join' | 'reset'} code={decodeURIComponent(enroll[2]!)} ways={ways} />;
+  if (me) return <Portal me={me} />;
+  return me === null && ways ? <SignIn error={error} ways={ways} /> : null;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

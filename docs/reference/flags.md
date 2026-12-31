@@ -95,6 +95,7 @@ The studio portal. It has its own Postgres database.
 |---|---|---|---|
 | `--addr` | string | `127.0.0.1:8090` | listen address |
 | `--allow-http-gateways` | bool | false | allow http addresses for gateways on a private network |
+| `--local-accounts` | bool | false | allow accounts with a password and an authenticator app, next to the identity provider or without one |
 | `--oidc-algs` | string | `RS256,ES256` | accepted ID token signature algorithms |
 | `--oidc-allow-insecure-http` | bool | false | allow http for a loopback identity provider and callback; dev only |
 | `--oidc-client-id` | string | none | client id registered at the identity provider |
@@ -103,6 +104,7 @@ The studio portal. It has its own Postgres database.
 | `--oidc-public-client` | bool | false | the client is registered without a secret |
 | `--oidc-scopes` | string | `openid email` | scopes to request |
 | `--public-url` | string | none | address staff open in the browser, https in production |
+| `--reset-link` | string | none | print a link that resets the password and second factor of the local account with this email, and exit; for when no admin can sign in |
 | `--startup-wait` | duration | 30s | how long to retry Postgres at startup |
 | `--version` | bool | false | print the version and exit |
 | `--web-dir` | string | none | directory with the built web pages (web/portal/dist); the image sets it, empty serves the API only |
@@ -111,9 +113,9 @@ Environment variables:
 
 | Variable | Meaning |
 |---|---|
-| `GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET` | Client secret registered at the identity provider. Leave it out only with `--oidc-public-client`. |
+| `GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET` | Client secret registered at the identity provider. Leave it out only with `--oidc-public-client` or without `--oidc-issuer`. |
 | `GAMEWARDEN_PORTAL_POSTGRES_URL` | Required. The portal's own database. |
-| `GAMEWARDEN_PORTAL_SECRET` | Required, at least 32 random bytes. Encrypts the games' admin keys in the database and the sign-in cookie. Keep a copy: without it every game's key must be entered again. |
+| `GAMEWARDEN_PORTAL_SECRET` | Required, at least 32 random bytes. Encrypts the games' admin keys and the authenticator secrets in the database, and the sign-in cookie. Keep a copy: without it every game's key must be entered again and every local account needs a reset link. |
 | `GAMEWARDEN_PORTAL_SETUP_CODE` | Makes the first person who opens `/login?invite=CODE` and signs in an admin. Works only while there is no staff. At least 24 characters. Remove it afterwards. |
 
 ## gwctl

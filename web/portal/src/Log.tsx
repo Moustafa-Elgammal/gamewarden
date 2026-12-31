@@ -3,6 +3,8 @@ import { api, type Entry } from './api';
 import { Problem, useLoad } from './ui';
 
 const actions: Record<string, string> = {
+  'staff.reset_link': 'Made a reset link', 'staff.reset': 'Reset password and app', 'password.change': 'Changed the password',
+  'role.create': 'Made a role', 'role.update': 'Changed a role', 'role.delete': 'Deleted a role',
   sign_in: 'Signed in', 'staff.setup': 'Set up the portal', 'staff.join': 'Joined', 'staff.invite': 'Invited a person',
   'staff.update': 'Changed a person', 'game.create': 'Added a game', 'game.update': 'Changed a game', 'game.delete': 'Removed a game',
   'tool.stop': 'Stopped', 'tool.start': 'Started again', 'draft.create': 'Made a draft', 'draft.update': 'Edited a draft', 'draft.discard': 'Discarded a draft',

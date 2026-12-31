@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -35,7 +37,8 @@ type options struct {
 	issuer, clientID, loginClaim      string
 	scopes, algs                      string
 	insecureHTTP, publicClient        bool
-	allowHTTPGateways                 bool
+	allowHTTPGateways, local          bool
+	resetFor                          string
 	startupWait                       time.Duration
 	postgresURL, secret, clientSecret string
 	setupCode, webDir                 string
@@ -52,11 +55,23 @@ func (o options) problems() error {
 	need(o.postgresURL != "", "GAMEWARDEN_PORTAL_POSTGRES_URL is required")
 	need(len(o.secret) >= portal.MinSecret, "GAMEWARDEN_PORTAL_SECRET is required, at least 32 random bytes (for example: openssl rand -base64 48)")
 	need(o.publicURL != "", "--public-url is required, the address staff open")
-	need(o.issuer != "", "--oidc-issuer is required")
-	need(o.clientID != "", "--oidc-client-id is required")
-	need(o.publicClient == (o.clientSecret == ""), "set GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET, or --oidc-public-client for a client without a secret, not both")
+	need(o.publicURL == "" || safeURL(o.publicURL), "--public-url must be an https address, or http on a loopback address for development")
+	need(o.issuer != "" || o.local, "set --oidc-issuer, or --local-accounts for a studio without an identity provider")
+	need(o.issuer != "" || o.clientID == "", "--oidc-client-id needs --oidc-issuer")
+	need(o.issuer == "" || o.clientID != "", "--oidc-client-id is required with --oidc-issuer")
+	need(o.issuer == "" || o.publicClient == (o.clientSecret == ""), "set GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET, or --oidc-public-client for a client without a secret, not both")
 	need(o.setupCode == "" || len(o.setupCode) >= minSetupCode, fmt.Sprintf("GAMEWARDEN_PORTAL_SETUP_CODE must have at least %d characters", minSetupCode))
 	return errors.Join(out...)
+}
+
+// safeURL refuses to send passwords and session cookies in clear text over a network.
+func safeURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())))
 }
 
 func main() {
@@ -69,6 +84,8 @@ func main() {
 	scopes := flag.String("oidc-scopes", "openid email", "scopes to request")
 	algs := flag.String("oidc-algs", "RS256,ES256", "accepted ID token signature algorithms")
 	insecureHTTP := flag.Bool("oidc-allow-insecure-http", false, "allow http for a loopback identity provider and callback; dev only")
+	local := flag.Bool("local-accounts", false, "allow accounts with a password and an authenticator app, next to the identity provider or without one")
+	resetFor := flag.String("reset-link", "", "print a link that resets the password and second factor of the local account with this email, and exit; for when no admin can sign in")
 	allowHTTPGateways := flag.Bool("allow-http-gateways", false, "allow http addresses for gateways on a private network")
 	startupWait := flag.Duration("startup-wait", 30*time.Second, "how long to retry Postgres at startup")
 	webDir := flag.String("web-dir", "", "directory with the built web pages (web/portal/dist); the image sets it, empty serves the API only")
@@ -78,7 +95,7 @@ func main() {
 		fmt.Println(version)
 		return
 	}
-	o := options{webDir: *webDir, addr: *addr, publicURL: *publicURL, issuer: *issuer, clientID: *clientID, publicClient: *publicClient, loginClaim: *loginClaim, scopes: *scopes, algs: *algs, insecureHTTP: *insecureHTTP, allowHTTPGateways: *allowHTTPGateways, startupWait: *startupWait}
+	o := options{local: *local, resetFor: *resetFor, webDir: *webDir, addr: *addr, publicURL: *publicURL, issuer: *issuer, clientID: *clientID, publicClient: *publicClient, loginClaim: *loginClaim, scopes: *scopes, algs: *algs, insecureHTTP: *insecureHTTP, allowHTTPGateways: *allowHTTPGateways, startupWait: *startupWait}
 	o.postgresURL = os.Getenv("GAMEWARDEN_PORTAL_POSTGRES_URL")
 	o.secret = os.Getenv("GAMEWARDEN_PORTAL_SECRET")
 	o.clientSecret = os.Getenv("GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET")
@@ -106,9 +123,16 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 	if err := migrate(ctx, store, o.startupWait, log); err != nil {
 		return fmt.Errorf("postgres: %w", err)
 	}
-	flow, err := signIn(ctx, o)
-	if err != nil {
-		return fmt.Errorf("sign-in: %w", err)
+	if o.resetFor != "" {
+		return printReset(ctx, store, o)
+	}
+	var way portal.SignIn // stays nil without a provider: a nil *oidc.Flow in it would not be nil
+	if o.issuer != "" {
+		flow, err := signIn(ctx, o)
+		if err != nil {
+			return fmt.Errorf("sign-in: %w", err)
+		}
+		way = flow
 	}
 	vault, err := portal.NewVault([]byte(o.secret))
 	if err != nil {
@@ -132,7 +156,7 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 			return fmt.Errorf("--web-dir: %w", err)
 		}
 	}
-	mux.Handle("/", portal.Handler(portal.Config{Store: store, SignIn: flow, Vault: vault, Gateways: portal.NewGateways(vault, time.Now),
+	mux.Handle("/", portal.Handler(portal.Config{Store: store, SignIn: way, Local: o.local, Vault: vault, Gateways: portal.NewGateways(vault, time.Now),
 		PublicURL: o.publicURL, SetupCode: o.setupCode, Web: web, AllowHTTPGateway: o.allowHTTPGateways, Log: log}))
 	srv := &http.Server{Addr: o.addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 40 * time.Second, IdleTimeout: 2 * time.Minute}
@@ -153,7 +177,7 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 	}()
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
-	log.Info("portal listening", "addr", o.addr, "public_url", o.publicURL, "version", version, "setup_code", o.setupCode != "")
+	log.Info("portal listening", "addr", o.addr, "public_url", o.publicURL, "version", version, "setup_code", o.setupCode != "", "sso", o.issuer != "", "local_accounts", o.local)
 	select {
 	case err := <-served:
 		return err
@@ -162,6 +186,33 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(sctx)
+}
+
+// printReset is the way back in when the only admin lost the password or the phone. Whoever can run
+// it has the database already.
+func printReset(ctx context.Context, store portal.Store, o options) error {
+	all, err := store.ListStaff(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range all {
+		if !p.Local() || p.Subject != strings.ToLower(strings.TrimSpace(o.resetFor)) {
+			continue
+		}
+		if p.Disabled {
+			return errors.New("--reset-link: this person is blocked")
+		}
+		link, expires, err := portal.NewReset(ctx, store, o.publicURL, p.ID, portal.Operator, time.Now())
+		if err != nil {
+			return err
+		}
+		if err := store.AppendLog(ctx, portal.LogEntry{Time: time.Now(), StaffID: portal.Operator, Login: portal.Operator, Action: "staff.reset_link", Detail: "for " + p.Login}); err != nil {
+			return err
+		}
+		fmt.Printf("%s\nIt works once, until %s.\n", link, expires.UTC().Format(time.RFC3339))
+		return nil
+	}
+	return errors.New("--reset-link: no local account has this email")
 }
 
 // migrate retries, because a database that starts together with the portal needs a moment.

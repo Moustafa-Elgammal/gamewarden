@@ -100,6 +100,9 @@ func (r *rig) invite(admin *http.Cookie, access string) string {
 	link := r.do(admin, "POST", "/api/invites", `{"access":`+access+`}`, 201)["link"].(string)
 	_, code, ok := strings.Cut(link, "https://portal.example/login?invite=")
 	if !ok {
+		_, code, ok = strings.Cut(link, "https://portal.example/#/join/") // with local accounts
+	}
+	if !ok {
 		r.t.Fatalf("link %q", link)
 	}
 	return code
@@ -202,7 +205,7 @@ func TestEveryAPIRouteNeedsASession(t *testing.T) {
 		"PUT /api/games/a/switches", "GET /api/games/a/versions/1", "GET /api/games/a/versions/1/file", "POST /api/games/a/versions/1/activate", "GET /api/games/a/changes",
 		"POST /api/games/a/changes", "GET /api/games/a/changes/c", "PUT /api/games/a/changes/c", "DELETE /api/games/a/changes/c", "POST /api/games/a/changes/c/publish",
 		"POST /api/games", "PUT /api/games/a",
-		"DELETE /api/games/a", "GET /api/staff", "PUT /api/staff/a", "POST /api/invites", "GET /api/log"} {
+		"DELETE /api/games/a", "GET /api/staff", "PUT /api/staff/a", "POST /api/staff/a/reset", "GET /api/roles", "POST /api/roles", "PUT /api/roles/a", "DELETE /api/roles/a", "POST /api/invites", "GET /api/log"} {
 		method, path, _ := strings.Cut(call, " ")
 		r.do(nil, method, path, "{}", 401)
 		r.do(&http.Cookie{Name: "__Host-gwportal", Value: "made-up"}, method, path, "{}", 401) //nolint:gosec // a request cookie, attributes do not apply

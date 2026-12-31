@@ -2,12 +2,12 @@ package portal
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,7 +37,7 @@ type SignIn interface {
 // Config configures the portal.
 type Config struct {
 	Store    Store
-	SignIn   SignIn
+	SignIn   SignIn // nil when the studio has no identity provider. Then Local must be set
 	Vault    *Vault
 	Gateways *Gateways
 	// PublicURL is the address people open. Invite links start with it, and cookies are Secure
@@ -49,13 +49,18 @@ type Config struct {
 	// there is any staff. Empty turns it off.
 	SetupCode        string
 	AllowHTTPGateway bool
-	Log              *slog.Logger
-	Now              func() time.Time // nil means time.Now
+	// Local allows accounts with a password and an authenticator app.
+	Local bool
+	// PasswordRounds is for tests. 0 means the safe default.
+	PasswordRounds int
+	Log            *slog.Logger
+	Now            func() time.Time // nil means time.Now
 }
 
 type server struct {
 	Config
 	secure bool
+	hash   *hasher
 }
 
 // Handler serves sign-in under /login and the JSON API under /api.
@@ -64,11 +69,18 @@ func Handler(c Config) http.Handler {
 		c.Now = time.Now
 	}
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
-	s := &server{Config: c, secure: strings.HasPrefix(c.PublicURL, "https://")}
+	s := &server{Config: c, secure: strings.HasPrefix(c.PublicURL, "https://"), hash: newHasher(c.PasswordRounds)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", s.login)
 	mux.HandleFunc("GET "+CallbackPath, s.callback)
 	mux.HandleFunc("POST /api/logout", s.logout)
+
+	mux.HandleFunc("GET /api/signin", s.signInWays)
+	mux.HandleFunc("POST /api/local/setup", s.onLocal(s.localSetup))
+	mux.HandleFunc("POST /api/local/join", s.onLocal(s.localJoin))
+	mux.HandleFunc("POST /api/local/reset", s.onLocal(s.localReset))
+	mux.HandleFunc("POST /api/local/login", s.onLocal(s.localLogin))
+	mux.HandleFunc("PUT /api/local/password", s.onLocal(s.signedIn(s.changePassword)))
 
 	mux.HandleFunc("GET /api/session", s.signedIn(s.session))
 	mux.HandleFunc("GET /api/games", s.signedIn(s.listGames))
@@ -91,6 +103,11 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("DELETE /api/games/{id}", s.onPortal(PermManageGames, s.deleteGame))
 	mux.HandleFunc("GET /api/staff", s.onPortal(PermManageStaff, s.listStaff))
 	mux.HandleFunc("PUT /api/staff/{id}", s.onPortal(PermManageStaff, s.updateStaff))
+	mux.HandleFunc("POST /api/staff/{id}/reset", s.onPortal(PermManageStaff, s.createReset))
+	mux.HandleFunc("GET /api/roles", s.onPortal(PermManageStaff, s.listRoles))
+	mux.HandleFunc("POST /api/roles", s.onPortal(PermManageStaff, s.createRole))
+	mux.HandleFunc("PUT /api/roles/{id}", s.onPortal(PermManageStaff, s.updateRole))
+	mux.HandleFunc("DELETE /api/roles/{id}", s.onPortal(PermManageStaff, s.deleteRole))
 	mux.HandleFunc("POST /api/invites", s.onPortal(PermManageStaff, s.createInvite))
 	mux.HandleFunc("GET /api/log", s.onPortal(PermLog, s.readLog))
 
@@ -161,6 +178,10 @@ func (s *server) storeErr(w http.ResponseWriter, err error) {
 		fail(w, http.StatusConflict, "exists")
 	case errors.Is(err, ErrLastAdmin):
 		fail(w, http.StatusConflict, "last_admin")
+	case errors.Is(err, errBusy):
+		fail(w, http.StatusServiceUnavailable, "busy")
+	case errors.Is(err, ErrInUse):
+		fail(w, http.StatusConflict, "in_use")
 	case errors.Is(err, ErrStale):
 		fail(w, http.StatusConflict, "changed_meanwhile")
 	default:
@@ -208,6 +229,16 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		s.home(w, r, "invite_invalid")
 		return
 	}
+	// With local accounts, a person with an invite chooses how to sign in. The page sends those who
+	// have a studio account back here with via=sso.
+	if s.SignIn == nil || (s.Local && code != "" && r.URL.Query().Get("via") != "sso") {
+		to := "/"
+		if code != "" {
+			to = "/#/join/" + url.PathEscape(code)
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
+		return
+	}
 	to, err := s.SignIn.Begin(r.Context(), w, map[string]string{"portal": "1", "invite": code})
 	if err != nil {
 		s.Log.Error("sign-in start", "err", err)
@@ -227,6 +258,10 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, code string) {
 }
 
 func (s *server) callback(w http.ResponseWriter, r *http.Request) {
+	if s.SignIn == nil {
+		s.home(w, r, "")
+		return
+	}
 	res, err := s.SignIn.Complete(r.Context(), w, r)
 	if err != nil {
 		s.Log.Warn("sign-in refused", "err", err)
@@ -245,8 +280,8 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 		s.home(w, r, code)
 		return
 	}
-	token, now := NewToken(), s.Now()
-	if err := s.Store.CreateSession(r.Context(), Session{Hash: Hash(token), StaffID: staff.ID, Expires: now.Add(SessionTTL), LastSeen: now}); err != nil {
+	token, session := s.newSession(staff.ID)
+	if err := s.Store.CreateSession(r.Context(), session); err != nil {
 		s.Log.Error("portal store", "err", err)
 		s.home(w, r, "temporarily_unavailable")
 		return
@@ -268,13 +303,13 @@ func (s *server) admit(ctx context.Context, who Identity, invite string) (Staff,
 	var p Staff
 	var err error
 	hash, joined := Hash(invite), "staff.join"
-	if s.SetupCode != "" && subtle.ConstantTimeCompare([]byte(hash), []byte(Hash(s.SetupCode))) == 1 {
+	if s.isSetupCode(invite) {
 		joined = "staff.setup"
-		if p, err = s.Store.Bootstrap(ctx, who, s.Now()); errors.Is(err, ErrExists) {
+		if p, err = s.Store.Bootstrap(ctx, who, nil, s.Now()); errors.Is(err, ErrExists) {
 			return Staff{}, "invite_invalid", nil
 		}
 	} else {
-		p, err = s.Store.Redeem(ctx, hash, who, s.Now())
+		p, err = s.Store.Redeem(ctx, hash, who, nil, s.Now())
 	}
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -309,7 +344,7 @@ func (s *server) signedIn(next staffHandler) http.HandlerFunc {
 			return
 		}
 		who, err := s.Store.UseSession(r.Context(), Hash(c.Value), SessionIdle, s.Now())
-		if errors.Is(err, ErrNotFound) {
+		if errors.Is(err, ErrNotFound) || (err == nil && ((who.Local() && !s.Local) || (!who.Local() && s.SignIn == nil))) {
 			fail(w, http.StatusUnauthorized, "signed_out")
 			return
 		}
@@ -317,13 +352,22 @@ func (s *server) signedIn(next staffHandler) http.HandlerFunc {
 			s.storeErr(w, err)
 			return
 		}
+		own, err := s.Store.Roles(r.Context())
+		if err != nil {
+			s.storeErr(w, err)
+			return
+		}
+		who.Roles = Roles{}
+		for _, o := range own {
+			who.Roles[o.ID] = o.Permissions
+		}
 		next(w, r, who)
 	}
 }
 
 func (s *server) onPortal(p Permission, next staffHandler) http.HandlerFunc {
 	return s.signedIn(func(w http.ResponseWriter, r *http.Request, who Staff) {
-		if !who.Access.CanPortal(p) {
+		if !who.CanPortal(p) {
 			fail(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -336,11 +380,11 @@ func (s *server) onPortal(p Permission, next staffHandler) http.HandlerFunc {
 func (s *server) onGame(p Permission, next func(http.ResponseWriter, *http.Request, Staff, Game)) http.HandlerFunc {
 	return s.signedIn(func(w http.ResponseWriter, r *http.Request, who Staff) {
 		id := r.PathValue("id")
-		if !who.Access.Can(PermView, id) {
+		if !who.Can(PermView, id) {
 			fail(w, http.StatusNotFound, "not_found")
 			return
 		}
-		if !who.Access.Can(p, id) {
+		if !who.Can(p, id) {
 			fail(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -354,7 +398,7 @@ func (s *server) onGame(p Permission, next func(http.ResponseWriter, *http.Reque
 }
 
 func (s *server) session(w http.ResponseWriter, _ *http.Request, who Staff) {
-	reply(w, http.StatusOK, map[string]any{"id": who.ID, "login": who.Login, "permissions": who.Access.Permissions(AllGames)})
+	reply(w, http.StatusOK, map[string]any{"id": who.ID, "login": who.Login, "local": who.Local(), "permissions": who.Permissions(AllGames)})
 }
 
 // ---- games
@@ -370,8 +414,8 @@ type gameView struct {
 }
 
 func view(g Game, who Staff) gameView {
-	v := gameView{ID: g.ID, Name: g.Name, Permissions: who.Access.Permissions(g.ID), Approval: g.Approval}
-	if who.Access.CanPortal(PermManageGames) {
+	v := gameView{ID: g.ID, Name: g.Name, Permissions: who.Permissions(g.ID), Approval: g.Approval}
+	if who.CanPortal(PermManageGames) {
 		v.URL, v.KeyID = g.URL, g.KeyID
 	}
 	return v
@@ -385,7 +429,7 @@ func (s *server) listGames(w http.ResponseWriter, r *http.Request, who Staff) {
 	}
 	out := []gameView{}
 	for _, g := range all {
-		if who.Access.Can(PermView, g.ID) {
+		if who.Can(PermView, g.ID) {
 			out = append(out, view(g, who))
 		}
 	}
@@ -511,6 +555,7 @@ type staffView struct {
 	Login     string    `json:"login"`
 	Access    Access    `json:"access"`
 	Disabled  bool      `json:"disabled"`
+	Local     bool      `json:"local"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -522,19 +567,40 @@ func (s *server) listStaff(w http.ResponseWriter, r *http.Request, _ Staff) {
 	}
 	out := []staffView{}
 	for _, p := range all {
-		out = append(out, staffView{ID: p.ID, Login: p.Login, Access: p.Access, Disabled: p.Disabled, CreatedAt: p.CreatedAt})
+		out = append(out, staffView{ID: p.ID, Login: p.Login, Access: p.Access, Disabled: p.Disabled, Local: p.Local(), CreatedAt: p.CreatedAt})
 	}
 	reply(w, http.StatusOK, map[string]any{"staff": out})
 }
 
-// checkAccess refuses unknown roles and unknown games, and answers when it does.
-func (s *server) checkAccess(w http.ResponseWriter, r *http.Request, a Access) bool {
+// target finds the person in the path and refuses one who may do more than who.
+func (s *server) target(w http.ResponseWriter, r *http.Request, who Staff) (Staff, bool) {
+	all, err := s.Store.ListStaff(r.Context())
+	if err != nil {
+		s.storeErr(w, err)
+		return Staff{}, false
+	}
+	for _, p := range all {
+		if p.ID != r.PathValue("id") {
+			continue
+		}
+		if !who.Covers(p.Access) {
+			fail(w, http.StatusForbidden, "above_you")
+			return Staff{}, false
+		}
+		return p, true
+	}
+	fail(w, http.StatusNotFound, "not_found")
+	return Staff{}, false
+}
+
+// checkAccess refuses unknown roles, unknown games and more than who has, and answers when it does.
+func (s *server) checkAccess(w http.ResponseWriter, r *http.Request, who Staff, a Access) bool {
 	if a == nil {
 		invalid(w, "access: required, a map of game id (or *) to role")
 		return false
 	}
 	for game, role := range a {
-		if !ValidRole(role) {
+		if !who.Roles.valid(role) {
 			invalid(w, "access: unknown role "+strconv.Quote(role))
 			return false
 		}
@@ -549,6 +615,10 @@ func (s *server) checkAccess(w http.ResponseWriter, r *http.Request, a Access) b
 			return false
 		}
 	}
+	if !who.Covers(a) {
+		fail(w, http.StatusForbidden, "above_you")
+		return false
+	}
 	return true
 }
 
@@ -559,15 +629,19 @@ func (s *server) updateStaff(w http.ResponseWriter, r *http.Request, who Staff) 
 		Access   Access `json:"access"`
 		Disabled bool   `json:"disabled"`
 	}
-	if !decode(w, r, &in) || !s.checkAccess(w, r, in.Access) {
+	if !decode(w, r, &in) || !s.checkAccess(w, r, who, in.Access) {
 		return
 	}
-	id := r.PathValue("id")
+	p, ok := s.target(w, r, who)
+	if !ok {
+		return
+	}
+	id := p.ID
 	if err := s.Store.UpdateStaff(r.Context(), id, in.Access, in.Disabled); err != nil {
 		s.storeErr(w, err)
 		return
 	}
-	s.record(r.Context(), who, "staff.update", "", "staff "+id+" access "+describe(in.Access)+" disabled "+strconv.FormatBool(in.Disabled))
+	s.record(r.Context(), who, "staff.update", "", p.Login+" access "+describe(in.Access)+" disabled "+strconv.FormatBool(in.Disabled))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -575,7 +649,7 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request, who Staff)
 	var in struct {
 		Access Access `json:"access"`
 	}
-	if !decode(w, r, &in) || !s.checkAccess(w, r, in.Access) {
+	if !decode(w, r, &in) || !s.checkAccess(w, r, who, in.Access) {
 		return
 	}
 	if len(in.Access) == 0 {
@@ -589,7 +663,11 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request, who Staff)
 		return
 	}
 	s.record(r.Context(), who, "staff.invite", "", "access "+describe(in.Access))
-	reply(w, http.StatusCreated, map[string]any{"link": s.PublicURL + "/login?invite=" + code, "expires": inv.Expires})
+	path := "/login?invite="
+	if s.Local {
+		path = "/#/join/" // here the code alone makes an account, so keep it out of access logs
+	}
+	reply(w, http.StatusCreated, map[string]any{"link": s.PublicURL + path + code, "expires": inv.Expires})
 }
 
 func (s *server) readLog(w http.ResponseWriter, r *http.Request, _ Staff) {

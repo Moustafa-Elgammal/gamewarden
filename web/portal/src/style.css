@@ -106,7 +106,14 @@ textarea { resize: vertical; }
 @media (max-width: 34rem) {
   .wide { display: none; }
   .bar nav { order: 3; flex-basis: 100%; }
-  .me { flex: 1; }
+  .bar strong { flex: 1; }
+  .me { order: 2; flex-basis: 100%; }
   .role { grid-template-columns: 1fr; gap: 0.25rem; }
   .signin { margin: 1rem; }
 }
+
+.signin .button { margin: 0.5rem 0; }
+.qr { display: block; width: min(14rem, 100%); border-radius: 0.4rem; }
+.key { font-size: 1rem; overflow-wrap: anywhere; }
+.codes { columns: 2; list-style: none; margin: 1rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: 0.5rem; font-family: ui-monospace, monospace; }
+@media (max-width: 34rem) { .codes { columns: 1; } }

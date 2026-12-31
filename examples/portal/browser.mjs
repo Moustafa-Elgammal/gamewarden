@@ -1,21 +1,24 @@
 // Clicks through the portal as two people and checks every screen: axe WCAG 2 A and AA, no
 // sideways scrolling, no console errors, light and dark, desktop and phone. Started by check.sh.
+import { createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
+import net from 'node:net';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 
 const P = 'http://127.0.0.1:18090';
+const LOCAL = 'http://127.0.0.1:18091'; // the portal without an identity provider
 const problems = [];
 const browser = await chromium.launch();
 
-async function person(name) {
+async function person(name, expected = '401|404|409|422') {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on('console', (m) => {
     // The browser reports these answers as errors, and all are meant: 401 when the start page asks
     // who is signed in, 409 for the taken id below, 422 for a tool with a mistake, 404 for the game without a relay.
-    if (m.type() === 'error' && !/status of (401|404|409|422)/.test(m.text())) problems.push(`${name}: console: ${m.text()}`);
+    if (m.type() === 'error' && !new RegExp(`status of (${expected})`).test(m.text())) problems.push(`${name}: console: ${m.text()}`);
   });
   page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
   return {
@@ -54,6 +57,117 @@ async function addGame(page, id, name) {
   await form.getByLabel('Gateway address').fill(`http://gateway-${id}:8080`);
   await form.getByLabel('Admin key', { exact: true }).fill(`demo-admin-key-${id}`);
   return form;
+}
+
+// What an authenticator app shows. A code works once, so ahead gives the next one.
+function totp(key, ahead = 0) {
+  let bits = '';
+  for (const c of key.replaceAll(' ', '')) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0');
+  const secret = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + ahead));
+  const mac = createHmac('sha1', secret).update(step).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+
+// A studio without an identity provider: passwords, authenticator codes, reset links, own roles.
+async function withoutProvider() {
+  // The page must be at the portal's public address, which is on another container here.
+  const forward = net.createServer((c) => {
+    const to = net.connect(18091, 'portal-local');
+    c.pipe(to).pipe(c);
+    for (const s of [c, to]) s.on('error', () => { c.destroy(); to.destroy(); });
+  });
+  await new Promise((ok) => forward.listen(18091, '127.0.0.1', ok));
+  const max = await person('max', '401|409'); // the admin
+  const kim = await person('kim', '401|403');
+  const secrets = {};
+  // Fills in the page that an invite or a reset link opens, and returns the recovery codes.
+  const enroll = async ({ page }, name, password, isNew = true) => {
+    if (isNew) await page.getByLabel('Email').fill(`${name}@example.com`);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('img', { name: 'QR code' }).waitFor();
+    secrets[name] = await page.locator('.key').innerText();
+    await page.getByLabel('Code from the app').fill(totp(secrets[name]));
+    await button(page, isNew ? 'Create account' : 'Save').click();
+    await page.getByRole('heading', { name: 'Save your recovery codes' }).waitFor();
+    return page.locator('.codes li').allInnerTexts();
+  };
+
+  await max.page.goto(LOCAL + '/login?invite=demo-setup-code-0123456789');
+  await max.page.getByRole('heading', { name: 'Join the studio portal' }).waitFor();
+  await max.check('join');
+  await enroll(max, 'max', 'correct horse battery');
+  await max.check('recovery-codes');
+  await button(max.page, 'I saved them').click();
+  await max.page.getByText('No games yet').waitFor();
+
+  await max.page.getByRole('link', { name: 'Staff' }).click();
+  await button(max.page, 'New role').click();
+  await max.page.getByLabel('Name', { exact: true }).fill('Night shift');
+  await max.page.getByLabel('Stop and start tools').check();
+  await max.check('new-role');
+  await button(max.page, 'Create role').click();
+  await button(max.page, 'Edit role Night shift').waitFor();
+  await button(max.page, 'Invite').click();
+  await max.page.getByLabel('All games').selectOption('Night shift');
+  await button(max.page, 'Create link').click();
+  const invite = await max.page.getByLabel('Invite link').inputValue();
+  await button(max.page, 'Done').click();
+  await button(max.page, 'Delete role Night shift').click();
+  await button(max.page.getByRole('dialog'), 'Delete').click();
+  await max.page.getByRole('alert').filter({ hasText: 'open invite' }).waitFor();
+  await max.page.keyboard.press('Escape');
+
+  await kim.page.goto(invite);
+  const codes = await enroll(kim, 'kim', 'a small green lamp');
+  await button(kim.page, 'I saved them').click();
+  await kim.page.getByText('No games').first().waitFor();
+  if (await kim.page.getByRole('link', { name: 'Staff' }).count()) problems.push('kim sees Staff');
+  await button(kim.page, 'Password').click();
+  await kim.page.getByLabel('Current password').fill('a small green lamp');
+  await kim.page.getByLabel('Code', { exact: true }).fill(codes[0]);
+  await kim.page.getByLabel('New password').fill('a large green lamp');
+  await kim.check('change-password');
+  await button(kim.page, 'Change').click();
+  await kim.page.getByText('Your password is changed').waitFor();
+  await button(kim.page, 'Sign out').click();
+
+  const signIn = async (password, code) => {
+    await kim.page.getByLabel('Email').fill('kim@example.com');
+    await kim.page.getByLabel('Password', { exact: true }).fill(password);
+    await kim.page.getByLabel('Code', { exact: true }).fill(code);
+    await button(kim.page, 'Sign in').click();
+  };
+  await button(kim.page, 'Sign in').waitFor();
+  await signIn('a small green lamp', codes[1]);
+  await kim.page.getByRole('alert').filter({ hasText: 'did not work' }).waitFor();
+  await kim.check('sign-in-password');
+  await signIn('a large green lamp', totp(secrets.kim, 1));
+  await button(kim.page, 'Sign out').waitFor();
+
+  // Kim loses the phone. The admin makes a link, and using it ends the open session.
+  await max.page.reload();
+  await button(max.page, 'Edit kim@example.com').click();
+  await button(max.page, 'Reset password and app').click();
+  await button(max.page, 'Create link').click();
+  const reset = await max.page.getByLabel('Reset link').inputValue();
+  await max.check('reset-link');
+  await button(max.page, 'Done').click();
+  await max.check('staff-roles');
+  await max.page.setViewportSize({ width: 390, height: 844 });
+  const edit = await button(max.page, 'Edit role Night shift').boundingBox();
+  if (!edit || edit.x + edit.width > 390) problems.push('on a phone the role Edit button is off the screen');
+  const phone = await person('kim', '401|403');
+  await phone.page.goto(reset);
+  await phone.page.getByText('For kim@example.com').waitFor();
+  await phone.check('reset');
+  await enroll(phone, 'kim', 'a brand new lamp', false);
+  await kim.page.reload();
+  await button(kim.page, 'Sign in').waitFor();
+  await signIn('a brand new lamp', totp(secrets.kim, 1));
+  await button(kim.page, 'Sign out').waitFor();
+  forward.close();
 }
 
 try {
@@ -242,6 +356,8 @@ try {
   await ada.check('log');
   await button(ada.page, 'Sign out').click();
   await ada.page.getByRole('link', { name: 'Sign in with your studio account' }).waitFor();
+
+  await withoutProvider();
 } catch (e) {
   problems.push(String(e));
   for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: `/out/failure-${i}.png` });

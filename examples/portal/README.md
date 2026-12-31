@@ -24,7 +24,26 @@ password).
 To change a tool, open a game, then **Changes** and **New draft**. Publishing affects only the demo.
 
 ```bash
-docker compose -f examples/portal/compose.yml --profile demo down -v
+docker compose -f examples/portal/compose.yml --profile demo --profile local down -v
 ```
+
+## Without an identity provider
+
+A second portal on port 18091 uses accounts with a password and an authenticator app:
+
+```bash
+docker compose -f examples/portal/compose.yml up -d --build portal-local gateway-city gateway-arena player
+```
+
+Open <http://127.0.0.1:18091/login?invite=demo-setup-code-0123456789>, choose an email and a password, and
+scan the code with your authenticator app. **Staff** has the reset links and the roles. When the only
+admin is locked out:
+
+```bash
+docker compose -f examples/portal/compose.yml exec portal-local /portal \
+  --public-url=http://127.0.0.1:18091 --local-accounts --reset-link=you@example.com
+```
+
+## Check
 
 `examples/portal/check.sh` runs the same story through the API, and `check.sh browser` by clicking.
