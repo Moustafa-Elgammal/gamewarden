@@ -53,7 +53,7 @@ MCP over stdio, for directory listings via `glama.json`; dev only). Source is mo
 `dev`; module and build caches live in named volumes. Published ports bind to 127.0.0.1 only.
 The signing secret comes from `GAMEWARDEN_SIGNING_SECRET` (default `dev-secret`, dev only).
 
-Go 1.26 (see `go.mod`; the `toolchain` line pins the patch release CI uses. Bump it, and the golang image in the `Dockerfile`, when `make vuln` or CI reports a standard library fix). Module path: `github.com/Moustafa-Elgammal/gamewarden`.
+Go 1.26 or later, built with 1.27 (see `go.mod`; the `toolchain` line pins the release CI uses. Bump it, and the golang image in the `Dockerfile`, when `make vuln` or CI reports a standard library fix). Module path: `github.com/Moustafa-Elgammal/gamewarden`.
 
 Tests that need other services (Postgres, Redis in M2) get their own compose services; never
 require a host install.
