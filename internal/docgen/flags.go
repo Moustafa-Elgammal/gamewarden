@@ -30,6 +30,7 @@ var envText = map[string]string{ //nolint:gosec // names of secrets, not secrets
 	"GAMEWARDEN_RELAY_SECRET":           "Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`.",
 	"GAMEWARDEN_POSTGRES_URL":           "Default of `--postgres-url`.",
 	"GAMEWARDEN_REDIS_ADDR":             "Default of `--redis-addr`.",
+	"GAMEWARDEN_REDIS_PASSWORD":         "Password for Redis. Needs `--redis-addr`; for an ACL user also set `--redis-username`.",
 	"GAMEWARDEN_MAX_SCOPE":              "Default of `--max-scope`.",
 	"GAMEWARDEN_RELAY_ALLOWED_ORIGINS":  "Default of `--relay-allowed-origins`.",
 	"GAMEWARDEN_OTEL_TRUST_TRACEPARENT": "`true` turns on `--otel-trust-traceparent`. Only for trusted callers.",

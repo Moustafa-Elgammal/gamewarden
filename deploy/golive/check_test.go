@@ -67,6 +67,7 @@ func TestRules(t *testing.T) {
 		{"no tls", "  tls:\n", "  annotations:\n", "ingress.tls", true},
 		{"no client ip header", "clientIPHeader: X-Real-IP", "clientIPHeader: \"\"", "config.clientIPHeader", true},
 		{"no redis", "redisAddr: redis", "redisAddr: \"\" #", "config.redisAddr", true},
+		{"redis without tls", "redisTLS: true", "redisTLS: false", "config.redisTLS", false},
 		{"no secret", "existingSecret: gamewarden", "existingSecret: \"\" #", "existingSecret", true},
 		{"no manifest", "existingManifestConfigMap: my", "existingManifestConfigMap: \"\" #", "existingManifestConfigMap", true},
 		{"typo", "maxScope:", "maxScpoe:", "config.maxScpoe", true},

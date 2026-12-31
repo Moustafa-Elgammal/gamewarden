@@ -7,6 +7,9 @@ manifest: |
   {"version":1,"tools":[{"name":"get_state","description":"State.","tier":"read","http":{"method":"GET","url":"/state"}}]}
 config:
   redisAddr: redis:6379
+  redisUsername: gamewarden
+  redisTLS: true
+  redisCASecret: redis-ca
   clientIPHeader: X-Forwarded-For
   backendAllowPrivate: true
   maxScope: coach
