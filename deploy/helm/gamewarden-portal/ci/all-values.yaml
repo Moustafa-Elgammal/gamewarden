@@ -1,4 +1,4 @@
-image: { repository: registry.example.com/gamewarden-portal, tag: "0.5.1" }
+image: { repository: registry.example.com/gamewarden-portal, tag: "0.6.0" }
 imagePullSecrets: [{ name: registry }]
 existingSecret: portal-secrets
 publicURL: https://portal.example.com

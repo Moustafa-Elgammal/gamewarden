@@ -160,7 +160,7 @@ Yes. `examples/city` is a fake backend that runs with `docker compose up`, and t
 
 ### Is it production ready?
 
-It is a `0.5` release, before 1.0 (see the [road to 1.0](../ROADMAP.md#road-to-10)). The manifest format, the signed request and some protocol details may still
+It is a `0.6` release, before 1.0 (see the [road to 1.0](../ROADMAP.md#road-to-10)). The manifest format, the signed request and some protocol details may still
 change, and each change has an entry in [DECISIONS.md](../DECISIONS.md) and the changelog. Pin a
 version.
 
@@ -193,4 +193,4 @@ OpenID Connect, use it: people who leave the studio then lose their sign-in in o
 
 ### Which release has the portal?
 
-The first release after 0.5.1. Until then, build it from the main branch, as the tutorials do.
+v0.6.0 and later. The image is `ghcr.io/moustafa-elgammal/gamewarden-portal`.
