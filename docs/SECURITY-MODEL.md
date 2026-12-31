@@ -97,7 +97,8 @@ header-trusting dev API is not mounted.
 - Manifest upload, list and activate are signed with a separate admin key, never the player-call
   key, and go through their own replay checked verifier. Without `GAMEWARDEN_ADMIN_SECRET` they are not mounted.
 - Uploads are validated before they are stored. Rollback validates again. A failure changes nothing.
-- Every version records the signed actor and a hash, so a change to what agents can call is attributable.
+- Every version records the signed actor and a hash. Every upload and every rollback is an audit event
+  with the acting admin, so each change to what agents can call is attributable.
 - Studio and admin keys rotate without downtime: the verifier accepts a set of keys, loaded from
   key files and reloaded on SIGHUP. A failed reload keeps the keys in use. Secrets are never
   logged; a reload logs the key ids added and removed. The replay cache survives a rotation.
@@ -137,11 +138,22 @@ decisions are in [DECISIONS.md](DECISIONS.md#portal-sign-in-provider-accounts-in
 | Using a stored admin key through another host | A new gateway address needs the key again, and redirects are not followed | `internal/portal/handler_test.go` |
 | Another website using a signed-in browser | Cross-site requests are refused, SameSite cookie, no framing | `examples/portal/check.sh` |
 | Text from players or agents that runs as code | React escapes it, the policy allows no inline script, and exports escape formulas | `internal/portal/monitor_test.go` |
-| A flood of sign-ins | Hashing takes at most half of the processors | `scripts/portal-load.sh` |
+| A flood of sign-ins | Hashing takes at most half of the processors, and sign-ins that fail take no room | `scripts/portal-load.sh`, `TestFailedSignInsTakeNoPlace` |
+| Somebody who was just blocked | Access is read for every request, and again before every change, whatever it waited for | `TestBlockedWhileTheRequestWaits` |
+| A change that leaves no trace | A change goes on when the browser leaves, and is in the staff log. When the gateway gives no clear answer, the log says so | `TestTheBrowserLeaves`, `TestNothingIsStoredWithoutALogEntry` |
+| One person or one gateway that takes the stop button from everybody | Limits for each person, and turns for large documents. Stopping a tool needs no turn | `TestTooManyCalls`, `TestStoppingNeedsNoPlace` |
+| A strange answer from a gateway | A size limit, and one broken part of a page leaves the others | `TestReadAnswer`, `examples/portal/check.sh browser` |
+| Links in an access log | The codes of invites and reset links are never in an address that a server sees | `TestInvitesStayOutOfAddresses` |
 
-What stays with you: TLS, the private network, a rate limit per address, and blocking people who leave. A
-person who manages games chooses which addresses the portal calls, so give that right only to people you
-trust with the network it is in.
+What stays with you:
+
+- TLS, the private network, a rate limit per address, and blocking people who leave.
+- A person who manages games chooses which addresses the portal calls. Give that right only to people you
+  trust with the network it is in.
+- A second person to publish is a check among colleagues. Somebody who manages games can turn it off, and
+  somebody who manages staff can invite another account for themselves. Both are in the staff log.
+- A restored backup brings back the people, sessions and links of its time. See the
+  [runbook](RUNBOOK.md#back-up-the-portal).
 
 ## Backend calls and argument injection (M6)
 
@@ -174,8 +186,10 @@ they are untrusted. What the gateway does:
 | Argument adds query parameters or headers | Query encoding, identifier check before signing | `internal/connector/inject_test.go` |
 | Oversized, nested or odd JSON | Strict decode, string limit, integer range in int64 | `internal/gateway/validate_inject_test.go` |
 | Duplicate or trailing JSON that shows the validator one thing and the backend another | Extra data refused, last duplicate wins for both | `internal/gateway/validate_inject_test.go` |
-
 | Oversized request body | Front door cap before any handler reads (1 MiB, 64 KiB for OAuth and studio, manifest upload its own), clean 413 | `internal/bodylimit` tests |
+| Many large requests from anybody | Headers up to 32 KiB. Bodies above 64 KiB take turns: eight at a time, and four manifests, only for a key id that exists | `TestLargeBodiesTakeTurns`, `TestLargeBodiesBeforeTheSignature`, `TestServerRefusesHugeHeaders` |
+| A small manifest that is huge once it is read | Limits on YAML aliases, nesting and values, one manifest at a time | `internal/manifest/hostile_test.go` |
+| Staff who read too much | Their queries take turns and leave most database connections to players' calls. Reads leave room for the kill switch | `internal/audit/throttled_test.go`, `TestReadsLeaveRoomForChanges` |
 | A pilot that must not act yet | `--max-scope coach` caps every grant at read only, at the consent page, token issue and call time | `internal/auth/maxscope_test.go`, `internal/mcpserver` |
 
 Not covered here: a circuit breaker per backend.

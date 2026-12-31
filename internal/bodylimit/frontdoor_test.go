@@ -36,7 +36,7 @@ func TestFrontDoorsRefuseOversizedBodies(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcpserver.Handler(svc, mcpserver.DevAuth("t")))
-	mux.Handle("/v1/studio/manifest", manifeststore.Handler(mgr, admin))
+	mux.Handle("/v1/studio/manifest", manifeststore.Handler(mgr, admin, nil))
 	mux.Handle("/v1/studio/confirmations", confirm.StudioHandler(confirm.StudioConfig{Store: confirm.NewMemory(nil), Tenant: "t", KeyID: "s1", Secret: []byte("secret")}))
 	mux.Handle("/", as.Handler())
 	mux.Handle("POST /v1/tools/", httpapi.New(svc, httpapi.Config{Tenant: "t"}))
@@ -51,6 +51,7 @@ func TestFrontDoorsRefuseOversizedBodies(t *testing.T) {
 		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(strings.Repeat("a", size)))
 		req.Header.Set("Content-Type", ctype)
 		req.Header.Set("X-Dev-Player", "p1")
+		req.Header.Set("X-AG-Key-Id", "a1") // without a known key the upload is refused unread
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

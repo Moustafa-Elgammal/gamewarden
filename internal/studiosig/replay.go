@@ -27,6 +27,13 @@ type ReplayReleaser interface {
 	Release(ctx context.Context, key string) error
 }
 
+// ReadClaimer is a ReplayStore with limited room, a part of which it keeps for requests that change
+// something. ClaimRead is Claim for a read. Both share one memory, so a key works once, whichever of
+// them saw it first. Without this, a flood of reads would make the kill switch unavailable.
+type ReadClaimer interface {
+	ClaimRead(ctx context.Context, key string, ttl time.Duration) (first bool, err error)
+}
+
 // errReplayFull is returned by MemoryReplay at its cap. The Verifier turns every store error
 // into ErrBusy.
 var errReplayFull = errors.New("studiosig: replay cache full")
@@ -36,8 +43,9 @@ type replayEntry struct {
 	expiry time.Time
 }
 
-// MemoryReplay is a ReplayStore for one process. It holds at most max keys. At the cap, after
-// dropping expired keys, Claim fails (the Verifier answers 503) and never evicts a key early.
+// MemoryReplay is a ReplayStore for one process. It holds at most max keys, and reads get at most three
+// quarters of the room. At the cap, after dropping expired keys, Claim fails (the Verifier answers 503)
+// and never evicts a key early.
 type MemoryReplay struct {
 	now     func() time.Time
 	max     int
@@ -60,6 +68,15 @@ func NewMemoryReplay(max int, now func() time.Time) *MemoryReplay {
 
 // Claim implements ReplayStore.
 func (m *MemoryReplay) Claim(_ context.Context, key string, ttl time.Duration) (bool, error) {
+	return m.claim(key, ttl, m.max)
+}
+
+// ClaimRead implements ReadClaimer.
+func (m *MemoryReplay) ClaimRead(_ context.Context, key string, ttl time.Duration) (bool, error) {
+	return m.claim(key, ttl, m.max-m.max/4)
+}
+
+func (m *MemoryReplay) claim(key string, ttl time.Duration, room int) (bool, error) {
 	now := m.now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -72,7 +89,7 @@ func (m *MemoryReplay) Claim(_ context.Context, key string, ttl time.Duration) (
 	if _, dup := m.seen[key]; dup {
 		return false, nil
 	}
-	if len(m.seen) >= m.max {
+	if len(m.seen) >= room {
 		return false, errReplayFull
 	}
 	m.seen[key] = struct{}{}

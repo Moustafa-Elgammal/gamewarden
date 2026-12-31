@@ -4,6 +4,8 @@ package portaltest
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,7 +112,9 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		var wg sync.WaitGroup
 		errs := make([]error, 2)
 		for i, id := range []string{a.ID, b.ID} {
-			wg.Go(func() { errs[i] = s.UpdateStaff(ctx, id, portal.Access{portal.AllGames: portal.RoleViewer}, false) })
+			wg.Go(func() {
+				errs[i] = s.UpdateStaff(ctx, portal.Operator, id, portal.Access{portal.AllGames: portal.RoleViewer}, false)
+			})
 		}
 		wg.Wait()
 		if (errs[0] == nil) == (errs[1] == nil) {
@@ -121,8 +125,59 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		if errs[0] == nil {
 			last = b.ID
 		}
-		want(t, "disable the last", s.UpdateStaff(ctx, last, admin, true), portal.ErrLastAdmin)
-		want(t, "unknown id", s.UpdateStaff(ctx, "nope", admin, false), portal.ErrNotFound)
+		want(t, "disable the last", s.UpdateStaff(ctx, portal.Operator, last, admin, true), portal.ErrLastAdmin)
+		want(t, "unknown id", s.UpdateStaff(ctx, portal.Operator, "nope", admin, false), portal.ErrNotFound)
+	})
+
+	t.Run("only somebody who may give it changes access, as they are at that moment", func(t *testing.T) {
+		all := func(role string) portal.Access { return portal.Access{portal.AllGames: role} }
+		none := portal.Access{}
+		for name, tc := range map[string]struct {
+			from, to  portal.Access // of the other person
+			block     bool
+			meanwhile func(portal.Store, string) error // what happened to the one who asks
+			want      error
+		}{
+			"give what they have":      {none, all("custom-hr"), false, nil, nil},
+			"block somebody":           {all("custom-hr"), all("custom-hr"), true, nil, nil},
+			"give more":                {none, all(portal.RoleTechManager), false, nil, portal.ErrAbove},
+			"give more, for one game":  {none, portal.Access{"g": portal.RoleTechManager}, false, nil, portal.ErrAbove},
+			"take from somebody above": {admin, none, false, nil, portal.ErrAbove},
+			"block somebody above":     {admin, admin, true, nil, portal.ErrAbove},
+			"they were blocked": {none, all("custom-hr"), false, func(s portal.Store, id string) error {
+				return s.UpdateStaff(t.Context(), portal.Operator, id, all("custom-hr"), true)
+			}, portal.ErrAbove},
+			"they lost their role": {none, all(portal.RoleViewer), false, func(s portal.Store, id string) error {
+				return s.UpdateStaff(t.Context(), portal.Operator, id, all(portal.RoleViewer), false)
+			}, portal.ErrAbove},
+			"their role lost a permission": {none, all(portal.RoleTeamLead), false, func(s portal.Store, _ string) error {
+				return s.UpdateRole(t.Context(), portal.Role{ID: "custom-hr", Name: "HR", Permissions: []portal.Permission{portal.PermView, portal.PermManageStaff}})
+			}, portal.ErrAbove},
+		} {
+			t.Run(name, func(t *testing.T) {
+				s := open(t)
+				ctx := t.Context()
+				invite(t, s, "admin", admin)
+				want(t, "role", s.CreateRole(ctx, portal.Role{ID: "custom-hr", Name: "HR", CreatedAt: t0,
+					Permissions: []portal.Permission{portal.PermView, portal.PermStop, portal.PermDraft, portal.PermManageStaff}}), nil)
+				by, p := invite(t, s, "by", all("custom-hr")), invite(t, s, "p", tc.from)
+				if tc.meanwhile != nil {
+					want(t, "meanwhile", tc.meanwhile(s, by.ID), nil)
+				}
+				want(t, "update", s.UpdateStaff(ctx, by.ID, p.ID, tc.to, tc.block), tc.want)
+				list, err := s.ListStaff(ctx)
+				want(t, "list", err, nil)
+				got := list[slices.IndexFunc(list, func(o portal.Staff) bool { return o.ID == p.ID })]
+				access := tc.to
+				if tc.want != nil {
+					access = tc.from
+				}
+				if !maps.Equal(got.Access, access) || got.Disabled != (tc.block && tc.want == nil) {
+					t.Fatalf("now %+v", got)
+				}
+				want(t, "somebody unknown", s.UpdateStaff(ctx, "nobody", p.ID, none, false), portal.ErrAbove)
+			})
+		}
 	})
 
 	t.Run("sessions end by expiry, idling, sign-out and disabling", func(t *testing.T) {
@@ -155,10 +210,14 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		want(t, "sign out", s.DeleteSession(ctx, "c"), nil)
 		want(t, "after sign out", use("c", 0), portal.ErrNotFound)
 		add("d")
-		want(t, "disable", s.UpdateStaff(ctx, p.ID, p.Access, true), nil)
+		want(t, "disable", s.UpdateStaff(ctx, portal.Operator, p.ID, p.Access, true), nil)
 		want(t, "disabled", use("d", 0), portal.ErrNotFound)
-		want(t, "enable", s.UpdateStaff(ctx, p.ID, p.Access, false), nil)
+		want(t, "enable", s.UpdateStaff(ctx, portal.Operator, p.ID, p.Access, false), nil)
 		want(t, "the old session stays dead", use("d", 0), portal.ErrNotFound)
+		want(t, "disable", s.UpdateStaff(ctx, portal.Operator, p.ID, p.Access, true), nil)
+		add("e") // a sign-in that was on its way
+		want(t, "enable", s.UpdateStaff(ctx, portal.Operator, p.ID, p.Access, false), nil)
+		want(t, "one that began before the block", use("e", 0), portal.ErrNotFound)
 		want(t, "unknown", use("nope", 0), portal.ErrNotFound)
 	})
 
@@ -286,6 +345,42 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		}
 	})
 
+	t.Run("a game that hangs does not keep the others waiting", func(t *testing.T) {
+		s := open(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		started, goOn := make(chan struct{}), make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if err := s.Exclusive(t.Context(), "city", func(context.Context) error {
+				close(started)
+				<-goOn
+				return nil
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+		<-started
+		for range 40 { // more than any pool has connections here
+			wg.Go(func() {
+				if err := s.Exclusive(ctx, "city", func(context.Context) error { return nil }); !errors.Is(err, context.Canceled) {
+					t.Errorf("somebody who stops waiting: %v", err)
+				}
+			})
+		}
+		time.Sleep(50 * time.Millisecond)
+		other, stop := context.WithTimeout(t.Context(), 5*time.Second)
+		defer stop()
+		ran := false
+		err := s.Exclusive(other, "arena", func(context.Context) error { ran = true; return nil })
+		cancel()
+		wg.Go(func() { time.Sleep(50 * time.Millisecond); close(goOn) })
+		wg.Wait()
+		if want(t, "another game", err, nil); !ran {
+			t.Fatal("it did not run")
+		}
+	})
+
 	t.Run("a local account signs in once per code and locks after wrong tries", func(t *testing.T) {
 		s := open(t)
 		ctx := t.Context()
@@ -386,12 +481,12 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		_, err = s.CheckCode(ctx, "h2", t0.Add(time.Hour))
 		want(t, "expired", err, portal.ErrNotFound)
 		next := portal.Credential{Password: "third", Secret: []byte("s2"), Step: 9, Recovery: []string{"r9"}}
-		want(t, "block", s.UpdateStaff(ctx, p.ID, p.Access, true), nil)
+		want(t, "block", s.UpdateStaff(ctx, portal.Operator, p.ID, p.Access, true), nil)
 		_, err = s.CheckCode(ctx, "h2", t0)
 		want(t, "blocked", err, portal.ErrNotFound)
 		_, err = s.UseReset(ctx, "h2", next, t0)
 		want(t, "blocked", err, portal.ErrNotFound)
-		want(t, "unblock", s.UpdateStaff(ctx, p.ID, p.Access, false), nil)
+		want(t, "unblock", s.UpdateStaff(ctx, portal.Operator, p.ID, p.Access, false), nil)
 		_, err = s.CheckCode(ctx, "h2", t0)
 		want(t, "blocking ended the link", err, portal.ErrNotFound)
 		want(t, "reset", s.CreateReset(ctx, p.ID, portal.Operator, "h3", t0.Add(time.Hour)), nil)
@@ -431,13 +526,13 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		}{
 			"nothing changed": {func(*testing.T, portal.Store, string, string) {}, true, true},
 			"the maker is blocked": {func(t *testing.T, s portal.Store, maker, _ string) {
-				want(t, "block", s.UpdateStaff(t.Context(), maker, all("custom-hr"), true), nil)
+				want(t, "block", s.UpdateStaff(t.Context(), portal.Operator, maker, all("custom-hr"), true), nil)
 			}, false, false},
 			"the maker has another role": {func(t *testing.T, s portal.Store, maker, _ string) {
-				want(t, "demote", s.UpdateStaff(t.Context(), maker, all(portal.RoleTechManager), false), nil)
+				want(t, "demote", s.UpdateStaff(t.Context(), portal.Operator, maker, all(portal.RoleTechManager), false), nil)
 			}, false, false},
 			"the target was promoted": {func(t *testing.T, s portal.Store, _, target string) {
-				want(t, "promote", s.UpdateStaff(t.Context(), target, admin, false), nil)
+				want(t, "promote", s.UpdateStaff(t.Context(), portal.Operator, target, admin, false), nil)
 			}, true, false},
 			"the role got more": {func(t *testing.T, s portal.Store, _, _ string) {
 				want(t, "role", s.UpdateRole(t.Context(), portal.Role{ID: "custom-low", Name: "Low", Permissions: []portal.Permission{portal.PermView, portal.PermPublish}}), nil)
@@ -483,7 +578,7 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 			return err
 		}
 		want(t, "taken", join("1"), portal.ErrExists)
-		want(t, "block the old account", s.UpdateStaff(ctx, ada.ID, ada.Access, true), nil)
+		want(t, "block the old account", s.UpdateStaff(ctx, portal.Operator, ada.ID, ada.Access, true), nil)
 		want(t, "a studio that drops its provider", join("2"), nil)
 	})
 
@@ -509,11 +604,11 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		p, err := s.Redeem(ctx, "h", who("p"), nil, t0)
 		want(t, "redeem", err, nil)
 		want(t, "a person has it", s.DeleteRole(ctx, "custom-1"), portal.ErrInUse)
-		want(t, "take it away", s.UpdateStaff(ctx, p.ID, portal.Access{}, false), nil)
+		want(t, "take it away", s.UpdateStaff(ctx, portal.Operator, p.ID, portal.Access{}, false), nil)
 		want(t, "delete", s.DeleteRole(ctx, "custom-1"), nil)
 		want(t, "delete again", s.DeleteRole(ctx, "custom-1"), portal.ErrNotFound)
 		gone := portal.Access{"g": "custom-1"}
-		want(t, "give a role that is gone", s.UpdateStaff(ctx, p.ID, gone, false), portal.ErrNotFound)
+		want(t, "give a role that is gone", s.UpdateStaff(ctx, portal.Operator, p.ID, gone, false), portal.ErrNotFound)
 		want(t, "invite with a role that is gone", s.CreateInvite(ctx, portal.Invite{Hash: "h2", Access: gone, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), portal.ErrNotFound)
 	})
 

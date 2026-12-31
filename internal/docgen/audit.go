@@ -12,12 +12,12 @@ var auditText = map[string]fieldDoc{
 	"id":          {"feed only", "Increasing id that orders events. Also the paging cursor of the activity feed. Not part of the event itself."},
 	"time":        {"yes", "When the attempt was recorded (UTC)."},
 	"tenant":      {"yes", "The tenant the call belongs to. Not shown in the player feed."},
-	"player":      {"yes", "The player the call was for. The admin feed shows it, the player feed leaves it out."},
-	"tool":        {"yes", "The tool name the agent called. `unknown_tool` attempts record the name that was asked for. Kill switch changes made through the admin API record `admin.switch.on` or `admin.switch.off`."},
-	"tier":        {"yes", "The tool's tier, empty when the tool is unknown. `admin` for kill switch changes."},
+	"player":      {"yes", "The player the call was for, or the acting admin when the tier is `admin`. The admin feed shows it, the player feed leaves it out."},
+	"tool":        {"yes", "The tool name the agent called. `unknown_tool` attempts record the name that was asked for. Changes made with the admin key record `admin.switch.on`, `admin.switch.off`, `admin.manifest.upload`, `admin.manifest.activate` or `admin.grant.revoke`."},
+	"tier":        {"yes", "The tool's tier, empty when the tool is unknown. `admin` for changes made with the admin key."},
 	"outcome":     {"yes", "`ok`, `denied` (a policy or validation refusal) or `error` (infrastructure trouble)."},
 	"code":        {"when not ok", "The result code of a denial or error, see [Result codes](errors.md)."},
-	"args_sha256": {"yes", "Hex SHA-256 of the validated arguments with keys sorted. The arguments themselves are never stored."},
+	"args_sha256": {"yes", "Hex SHA-256 of the validated arguments with keys sorted. The arguments themselves are never stored. For `admin.manifest.*` it is the `sha256` of the manifest version."},
 }
 
 func auditDoc() (string, error) {

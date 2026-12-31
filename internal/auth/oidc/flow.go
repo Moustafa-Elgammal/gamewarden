@@ -42,12 +42,14 @@ type Flow struct {
 	prov *provider
 	now  func() time.Time
 
-	mu   sync.Mutex
-	used map[string]time.Time // finished or attempted states, until their session would have expired
+	mu      sync.Mutex
+	used    map[string]time.Time // states of finished sign-ins, until their session would have expired
+	maxUsed int
 }
 
 // maxUsed bounds the replay cache. At the cap new sign-ins are refused (fail closed) until
-// entries expire, instead of the cache growing without limit.
+// entries expire, instead of the cache growing without limit. Only a sign-in that the provider vouched
+// for takes a place, so somebody without an account cannot fill it.
 const maxUsed = 50000
 
 // NewFlow checks cfg and builds a Flow. hc may be nil (a client that never follows redirects,
@@ -82,7 +84,7 @@ func NewFlow(cfg Config, v Verifier, hc *http.Client, now func() time.Time) (*Fl
 	if err != nil {
 		return nil, err
 	}
-	return &Flow{cfg: cfg, v: v, seal: s, prov: &provider{cfg: cfg, hc: hc, now: now}, now: now, used: map[string]time.Time{}}, nil
+	return &Flow{cfg: cfg, v: v, seal: s, prov: &provider{cfg: cfg, hc: hc, now: now}, now: now, used: map[string]time.Time{}, maxUsed: maxUsed}, nil
 }
 
 // maxPayload bounds the authorization request kept in the session cookie.
@@ -196,7 +198,7 @@ func (f *Flow) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(sess.State)) != 1 {
 		return Result{}, ErrState
 	}
-	if !f.markUsed(sess.State, now) {
+	if f.wasUsed(sess.State) {
 		return Result{}, ErrReplay
 	}
 	res := Result{Payload: sess.Payload}
@@ -239,8 +241,18 @@ func (f *Flow) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return res, fmt.Errorf("%w: %v", ErrToken, err)
 	}
+	if !f.markUsed(sess.State, now) { // of two callbacks at once, one gets here first
+		return Result{}, ErrReplay
+	}
 	res.Player, res.Issuer, res.Subject, res.SessionID = player, claims.Issuer, claims.Subject, sid
 	return res, nil
+}
+
+func (f *Flow) wasUsed(state string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, seen := f.used[state]
+	return seen
 }
 
 // markUsed records a state and reports whether it was new. Entries live as long as a session
@@ -248,14 +260,14 @@ func (f *Flow) Complete(ctx context.Context, w http.ResponseWriter, r *http.Requ
 func (f *Flow) markUsed(state string, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.used) >= maxUsed/2 {
+	if len(f.used) >= f.maxUsed/2 {
 		for k, exp := range f.used {
 			if !now.Before(exp) {
 				delete(f.used, k)
 			}
 		}
 	}
-	if _, seen := f.used[state]; seen || len(f.used) >= maxUsed {
+	if _, seen := f.used[state]; seen || len(f.used) >= f.maxUsed {
 		return false
 	}
 	f.used[state] = now.Add(f.cfg.SessionTTL + time.Minute)

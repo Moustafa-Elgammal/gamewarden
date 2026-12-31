@@ -1,17 +1,22 @@
 package portal
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
 )
@@ -26,7 +31,13 @@ const (
 	InviteTTL   = 72 * time.Hour
 )
 
-const maxBody = 64 << 10
+const (
+	maxBody = 64 << 10
+	// maxForm is for people who are not signed in yet.
+	maxForm = 8 << 10
+	// storeTime bounds what the portal still has to write down when the browser is gone.
+	storeTime = 10 * time.Second
+)
 
 // SignIn is the identity provider's side of a login. *oidc.Flow implements it.
 type SignIn interface {
@@ -36,8 +47,11 @@ type SignIn interface {
 
 // Config configures the portal.
 type Config struct {
-	Store    Store
-	SignIn   SignIn // nil when the studio has no identity provider. Then Local must be set
+	Store  Store
+	SignIn SignIn // nil when the studio has no identity provider. Then Local must be set
+	// Issuer is the identity provider's. A session of an account from another one, used here before,
+	// does not count.
+	Issuer   string
 	Vault    *Vault
 	Gateways *Gateways
 	// PublicURL is the address people open. Invite links start with it, and cookies are Secure
@@ -61,6 +75,7 @@ type server struct {
 	Config
 	secure bool
 	hash   *hasher
+	limits *limits
 }
 
 // Handler serves sign-in under /login and the JSON API under /api.
@@ -69,13 +84,14 @@ func Handler(c Config) http.Handler {
 		c.Now = time.Now
 	}
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
-	s := &server{Config: c, secure: strings.HasPrefix(c.PublicURL, "https://"), hash: newHasher(c.PasswordRounds)}
+	s := &server{Config: c, secure: strings.HasPrefix(c.PublicURL, "https://"), hash: newHasher(c.PasswordRounds), limits: newLimits(c.Now)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", s.login)
 	mux.HandleFunc("GET "+CallbackPath, s.callback)
 	mux.HandleFunc("POST /api/logout", s.logout)
 
 	mux.HandleFunc("GET /api/signin", s.signInWays)
+	mux.HandleFunc("POST /api/signin", s.startSignIn)
 	mux.HandleFunc("POST /api/local/setup", s.onLocal(s.localSetup))
 	mux.HandleFunc("POST /api/local/join", s.onLocal(s.localJoin))
 	mux.HandleFunc("POST /api/local/reset", s.onLocal(s.localReset))
@@ -120,7 +136,33 @@ func Handler(c Config) http.Handler {
 	// together with the SameSite cookie stops cross-site request forgery.
 	csrf := http.NewCrossOriginProtection()
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusForbidden, "cross_origin") }))
-	return headers(s.secure, csrf.Handler(mux))
+	return headers(s.secure, csrf.Handler(plain(mux)))
+}
+
+// plain refuses addresses with control characters or broken text. No id or name here has them, and the
+// database would answer with an error. What the identity provider adds to the callback is not looked at:
+// some send line breaks in their messages.
+func plain(next http.Handler) http.Handler {
+	bad := func(s string) bool { return !utf8.ValidString(s) || strings.ContainsFunc(s, unicode.IsControl) }
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if bad(r.URL.Path) {
+			fail(w, http.StatusNotFound, "not_found")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			q, err := url.ParseQuery(r.URL.RawQuery)
+			for name, values := range q {
+				if bad(name) || slices.ContainsFunc(values, bad) {
+					err = errors.New("control characters")
+				}
+			}
+			if err != nil {
+				invalid(w, "the query has characters that are not allowed")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // pages serves the built files. Names under assets/ contain a hash of the content, so browsers may
@@ -164,7 +206,9 @@ func headers(secure bool, next http.Handler) http.Handler {
 func reply(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	e := json.NewEncoder(w)
+	e.SetEscapeHTML(false) // it is never read as HTML, and a manifest full of < would grow to six times its size
+	_ = e.Encode(v)
 }
 
 func fail(w http.ResponseWriter, status int, code string) {
@@ -184,12 +228,16 @@ func (s *server) storeErr(w http.ResponseWriter, err error) {
 		fail(w, http.StatusConflict, "exists")
 	case errors.Is(err, ErrLastAdmin):
 		fail(w, http.StatusConflict, "last_admin")
+	case errors.Is(err, ErrAbove):
+		fail(w, http.StatusForbidden, "above_you")
 	case errors.Is(err, errBusy):
 		fail(w, http.StatusServiceUnavailable, "busy")
 	case errors.Is(err, ErrInUse):
 		fail(w, http.StatusConflict, "in_use")
 	case errors.Is(err, ErrStale):
 		fail(w, http.StatusConflict, "changed_meanwhile")
+	case errors.Is(err, context.Canceled): // the browser is gone, which is no problem of the store
+		fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 	default:
 		s.Log.Error("portal store", "err", err)
 		fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
@@ -208,11 +256,35 @@ func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool
 	return true
 }
 
+// cut keeps a text from outside at a size and in characters that the log and the pages can take. Marks
+// that turn the direction of the text around them could make an entry read like another one.
+func cut(text string) string {
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(text, ""))
+	if len(text) > 8000 {
+		text = strings.ToValidUTF8(text[:8000], "") + "..."
+	}
+	return text
+}
+
+// lasting is for a request about to change what the portal stores: from here on it is not stopped when the
+// browser leaves. A change that was done while its answer got lost would be missing in the staff log.
+func lasting(r *http.Request) (*http.Request, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), storeTime)
+	return r.WithContext(ctx), cancel
+}
+
 // record writes one staff action to the log. The action has happened by then, so a failure is
 // reported in the process log and does not undo it.
 func (s *server) record(ctx context.Context, who Staff, action, game, detail string) {
 	s.Log.Info("staff action", "staff", who.ID, "action", action, "game", game)
-	err := s.Store.AppendLog(context.WithoutCancel(ctx), LogEntry{Time: s.Now(), StaffID: who.ID, Login: who.Login, Action: action, Game: game, Detail: detail})
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTime)
+	defer cancel()
+	err := s.Store.AppendLog(ctx, LogEntry{Time: s.Now(), StaffID: who.ID, Login: who.Login, Action: action, Game: game, Detail: cut(detail)})
 	if err != nil {
 		s.Log.Error("staff action not stored in the log", "err", err, "staff", who.ID, "action", action, "game", game)
 	}
@@ -229,29 +301,46 @@ func (s *server) cookie(value string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode} //nolint:gosec // Secure follows PublicURL
 }
 
+// login starts a sign-in for somebody who has access already. See startSignIn for an invite.
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	code := r.URL.Query().Get("invite")
-	if len(code) > 256 {
-		s.home(w, r, "invite_invalid")
+	if s.SignIn == nil {
+		s.home(w, r, "")
 		return
 	}
-	// With local accounts, a person with an invite chooses how to sign in. The page sends those who
-	// have a studio account back here with via=sso.
-	if s.SignIn == nil || (s.Local && code != "" && r.URL.Query().Get("via") != "sso") {
-		to := "/"
-		if code != "" {
-			to = "/#/join/" + url.PathEscape(code)
-		}
-		http.Redirect(w, r, to, http.StatusSeeOther)
-		return
-	}
-	to, err := s.SignIn.Begin(r.Context(), w, map[string]string{"portal": "1", "invite": code})
+	to, err := s.SignIn.Begin(r.Context(), w, map[string]string{"portal": "1"})
 	if err != nil {
 		s.Log.Error("sign-in start", "err", err)
 		s.home(w, r, "sign_in_unavailable")
 		return
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// startSignIn starts a sign-in with an invite and says where to go. The code comes in the body and
+// travels on in the sealed cookie. In an address it would end up in the access logs of every proxy, and
+// whoever has it can join.
+func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Invite string `json:"invite"`
+	}
+	if !decodeUpTo(w, r, &in, maxForm) {
+		return
+	}
+	switch {
+	case s.SignIn == nil:
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	case in.Invite == "" || len(in.Invite) > 256:
+		fail(w, http.StatusForbidden, "link_invalid")
+		return
+	}
+	to, err := s.SignIn.Begin(r.Context(), w, map[string]string{"portal": "1", "invite": in.Invite})
+	if err != nil {
+		s.Log.Error("sign-in start", "err", err)
+		fail(w, http.StatusServiceUnavailable, "sign_in_unavailable")
+		return
+	}
+	reply(w, http.StatusOK, map[string]string{"url": to})
 }
 
 // home sends the browser to the start page, with an error code for it to explain.
@@ -274,6 +363,8 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 		s.home(w, r, "sign_in_failed")
 		return
 	}
+	r, done := lasting(r)
+	defer done()
 	who := Identity{Issuer: res.Issuer, Subject: res.Subject, Login: res.Player}
 	staff, code, err := s.admit(r.Context(), who, res.Payload["invite"])
 	if err != nil {
@@ -330,6 +421,8 @@ func (s *server) admit(ctx context.Context, who Identity, invite string) (Staff,
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
+	r, done := lasting(r)
+	defer done()
 	if c, err := r.Cookie(s.cookie("", 0).Name); err == nil {
 		if err := s.Store.DeleteSession(r.Context(), Hash(c.Value)); err != nil {
 			s.storeErr(w, err) // the session still lives, so do not claim otherwise
@@ -342,32 +435,88 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 
 type staffHandler func(w http.ResponseWriter, r *http.Request, who Staff)
 
+// known reports whether the portal still takes the way this person signed in.
+func (s *server) known(who Staff) bool {
+	if who.Local() {
+		return s.Local
+	}
+	return s.SignIn != nil && who.Issuer == s.Issuer
+}
+
+// person finds who sent the request, as they are now. It answers when nobody is signed in.
+func (s *server) person(w http.ResponseWriter, r *http.Request) (Staff, bool) {
+	c, err := r.Cookie(s.cookie("", 0).Name)
+	if err != nil {
+		fail(w, http.StatusUnauthorized, "signed_out")
+		return Staff{}, false
+	}
+	who, err := s.Store.UseSession(r.Context(), Hash(c.Value), SessionIdle, s.Now())
+	if errors.Is(err, ErrNotFound) || (err == nil && !s.known(who)) {
+		fail(w, http.StatusUnauthorized, "signed_out")
+		return Staff{}, false
+	}
+	if err != nil {
+		s.storeErr(w, err)
+		return Staff{}, false
+	}
+	own, err := s.Store.Roles(r.Context())
+	if err != nil {
+		s.storeErr(w, err)
+		return Staff{}, false
+	}
+	who.Roles = Roles{}
+	for _, o := range own {
+		who.Roles[o.ID] = o.Permissions
+	}
+	return who, true
+}
+
+// allowed answers when the person may not do p on game. A game they cannot see answers like one that does
+// not exist, so ids cannot be probed.
+func allowed(w http.ResponseWriter, who Staff, p Permission, game string) bool {
+	switch {
+	case !who.Can(PermView, game):
+		fail(w, http.StatusNotFound, "not_found")
+	case !who.Can(p, game):
+		fail(w, http.StatusForbidden, "forbidden")
+	default:
+		return true
+	}
+	return false
+}
+
+// again looks at the person once more, for a request that had to wait: for its body, for another request
+// or for a gateway. They may have been blocked meanwhile.
+func (s *server) again(w http.ResponseWriter, r *http.Request, p Permission, game string) (Staff, bool) {
+	who, ok := s.person(w, r)
+	return who, ok && allowed(w, who, p, game)
+}
+
+// arrived reads the first 64 KiB of the body, which is all of it for everything but drafts.
+func arrived(w http.ResponseWriter, r *http.Request) bool {
+	var start bytes.Buffer
+	if _, err := io.CopyN(&start, r.Body, maxBody+1); err != nil && !errors.Is(err, io.EOF) {
+		invalid(w, "the body did not arrive")
+		return false
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(&start, r.Body), r.Body}
+	return true
+}
+
 func (s *server) signedIn(next staffHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(s.cookie("", 0).Name)
-		if err != nil {
-			fail(w, http.StatusUnauthorized, "signed_out")
-			return
+		who, ok := s.person(w, r)
+		if ok && r.ContentLength != 0 { // a sender can make a body last, so look at them again after it
+			if ok = arrived(w, r); ok {
+				who, ok = s.person(w, r)
+			}
 		}
-		who, err := s.Store.UseSession(r.Context(), Hash(c.Value), SessionIdle, s.Now())
-		if errors.Is(err, ErrNotFound) || (err == nil && ((who.Local() && !s.Local) || (!who.Local() && s.SignIn == nil))) {
-			fail(w, http.StatusUnauthorized, "signed_out")
-			return
+		if ok {
+			next(w, r, who)
 		}
-		if err != nil {
-			s.storeErr(w, err)
-			return
-		}
-		own, err := s.Store.Roles(r.Context())
-		if err != nil {
-			s.storeErr(w, err)
-			return
-		}
-		who.Roles = Roles{}
-		for _, o := range own {
-			who.Roles[o.ID] = o.Permissions
-		}
-		next(w, r, who)
 	}
 }
 
@@ -377,28 +526,32 @@ func (s *server) onPortal(p Permission, next staffHandler) http.HandlerFunc {
 			fail(w, http.StatusForbidden, "forbidden")
 			return
 		}
+		r, done := lasting(r)
+		defer done()
 		next(w, r, who)
 	})
 }
 
-// onGame loads the game in the path. A game the person cannot see answers like one that does not
-// exist, so ids cannot be probed.
+// onGame loads the game in the path.
 func (s *server) onGame(p Permission, next func(http.ResponseWriter, *http.Request, Staff, Game)) http.HandlerFunc {
 	return s.signedIn(func(w http.ResponseWriter, r *http.Request, who Staff) {
 		id := r.PathValue("id")
-		if !who.Can(PermView, id) {
-			fail(w, http.StatusNotFound, "not_found")
+		if !allowed(w, who, p, id) {
 			return
 		}
-		if !who.Can(p, id) {
-			fail(w, http.StatusForbidden, "forbidden")
-			return
+		if p == PermDraft { // each of them stores a whole document
+			if ok, _, _ := s.limits.drafts.Allow(r.Context(), who.ID); !ok {
+				fail(w, http.StatusTooManyRequests, "too_many_drafts")
+				return
+			}
 		}
 		g, err := s.Store.Game(r.Context(), id)
 		if err != nil {
 			s.storeErr(w, err)
 			return
 		}
+		r, leave := withPlace(r)
+		defer leave()
 		next(w, r, who, g)
 	})
 }
@@ -442,10 +595,35 @@ func (s *server) listGames(w http.ResponseWriter, r *http.Request, who Staff) {
 	reply(w, http.StatusOK, map[string]any{"games": out})
 }
 
+// Status is the result of a connection check.
+type Status struct {
+	State   string       `json:"state"` // ok, unreachable, key_refused, unexpected
+	Version *liveVersion `json:"manifest_version,omitempty"`
+}
+
+// gameStatus asks the gateway for its active manifest version, which proves the address and the key.
 func (s *server) gameStatus(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
-	st, err := s.Gateways.Check(r.Context(), g, who.Login)
-	if err != nil {
-		s.Log.Warn("gateway check", "game", g.ID, "err", err)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	code, body, err := s.call(ctx, who, g, s.limits.reads, Request{Method: http.MethodGet, Path: manifestPath,
+		Large: func(ctx context.Context) error { return s.limits.room(ctx, who, g) }})
+	st := Status{State: "unexpected"}
+	switch {
+	case errors.Is(err, errBusy) || errors.Is(err, errSlowDown):
+		s.noAnswer(w, g, err)
+		return
+	case errors.Is(err, errTooLarge):
+	case err != nil:
+		st.State = "unreachable"
+	case code == http.StatusUnauthorized:
+		st.State = "key_refused"
+	case code == http.StatusOK:
+		if v, ok := readLive(body); ok {
+			st = Status{State: "ok", Version: &v}
+		}
+	}
+	if st.State != "ok" {
+		s.Log.Warn("gateway check", "game", g.ID, "state", st.State, "status", code, "err", err)
 	}
 	reply(w, http.StatusOK, st)
 }
@@ -465,7 +643,7 @@ func (s *server) check(in gameInput) string {
 	switch {
 	case !gameID.MatchString(in.ID):
 		return "id: 1 to 40 lowercase letters, digits and dashes"
-	case strings.TrimSpace(in.Name) == "" || len(in.Name) > 100:
+	case strings.TrimSpace(in.Name) == "" || len(in.Name) > 100 || strings.ContainsFunc(in.Name, unicode.IsControl):
 		return "name: 1 to 100 characters"
 	case in.KeyID == "" || len(in.KeyID) > 100 || strings.ContainsFunc(in.KeyID, func(r rune) bool { return r <= ' ' || r >= 0x7f }):
 		return "key_id: 1 to 100 printable characters without spaces"
@@ -619,7 +797,11 @@ func (s *server) checkAccess(w http.ResponseWriter, r *http.Request, who Staff, 
 		if game == AllGames {
 			continue
 		}
-		if _, err := s.Store.Game(r.Context(), game); errors.Is(err, ErrNotFound) {
+		err := ErrNotFound
+		if gameID.MatchString(game) {
+			_, err = s.Store.Game(r.Context(), game)
+		}
+		if errors.Is(err, ErrNotFound) {
 			invalid(w, "access: unknown game "+strconv.Quote(game))
 			return false
 		} else if err != nil {
@@ -648,8 +830,7 @@ func (s *server) updateStaff(w http.ResponseWriter, r *http.Request, who Staff) 
 	if !ok {
 		return
 	}
-	id := p.ID
-	if err := s.Store.UpdateStaff(r.Context(), id, in.Access, in.Disabled); err != nil {
+	if err := s.Store.UpdateStaff(r.Context(), who.ID, p.ID, in.Access, in.Disabled); err != nil {
 		s.storeErr(w, err)
 		return
 	}
@@ -675,11 +856,8 @@ func (s *server) createInvite(w http.ResponseWriter, r *http.Request, who Staff)
 		return
 	}
 	s.record(r.Context(), who, "staff.invite", "", "access "+describe(in.Access))
-	path := "/login?invite="
-	if s.Local {
-		path = "/#/join/" // here the code alone makes an account, so keep it out of access logs
-	}
-	reply(w, http.StatusCreated, map[string]any{"link": s.PublicURL + path + code, "expires": inv.Expires})
+	// The code is in the fragment, which a browser never sends, so it stays out of access logs.
+	reply(w, http.StatusCreated, map[string]any{"link": s.PublicURL + "/#/join/" + code, "expires": inv.Expires})
 }
 
 func (s *server) readLog(w http.ResponseWriter, r *http.Request, _ Staff) {
@@ -700,6 +878,7 @@ func (s *server) readLog(w http.ResponseWriter, r *http.Request, _ Staff) {
 	type entry struct {
 		ID     int64     `json:"id"`
 		Time   time.Time `json:"time"`
+		Staff  string    `json:"staff_id"` // a login can come back as another person's
 		Login  string    `json:"login"`
 		Action string    `json:"action"`
 		Game   string    `json:"game,omitempty"`
@@ -707,7 +886,7 @@ func (s *server) readLog(w http.ResponseWriter, r *http.Request, _ Staff) {
 	}
 	out := []entry{}
 	for _, e := range entries {
-		out = append(out, entry{e.ID, e.Time, e.Login, e.Action, e.Game, e.Detail})
+		out = append(out, entry{e.ID, e.Time, e.StaffID, e.Login, e.Action, e.Game, e.Detail})
 	}
 	reply(w, http.StatusOK, map[string]any{"entries": out})
 }

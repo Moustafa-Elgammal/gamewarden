@@ -17,7 +17,7 @@ replicaCount: 2
 #                        the games' admin keys
 #   oidc-client-secret   not needed with oidc.publicClient or without oidc.issuer
 #   setup-code           optional, at least 24 characters. The first person to open
-#                        PUBLIC_URL/login?invite=CODE becomes the admin. Remove it afterwards
+#                        PUBLIC_URL/#/join/CODE becomes the admin. Remove it afterwards
 existingSecret: ""
 
 # The address staff open. https, because the session cookie needs it.
@@ -33,7 +33,7 @@ oidc:
   algs: "RS256,ES256"
 
 # Accounts with a password and an authenticator app, for a studio without an identity provider.
-# Give the ingress a rate limit per client address for /api/local/.
+# Give the ingress a rate limit per client address for /api/local/ and /login.
 localAccounts: false
 
 # Allow http:// gateway addresses, for gateways reached inside the cluster.

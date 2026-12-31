@@ -120,5 +120,8 @@ export function Check(p: { label: string; value: boolean; set: (v: boolean) => v
   return <label className="check"><input type="checkbox" checked={p.value} onChange={(e) => p.set(e.target.checked)} /> {p.label}</label>;
 }
 
+/** Tells people with the same name apart. The log and the staff list show the same one. */
+export const shortId = (id: string) => id.slice(0, 8);
+
 export const when = (t: string) => new Date(t).toLocaleString();
 export const count = (n: number) => n.toLocaleString();

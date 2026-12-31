@@ -78,12 +78,15 @@ type verifier struct {
 	issuer string
 	mutate func(*oidc.Claims)
 	err    error
+	mu     sync.Mutex
 	gotRaw string
 	gotNon string
 }
 
 func (v *verifier) Verify(_ context.Context, raw, nonce string) (oidc.Claims, error) {
+	v.mu.Lock()
 	v.gotRaw, v.gotNon = raw, nonce
+	v.mu.Unlock()
 	if v.err != nil {
 		return oidc.Claims{}, v.err
 	}
@@ -321,6 +324,64 @@ func TestReplayedCallback(t *testing.T) {
 	}
 	if r.idp.tokenCalls != 1 {
 		t.Fatal("a replayed callback reached the token endpoint")
+	}
+}
+
+// Somebody without an account can start sign-ins and answer them, as many as they like. That must not
+// take the places of those who have one.
+func TestFailedSignInsTakeNoPlace(t *testing.T) {
+	r := newRig(t, nil)
+	r.flow.SetMaxUsed(2)
+	for name, q := range map[string]url.Values{
+		"declined": {"error": {"access_denied"}}, "no code": {}, "refused code": {"code": {"guess"}}, "wrong issuer": {"code": {"c"}, "iss": {"https://evil.example"}},
+	} {
+		for range 3 {
+			u, cookie := r.begin()
+			q.Set("state", u.Query().Get("state"))
+			r.idp.tokenStatus = 400
+			if _, _, err := r.callback(cookie, q); err == nil || errors.Is(err, oidc.ErrReplay) {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+	}
+	r.idp.tokenStatus = 200
+	for i := range 3 {
+		u, cookie := r.begin()
+		_, _, err := r.callback(cookie, url.Values{"state": {u.Query().Get("state")}, "code": {"c"}})
+		if i < 2 && err != nil {
+			t.Fatalf("sign-in %d after the flood: %v", i, err)
+		}
+		if i == 2 && !errors.Is(err, oidc.ErrReplay) {
+			t.Fatalf("over the limit: %v", err) // still closed when real sign-ins fill it
+		}
+	}
+}
+
+// Of two callbacks for one sign-in at the same time, one wins.
+func TestReplayInParallel(t *testing.T) {
+	r := newRig(t, nil)
+	u, cookie := r.begin()
+	q := url.Values{"state": {u.Query().Get("state")}, "code": {"c"}}
+	var wg sync.WaitGroup
+	errs := make([]error, 8)
+	for i := range errs {
+		wg.Go(func() {
+			req := httptest.NewRequest("GET", "/authorize/oidc/callback?"+q.Encode(), nil)
+			req.AddCookie(cookie)
+			_, errs[i] = r.flow.Complete(context.Background(), httptest.NewRecorder(), req)
+		})
+	}
+	wg.Wait()
+	won := 0
+	for _, err := range errs {
+		if err == nil {
+			won++
+		} else if !errors.Is(err, oidc.ErrReplay) {
+			t.Errorf("got %v", err)
+		}
+	}
+	if won != 1 {
+		t.Fatalf("%d callbacks worked", won)
 	}
 }
 

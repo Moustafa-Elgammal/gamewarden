@@ -193,11 +193,11 @@ Upload, read and roll back the tool manifest. Signed with the admin key.
 
 ### `PUT /v1/studio/manifest`
 
-**Upload and activate a manifest.** Validates the body, stores it as a new version, activates it and serves it from the next request on. An invalid manifest changes nothing. Other replicas pick the new version up within `--manifest-poll`. `X-AG-Player` names the acting admin and is recorded as the version's `actor`. Not mounted unless an admin key is configured.
+**Upload and activate a manifest.** Validates the body, stores it as a new version, activates it and serves it from the next request on. An invalid manifest changes nothing. Other replicas pick the new version up within `--manifest-poll`. `X-AG-Player` names the acting admin and is recorded as the version's `actor` and in an audit event (tool `admin.manifest.upload`). Not mounted unless an admin key is configured.
 
 Auth: `adminSignature`.
 
-Request body (`application/json`, `application/yaml`): The manifest, at most 1 MiB. JSON, or YAML with `Content-Type` of `application/yaml`.
+Request body (`application/json`, `application/yaml`): The manifest. JSON of at most 1 MiB, or YAML of at most 256 KiB with `Content-Type` of `application/yaml`.
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -268,7 +268,7 @@ Auth: `adminSignature`.
 
 Auth: `adminSignature`.
 
-Request body (`application/json`, `application/yaml`): The manifest, at most 1 MiB. JSON, or YAML with `Content-Type` of `application/yaml`.
+Request body (`application/json`, `application/yaml`): The manifest. JSON of at most 1 MiB, or YAML of at most 256 KiB with `Content-Type` of `application/yaml`.
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -280,7 +280,7 @@ Request body (`application/json`, `application/yaml`): The manifest, at most 1 M
 
 ### `POST /v1/studio/manifest/versions/{id}/activate`
 
-**Roll back (or forward) to a version.** Makes an existing version active again. The stored document is validated again with the current rules. If it no longer passes the answer is `422` and nothing changes.
+**Roll back (or forward) to a version.** Makes an existing version active again. The stored document is validated again with the current rules. If it no longer passes the answer is `422` and nothing changes. The version keeps the name of whoever uploaded it. `X-AG-Player` names the acting admin and is recorded in an audit event (tool `admin.manifest.activate`).
 
 Auth: `adminSignature`.
 

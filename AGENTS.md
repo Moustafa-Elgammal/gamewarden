@@ -72,7 +72,8 @@ rate limits: `redislimit`), `studiosig` (studio and admin signatures, replay cac
 (manifest versions, upload and rollback without restart), `switchapi` (studio kill switch, admin key),
 `activity` (player and admin feeds read from audit), `adminapi` (staff view
 across players, admin key), `obs` (dependency-free Prometheus metrics),
-`bodylimit`, `pkg/agentsig` (public signing library).
+`bodylimit` (what is taken in before anybody is known), `turns` (how many do something costly at a time),
+`pkg/agentsig` (public signing library).
 Details: `docs/ARCHITECTURE.md`, protocol: `docs/PROTOCOL.md`, security: `docs/SECURITY-MODEL.md`.
 
 `make fmt` only checks (fails if `gofmt -l` lists files); it does not rewrite. Fix with

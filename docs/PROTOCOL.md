@@ -106,8 +106,9 @@ is full, back off and retry with a fresh key.
 The gateway keeps each accepted pair for twice the skew window (10 minutes), because a
 timestamp up to 5 minutes in the future is accepted. The cache holds at most 100000 pairs
 and only grows from requests whose signature verified. At the cap the gateway fails closed
-with `503 {"error":"temporarily_unavailable"}` and never forgets a pair early. Without Redis the
-cache is per process. With `--redis-addr` it lives in Redis and every replica on that Redis
+with `503 {"error":"temporarily_unavailable"}` and never forgets a pair early. In memory, `GET` requests
+and manifest checks (`/validate`) get three quarters of the room, so reading too much does not keep
+anybody from stopping a tool. Without Redis the cache is per process. With `--redis-addr` it lives in Redis and every replica on that Redis
 shares it, so a captured request is accepted once in total, not once per replica. If Redis
 cannot answer, the gateway fails closed with the same `503`.
 
@@ -179,8 +180,10 @@ headers, same replay rule) but with the **admin key** (`--admin-key-id`, secret
 `GAMEWARDEN_ADMIN_SECRET`), never the key that signs player calls. `X-AG-Player` names the acting
 admin (for example a CI job or a person) and is recorded as the version's `actor`. Without
 `GAMEWARDEN_ADMIN_SECRET` the endpoints are not mounted. Bodies up to 1 MiB are accepted
-(`413 {"error":"too_large"}` above that). A bad signature gives `401 {"error":"invalid_client"}`
-and a store failure gives `503 {"error":"temporarily_unavailable"}`.
+(`413 {"error":"too_large"}` above that), in YAML up to 256 KiB (`422` above that). A bad signature gives
+`401 {"error":"invalid_client"}`, and an unknown key id gives it before the body is read. A store failure
+gives `503 {"error":"temporarily_unavailable"}`, and so does an upload or a check that waited 10 seconds
+for the ones before it: the gateway reads one manifest at a time.
 
 `PUT /v1/studio/manifest` validates the body, stores it as a new version, activates it and
 serves it from the next request on. The body is JSON, or YAML when `Content-Type` is
@@ -201,6 +204,11 @@ on one.
 `POST /v1/studio/manifest/versions/{id}/activate` makes an existing version active again (a
 rollback) and returns it. The stored document is validated again; if it no longer passes the
 current rules the answer is `422` and nothing changes. An unknown id is `404 not_found`.
+
+Each upload and each activation writes an audit event with tool `admin.manifest.upload` or
+`admin.manifest.activate`, tier `admin`, the admin as `player`, and the `sha256` of the version as
+`args_sha256`. It shows in the admin activity feed. A version's `actor` is whoever uploaded it, so the
+event is what tells who rolled back to it.
 
 Other replicas pick up the new active version within `--manifest-poll` (default 15s).
 

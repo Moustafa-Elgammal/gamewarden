@@ -1,11 +1,16 @@
 package portal_test
 
 import (
+	"bytes"
 	"encoding/csv"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,7 +24,9 @@ import (
 func gatewayRig(t *testing.T, answer http.HandlerFunc) (*rig, *http.Cookie) {
 	t.Helper()
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := agentsig.Verify(r, nil, func(string) []byte { return []byte("key-of-city") }, time.Now(), 0); err != nil {
+		body, _ := io.ReadAll(r.Body)
+		at, _ := strconv.ParseInt(r.Header.Get(agentsig.HeaderTimestamp), 10, 64) // some tests let hours pass
+		if _, err := agentsig.Verify(r, body, func(string) []byte { return []byte("key-of-city") }, time.Unix(at, 0), 0); err != nil {
 			t.Errorf("%s: %v", r.URL, err)
 		}
 		answer(w, r)
@@ -144,5 +151,96 @@ func TestExport(t *testing.T) {
 	broken = true
 	if w := get(); w.Code != 502 || strings.Contains(w.Body.String(), "time,player") {
 		t.Errorf("a failure halfway: %d", w.Code)
+	}
+}
+
+// One person cannot use up a gateway's memory of used requests, and with it everybody's stop button.
+func TestTooManyCalls(t *testing.T) {
+	r, admin := gatewayRig(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.Method != http.MethodGet {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	})
+	eve := r.join(admin, "eve", `{"city":"team_lead"}`)
+	read := func(c *http.Cookie, want int) map[string]any {
+		t.Helper()
+		return r.do(c, "GET", "/api/games/city/read/switches", "", want)
+	}
+	for range 600 {
+		read(eve, 200)
+	}
+	if e := read(eve, 429)["error"]; e != "slow_down" {
+		t.Error(e)
+	}
+	r.do(eve, "GET", "/api/games/city/status", "", 429)
+	r.do(eve, "GET", "/api/games/city/activity.csv", "", 429)
+	stop := func(want int) { t.Helper(); r.do(eve, "PUT", "/api/games/city/switches", `{"stop":true}`, want) }
+	for range 120 { // changes are counted apart
+		stop(204)
+	}
+	stop(429)
+	read(admin, 200)
+	r.do(admin, "PUT", "/api/games/city/switches", `{"stop":true}`, 204)
+	r.now = r.now.Add(time.Minute)
+	read(eve, 200)
+	stop(204)
+}
+
+// While hostile gateways hold every place for large documents, whatever does not need one goes on.
+func TestStoppingNeedsNoPlace(t *testing.T) {
+	var reading atomic.Int64
+	goOn := make(chan struct{})
+	r, admin := gatewayRig(t, func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case q.Method != http.MethodGet:
+			w.WriteHeader(204)
+		case q.URL.Path == "/v1/studio/manifest/versions":
+			_, _ = w.Write(bytes.Repeat([]byte(" "), 200<<10))
+			w.(http.Flusher).Flush()
+			reading.Add(1)
+			<-goOn
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	})
+	var wg sync.WaitGroup
+	for _, name := range []string{"a", "b"} {
+		c := r.join(admin, name, `{"city":"viewer"}`)
+		for range 2 {
+			wg.Go(func() {
+				if code, body := r.serve(c, httptest.NewRequest("GET", "/api/games/city/read/versions", nil)); code != 200 {
+					t.Errorf("%d %.100s", code, body)
+				}
+			})
+		}
+	}
+	for reading.Load() < 4 {
+		time.Sleep(time.Millisecond)
+	}
+	start := time.Now()
+	r.do(admin, "PUT", "/api/games/city/switches", `{"stop":true}`, 204)
+	r.do(admin, "POST", "/api/games/city/versions/1/activate", "", 204)
+	r.do(admin, "DELETE", "/api/games/city/agents/g?player=p", "", 204)
+	r.do(admin, "GET", "/api/games/city/read/switches", "", 200)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %s", took)
+	}
+	close(goOn)
+	wg.Wait()
+}
+
+func TestExportRefusesWhatItDidNotAskFor(t *testing.T) {
+	for name, page := range map[string]string{
+		"more events than asked for": `{"events":[` + strings.TrimSuffix(strings.Repeat(`{},`, 201), ",") + `],"next_before":0}`,
+		"not a list":                 `{"events":{"a":1},"next_before":0}`,
+		"an endless file":            `{"events":[{"player":"` + strings.Repeat("x", 1<<20) + `"}],"next_before":7}`,
+	} {
+		r, admin := gatewayRig(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(page)) })
+		if e := r.do(admin, "GET", "/api/games/city/activity.csv", "", 502)["error"]; e != "gateway_error" {
+			t.Errorf("%s: %v", name, e)
+		}
 	}
 }

@@ -131,10 +131,12 @@ Every failure ends without a grant. What the agent and the player see:
   gateway is https, and sent only to the callback path. The callback requires the cookie and a
   matching `state`. An attacker cannot hand a victim a callback that finishes the attacker's
   own sign-in.
-- **Replay.** A sign-in is single use: the cookie is cleared on the first callback, and the
-  `state` is remembered for the session's lifetime so a replayed callback is refused before it
-  reaches the token endpoint. The memory is per process and bounded (full means refuse, not
-  grow); the IdP's one-time authorization code is the backstop across replicas.
+- **Replay.** A sign-in is single use: the cookie is cleared on the first callback, and once the
+  IdP's token is verified the `state` is remembered for the session's lifetime, so a replayed
+  callback is refused before it reaches the token endpoint. The memory is per process and bounded
+  (full means refuse, not grow); the IdP's one-time authorization code is the backstop across
+  replicas. A callback that fails is not remembered. Anybody can make those, and enough of them
+  would fill the memory and keep everybody else from signing in.
 - **Nonce.** 128 random bits per sign-in, sent to the IdP, compared with the token's. It ties
   the token to this sign-in.
 - **PKCE** on the gateway-to-IdP leg: S256, a 256 bit verifier kept only in the sealed cookie.

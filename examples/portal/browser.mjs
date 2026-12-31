@@ -11,6 +11,8 @@ const LOCAL = 'http://127.0.0.1:18091'; // the portal without an identity provid
 const problems = [];
 const browser = await chromium.launch();
 
+let strange = false; // while a page gets nonsense on purpose, React reports it
+
 async function person(name, expected = '401|404|409|422') {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
@@ -18,7 +20,7 @@ async function person(name, expected = '401|404|409|422') {
   page.on('console', (m) => {
     // The browser reports these answers as errors, and all are meant: 401 when the start page asks
     // who is signed in, 409 for the taken id below, 422 for a tool with a mistake, 404 for the game without a relay.
-    if (m.type() === 'error' && !new RegExp(`status of (${expected})`).test(m.text())) problems.push(`${name}: console: ${m.text()}`);
+    if (m.type() === 'error' && !strange && !new RegExp(`status of (${expected})`).test(m.text())) problems.push(`${name}: console: ${m.text()}`);
   });
   page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
   return {
@@ -130,7 +132,7 @@ async function withoutProvider() {
     return page.locator('.codes li').allInnerTexts();
   };
 
-  await max.page.goto(LOCAL + '/login?invite=demo-setup-code-0123456789');
+  await max.page.goto(LOCAL + '/#/join/demo-setup-code-0123456789');
   await max.page.getByRole('heading', { name: 'Join the studio portal' }).waitFor();
   await max.check('join');
   await enroll(max, 'max', 'correct horse battery');
@@ -216,7 +218,7 @@ try {
   await lee.signIn(P + '/login');
   await lee.page.getByRole('alert').filter({ hasText: 'no access' }).waitFor();
 
-  await ada.signIn(P + '/login?invite=demo-setup-code-0123456789');
+  await ada.signIn(P + '/#/join/demo-setup-code-0123456789');
   await ada.page.getByText('No games yet').waitFor();
   const form = await addGame(ada.page, 'city', 'Tiny City');
   await ada.check('add-game');
@@ -261,6 +263,24 @@ try {
   const sell = lee.page.getByRole('row').filter({ hasText: 'sell_resource' });
   await sell.getByText('300 quantity a day').waitFor();
   await lee.check('tools');
+
+  // A gateway that sends nonsense breaks the list, not the page. Stopping the game still works.
+  strange = true;
+  await lee.page.route('**/read/tools', (r) => r.fulfill({ json: { manifest: { tools: [{ name: { a: 1 } }] } } }));
+  await lee.page.reload();
+  await lee.page.getByRole('alert').filter({ hasText: 'The list of tools cannot be shown' }).waitFor();
+  await lee.check('tools-broken');
+  await button(lee.page, 'Stop every tool').click();
+  await lee.page.getByRole('dialog').getByLabel('Reason').waitFor();
+  await lee.page.keyboard.press('Escape');
+  await lee.page.route('**/read/usage*', (r) => r.fulfill({ json: { tools: 5 } }));
+  await lee.page.getByRole('link', { name: 'Overview', exact: true }).click();
+  await lee.page.getByRole('alert').filter({ hasText: 'This part cannot be shown' }).waitFor();
+  await lee.page.unrouteAll();
+  await lee.page.getByRole('link', { name: 'Tools', exact: true }).click(); // the way out is still there
+  await sell.getByText('300 quantity a day').waitFor();
+  strange = false;
+
   await sell.getByRole('link').click();
   await lee.page.getByRole('row').filter({ hasText: 'invalid_arguments' }).waitFor();
   await lee.page.getByLabel('Result').selectOption('ok');

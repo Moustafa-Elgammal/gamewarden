@@ -9,12 +9,12 @@ Every tool call attempt, valid or not, produces one audit event. The gateway log
 | `id` | integer | feed only | Increasing id that orders events. Also the paging cursor of the activity feed. Not part of the event itself. |
 | `time` | string (RFC 3339 time) | yes | When the attempt was recorded (UTC). |
 | `tenant` | string | yes | The tenant the call belongs to. Not shown in the player feed. |
-| `player` | string | yes | The player the call was for. The admin feed shows it, the player feed leaves it out. |
-| `tool` | string | yes | The tool name the agent called. `unknown_tool` attempts record the name that was asked for. Kill switch changes made through the admin API record `admin.switch.on` or `admin.switch.off`. |
-| `tier` | string | yes | The tool's tier, empty when the tool is unknown. `admin` for kill switch changes. |
+| `player` | string | yes | The player the call was for, or the acting admin when the tier is `admin`. The admin feed shows it, the player feed leaves it out. |
+| `tool` | string | yes | The tool name the agent called. `unknown_tool` attempts record the name that was asked for. Changes made with the admin key record `admin.switch.on`, `admin.switch.off`, `admin.manifest.upload`, `admin.manifest.activate` or `admin.grant.revoke`. |
+| `tier` | string | yes | The tool's tier, empty when the tool is unknown. `admin` for changes made with the admin key. |
 | `outcome` | string | yes | `ok`, `denied` (a policy or validation refusal) or `error` (infrastructure trouble). |
 | `code` | string | when not ok | The result code of a denial or error, see [Result codes](errors.md). |
-| `args_sha256` | string | yes | Hex SHA-256 of the validated arguments with keys sorted. The arguments themselves are never stored. |
+| `args_sha256` | string | yes | Hex SHA-256 of the validated arguments with keys sorted. The arguments themselves are never stored. For `admin.manifest.*` it is the `sha256` of the manifest version. |
 
 ## Outcomes
 

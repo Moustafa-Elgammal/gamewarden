@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, type Access, type Game, type Role, type Staff as Person } from './api';
 import { Roles } from './Roles';
-import { Dialog, Problem, useLoad } from './ui';
+import { Dialog, Problem, shortId, useLoad } from './ui';
 
 function AccessEditor({ access, set, games, roles }: { access: Access; set: (a: Access) => void; games: Game[]; roles: Role[] }) {
   const change = (key: string, role: string) => {
@@ -113,7 +113,7 @@ export function Staff() {
             <tbody>
               {data.staff.map((p) => (
                 <tr key={p.id}>
-                  <th scope="row">{p.login}{p.disabled && <span className="tag">Blocked</span>}{p.local && <div><small>Signs in with a password</small></div>}</th>
+                  <th scope="row">{p.login}{p.disabled && <span className="tag">Blocked</span>} <small>{shortId(p.id)}</small>{p.local && <div><small>Signs in with a password</small></div>}</th>
                   <td>{Object.entries(p.access).map(([g, r]) => <div key={g}>{name(g)}: {data.roles.find((o) => o.id === r)?.name ?? r}</div>)}{Object.keys(p.access).length === 0 && 'No role'}</td>
                   <td className="wide">{new Date(p.created_at).toLocaleDateString()}</td>
                   <td><button className="quiet" aria-label={`Edit ${p.login}`} onClick={() => setEdit(p)}>Edit</button></td>

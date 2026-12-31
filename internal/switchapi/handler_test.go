@@ -271,3 +271,29 @@ func TestSwitchBlocksThePipeline(t *testing.T) {
 		})
 	}
 }
+
+// leaving is a switchboard whose caller goes away while it works.
+type leaving struct {
+	policy.Switchboard
+	leave func()
+}
+
+func (l leaving) SetSwitch(ctx context.Context, s policy.Switch, on bool) error {
+	l.leave()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return l.Switchboard.SetSwitch(ctx, s, on)
+}
+
+// A stop leaves its trace also when nobody waits for the answer.
+func TestTheCallerLeaves(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	r := newRig(leaving{policy.NewMemory(policy.DefaultLimits, nil), leave})
+	req := httptest.NewRequestWithContext(ctx, "PUT", switchapi.Path, nil)
+	agentsig.Sign(req, "admin-1", adminSecret, "ops-alice", "k", nil, time.Now())
+	r.h.ServeHTTP(httptest.NewRecorder(), req)
+	if ctx.Err() == nil || len(r.aud.Events()) != 1 || len(list(t, r)) != 1 {
+		t.Fatalf("audit %+v, switches %+v", r.aud.Events(), list(t, r))
+	}
+}

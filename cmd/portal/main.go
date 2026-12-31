@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/bodylimit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/portal"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/portal/pgstore"
 )
@@ -156,10 +157,10 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 			return fmt.Errorf("--web-dir: %w", err)
 		}
 	}
-	mux.Handle("/", portal.Handler(portal.Config{Store: store, SignIn: way, Local: o.local, Vault: vault, Gateways: portal.NewGateways(vault, time.Now),
+	mux.Handle("/", portal.Handler(portal.Config{Store: store, SignIn: way, Issuer: o.issuer, Local: o.local, Vault: vault, Gateways: portal.NewGateways(vault, time.Now),
 		PublicURL: o.publicURL, SetupCode: o.setupCode, Web: web, AllowHTTPGateway: o.allowHTTPGateways, Log: log}))
 	srv := &http.Server{Addr: o.addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
-		WriteTimeout: 40 * time.Second, IdleTimeout: 2 * time.Minute}
+		WriteTimeout: 40 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: bodylimit.MaxHeader}
 
 	go func() {
 		tick := time.NewTicker(time.Hour)
@@ -183,7 +184,8 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 		return err
 	case <-ctx.Done():
 	}
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	// A change on its way to a gateway takes up to 25 seconds. Kubernetes waits 30.
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 28*time.Second)
 	defer cancel()
 	return srv.Shutdown(sctx)
 }

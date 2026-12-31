@@ -447,6 +447,7 @@ func main() {
 	var authStore auth.Store = memAuth
 	var manifests manifeststore.Store = manifeststore.NewMemory(nil)
 	var auditStore audit.Store = &audit.Ring{}
+	staffQueries := 1 // at a time, see audit.Throttled
 	if *postgresURL != "" {
 		// newPGPool only checks the settings: pgx connects on first use, inside the retried step below.
 		pool, err := newPGPool(context.Background(), log, *postgresURL, *pgMaxConns, *pgMinConns)
@@ -464,6 +465,7 @@ func main() {
 			ms := mspg.New(pool, nil)
 			aus := auditpg.New(pool)
 			aus.OnError = func(err error) { log.Error("audit store write failed", "err", err) }
+			staffQueries = int(pool.Config().MaxConns) / 4 // the rest is for the calls of players
 			// One migration at a time across replicas (see withMigrationLock). Connecting, waiting
 			// for the lock and migrating are one attempt, retried within the startup budget.
 			err = waitForDependency(ctx0, startupLeft(), 10*time.Second, func(ctx context.Context) error {
@@ -642,17 +644,19 @@ func main() {
 			if !reloadKeys(log, av, "admin", *adminKeyID, []byte(adminSecret), *adminKeys, *adminOnly, keyReloads, &reloaders) {
 				os.Exit(1)
 			}
-			mh := manifeststore.Handler(mgr, av)
+			adminAudit := audit.Multi{audit.Slog{L: log}, auditStore}
+			mh := manifeststore.Handler(mgr, av, adminAudit)
 			mux.Handle("/v1/studio/manifest", mh)
 			mux.Handle("/v1/studio/manifest/", mh)
-			mux.Handle(activity.AdminPath, activity.AdminHandler(auditStore, *tenant, av))
-			adminAudit := audit.Multi{audit.Slog{L: log}, auditStore}
+			// 20 seconds, so that a slow query gives a clean 503 before the server's write timeout.
+			forStaff := audit.Throttled(auditStore, staffQueries, 20*time.Second)
+			mux.Handle(activity.AdminPath, activity.AdminHandler(forStaff, *tenant, av))
 			var clients adminapi.Relay // stays nil without the relay, so its endpoint says so
 			if os.Getenv("GAMEWARDEN_RELAY_SECRET") != "" {
 				clients = relayHub
 			}
 			mux.Handle("/v1/studio/admin/", adminapi.Handler(adminapi.Config{Tenant: *tenant, Verifier: av,
-				Grants: authStore, Activity: auditStore, Relay: clients, Audit: adminAudit}))
+				Grants: authStore, Activity: forStaff, Relay: clients, Audit: adminAudit}))
 			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, adminAudit))
 		} else {
 			log.Info("manifest endpoints not mounted", "reason", "neither GAMEWARDEN_ADMIN_SECRET nor --admin-keys-file is set")
@@ -660,18 +664,12 @@ func main() {
 		log.Info("oauth", "issuer", issuer, "resource", rs.Resource)
 	}
 
-	srv := &http.Server{
-		Addr: *addr, Handler: metrics.Middleware(bodylimit.FrontDoor(mux, *maxBody)),
-		// WriteTimeout is safe here: /mcp answers with plain JSON (no streaming) and the relay
-		// WebSocket is hijacked, which clears the connection deadlines. IdleTimeout frees
-		// keep-alive connections that clients forgot.
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second,
-		IdleTimeout: 120 * time.Second,
-	}
+	srv := newServer(*addr, metrics.Middleware(bodylimit.FrontDoor(mux, *maxBody)))
 	if *opsAddr != "" {
 		ops := &http.Server{
 			Addr: *opsAddr, Handler: obs.Ops(metrics.Reg, ready...),
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second,
+			MaxHeaderBytes: bodylimit.MaxHeader,
 		}
 		defer func() { _ = ops.Close() }()
 		go func() {
@@ -705,4 +703,16 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+}
+
+// newServer is the listener that players' agents reach.
+func newServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr: addr, Handler: h,
+		// WriteTimeout is safe here: /mcp answers with plain JSON (no streaming) and the relay
+		// WebSocket is hijacked, which clears the connection deadlines. IdleTimeout frees
+		// keep-alive connections that clients forgot.
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second,
+		IdleTimeout: 120 * time.Second, MaxHeaderBytes: bodylimit.MaxHeader,
+	}
 }

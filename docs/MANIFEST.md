@@ -71,6 +71,13 @@ like `"Overview: coins and food"`). A typo in a key is reported with its line an
 Unknown fields are rejected so typos fail loudly. `gwctl validate` reports every problem
 at once.
 
+## Size limits
+
+A manifest can have at most 1 MiB. YAML has limits of its own, because a short YAML file can stand for a
+huge document: at most 50,000 values (about 1,000 tools), 20 levels of nesting, and 1 MiB with every
+alias (`*name`) written out. An upload in YAML can have 256 KiB. Send a larger one as JSON. An error message lists the first 50
+problems and the number of the others.
+
 ## Request mapping
 
 - `GET` and `DELETE`: remaining params become the query string.

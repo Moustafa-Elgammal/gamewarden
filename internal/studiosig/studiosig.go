@@ -7,16 +7,21 @@ package studiosig
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"sync/atomic"
 	"time"
 
+	"github.com/Moustafa-Elgammal/gamewarden/internal/bodylimit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/turns"
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
 // MaxBody is the largest request body a studio call may carry.
 const MaxBody = 64 << 10
+
+// largeAtOnce is how many requests may have more than MaxBody in memory before their signature is checked.
+// Only a Verifier with a larger Config.MaxBody takes them at all.
+const largeAtOnce = 4
 
 // DefaultMaxEntries bounds the replay cache.
 const DefaultMaxEntries = 100_000
@@ -26,7 +31,7 @@ var (
 	ErrTooLarge     = errors.New("studiosig: body too large")
 	ErrUnauthorized = errors.New("studiosig: missing or invalid studio signature")
 	ErrReplay       = errors.New("studiosig: signed request already used")
-	ErrBusy         = errors.New("studiosig: replay cache full, try again later")
+	ErrBusy         = errors.New("studiosig: replay cache full or too many large requests, try again later")
 )
 
 // Config configures a Verifier.
@@ -42,7 +47,8 @@ type Config struct {
 	// agentsig.DefaultMaxSkew.
 	MaxSkew time.Duration
 	// MaxEntries caps the default in-memory replay cache. Zero means DefaultMaxEntries. At
-	// the cap, after expired entries are dropped, new requests fail closed with ErrBusy.
+	// the cap, after expired entries are dropped, new requests fail closed with ErrBusy. Reads fail
+	// earlier, so that they cannot take the room of requests that change something.
 	// Existing entries are never evicted early, because that would reopen replay. Ignored
 	// when Replay is set.
 	MaxEntries int
@@ -61,6 +67,7 @@ type Verifier struct {
 	now     func() time.Time
 	skew    time.Duration
 	maxBody int64
+	large   turns.Turns
 	replay  ReplayStore
 }
 
@@ -69,7 +76,7 @@ const replayTimeout = 2 * time.Second
 
 // New builds a Verifier.
 func New(cfg Config) *Verifier {
-	v := &Verifier{now: cfg.Now, skew: cfg.MaxSkew, maxBody: cfg.MaxBody, replay: cfg.Replay}
+	v := &Verifier{now: cfg.Now, skew: cfg.MaxSkew, maxBody: cfg.MaxBody, large: turns.New(largeAtOnce), replay: cfg.Replay}
 	keys := map[string][]byte{}
 	for id, sec := range cfg.Keys {
 		keys[id] = sec
@@ -114,21 +121,33 @@ func (v *Verifier) SetKeys(keys map[string][]byte) {
 // replays it. The pair is recorded only after the signature verified, so a caller
 // who cannot sign cannot fill or poison the cache.
 func (v *Verifier) Verify(w http.ResponseWriter, r *http.Request) (player string, body []byte, err error) {
-	body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, v.maxBody))
-	if err != nil {
+	return v.verify(w, r, r.Method == http.MethodGet || r.Method == http.MethodHead)
+}
+
+// VerifyRead is Verify for a request that changes nothing although its method says otherwise.
+func (v *Verifier) VerifyRead(w http.ResponseWriter, r *http.Request) (player string, body []byte, err error) {
+	return v.verify(w, r, true)
+}
+
+func (v *Verifier) verify(w http.ResponseWriter, r *http.Request, read bool) (player string, body []byte, err error) {
+	keys := *v.keys.Load()
+	// The signature is over the body, so the body has to come in first. Without a key it does not have to.
+	if len(keys[r.Header.Get(agentsig.HeaderKeyID)]) == 0 {
+		return "", nil, ErrUnauthorized
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, v.maxBody)
+	body, leave, err := bodylimit.Read(r, v.maxBody, v.large)
+	defer leave()
+	if errors.Is(err, bodylimit.ErrBusy) {
+		return "", nil, ErrBusy
+	} else if err != nil {
 		return "", nil, ErrTooLarge
 	}
-	now := v.now()
-	player, err = agentsig.Verify(r, body, func(id string) []byte {
-		if sec := (*v.keys.Load())[id]; len(sec) > 0 {
-			return sec
-		}
-		return nil
-	}, now, v.skew)
+	player, err = agentsig.Verify(r, body, func(id string) []byte { return keys[id] }, v.now(), v.skew)
 	if err != nil || player == "" {
 		return "", nil, ErrUnauthorized
 	}
-	if err := v.claim(r.Context(), r.Header.Get(agentsig.HeaderKeyID)+"|"+r.Header.Get(agentsig.HeaderIdempotency)); err != nil {
+	if err := v.claim(r.Context(), r.Header.Get(agentsig.HeaderKeyID)+"|"+r.Header.Get(agentsig.HeaderIdempotency), read); err != nil {
 		return "", nil, err
 	}
 	return player, body, nil
@@ -137,10 +156,14 @@ func (v *Verifier) Verify(w http.ResponseWriter, r *http.Request) (player string
 // claim records the pair. A timestamp up to skew in the future is accepted, so an
 // entry must outlive now+skew+skew: it is kept for twice the skew from insertion. A store
 // that cannot answer fails closed with ErrBusy (503), never open.
-func (v *Verifier) claim(ctx context.Context, k string) error {
+func (v *Verifier) claim(ctx context.Context, k string, read bool) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replayTimeout)
 	defer cancel()
-	first, err := v.replay.Claim(ctx, k, 2*v.skew)
+	claim := v.replay.Claim
+	if rc, ok := v.replay.(ReadClaimer); ok && read {
+		claim = rc.ClaimRead
+	}
+	first, err := claim(ctx, k, 2*v.skew)
 	if err != nil {
 		return ErrBusy
 	}

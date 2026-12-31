@@ -91,7 +91,14 @@ export function Enroll({ kind, code, ways }: { kind: 'join' | 'reset'; code: str
   const [totp, setTotp] = useState('');
   const [recovery, setRecovery] = useState<string[]>();
   const begin = () => api<NonNullable<typeof setup>>('POST', '/local/setup', { code }).then(setSetup, (e: Error) => setError(e.message));
-  useEffect(() => { document.title = 'Your account, Studio portal'; void begin(); }, []);
+  // The code travels in the body of a request, so it is in no address that a server would log.
+  const viaStudio = () => void api<{ url: string }>('POST', '/signin', { invite: code }).then((to) => location.replace(to.url), (e: Error) => setError(e.message));
+  const onlyStudio = kind === 'join' && ways.sso && !ways.local;
+  useEffect(() => {
+    document.title = 'Your account, Studio portal';
+    if (onlyStudio) viaStudio();
+    else void begin();
+  }, []);
   const run = async () => {
     try {
       setRecovery((await api<{ recovery: string[] }>('POST', '/local/' + kind, { code, email, password, setup: setup!.setup, totp })).recovery);
@@ -108,11 +115,12 @@ export function Enroll({ kind, code, ways }: { kind: 'join' | 'reset'; code: str
   return (
     <main className="signin">
       <h1>{kind === 'join' ? 'Join the studio portal' : 'Set a new password'}</h1>
+      {onlyStudio && !error && <p>Going to your studio’s sign-in page…</p>}
       {error ? <><Problem text={error} /><a href="/">Go to the sign-in page</a></> : setup && (
         <>
           {kind === 'join' && ways.sso && (
             <>
-              <p><a className="button" href={`/login?via=sso&invite=${encodeURIComponent(code)}`}>Join with your studio account</a></p>
+              <p><button onClick={viaStudio}>Join with your studio account</button></p>
               <p>Or make an account with a password:</p>
             </>
           )}
@@ -136,8 +144,7 @@ export function ChangePassword({ close, saved }: { close: () => void; saved: () 
   const [password, setPassword] = useState('');
   const [totp, setTotp] = useState('');
   const [next, setNext] = useState('');
-  // @ts-ignore
-    return (
+  return (
     <Dialog title="Change your password" submit="Change" close={close}
       run={async () => { await api('PUT', '/local/password', { password, totp, new: next }); saved(); }}>
       <Field label="Current password" type="password" auto="current-password" value={password} set={setPassword} required />

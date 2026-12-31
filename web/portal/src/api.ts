@@ -7,7 +7,7 @@ export interface Role { id: string; name: string; permissions: Permission[]; rea
 export interface Game { id: string; name: string; permissions: Permission[]; approval: boolean; url?: string; key_id?: string }
 export interface Status { state: 'ok' | 'unreachable' | 'key_refused' | 'unexpected'; manifest_version?: { id: number; tools: number } }
 export interface Staff { id: string; login: string; access: Access; disabled: boolean; local: boolean; created_at: string }
-export interface Entry { id: number; time: string; login: string; action: string; game?: string; detail?: string }
+export interface Entry { id: number; time: string; staff_id: string; login: string; action: string; game?: string; detail?: string }
 
 export interface Param { type: string; enum?: string[]; min?: number; max?: number; optional?: boolean }
 export interface Tool {
@@ -50,7 +50,11 @@ const messages: Record<string, string> = {
   setup_expired: 'This took too long. Scan the new code below, and try again.',
   link_invalid: 'This link was used or has expired. Ask an admin for a new one.',
   already_staff: 'Somebody has an account with this email already. Sign in, or ask an admin for a reset link.',
-  busy: 'Too many people are signing in at once. Try again in a moment.',
+  busy: 'The portal is busy. Try again in a moment.',
+  slow_down: 'That was too much at once. Wait a minute, then try again.',
+  too_many_drafts: 'You saved drafts very often in the last hour. Wait some minutes, then try again.',
+  unclear: 'The gateway gave no clear answer, so this may have happened. Reload the page and check before you try again.',
+  sign_in_unavailable: 'The studio’s sign-in service does not answer. Try again in a moment.',
   not_available: 'This gateway does not offer this.',
   temporarily_unavailable: 'The portal cannot reach its database. Try again in a moment.',
 };

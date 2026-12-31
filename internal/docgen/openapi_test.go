@@ -144,7 +144,7 @@ func TestListedRoutesAreServed(t *testing.T) {
 	}{
 		{"auth", auth.Routes, []http.Handler{as.Handler(), as.StudioHandler()}},
 		{"confirm", confirm.Routes, []http.Handler{confirm.StudioHandler(confirm.StudioConfig{Store: confirm.NewMemory(nil), Tenant: "t", KeyID: "k", Secret: secret, Verifier: v})}},
-		{"manifeststore", manifeststore.Routes, []http.Handler{manifeststore.Handler(mgr, v)}},
+		{"manifeststore", manifeststore.Routes, []http.Handler{manifeststore.Handler(mgr, v, nil)}},
 		{"activity", activity.Routes, []http.Handler{activity.PlayerHandler(store, "t", v), activity.AdminHandler(store, "t", v)}},
 		{"relay", relay.Routes, []http.Handler{relay.Handler(hub, tickets), relay.MintHandler(tickets, v, "t")}},
 		{"adminapi", adminapi.Routes, []http.Handler{adminapi.Handler(adminapi.Config{Tenant: "t", Verifier: v})}},

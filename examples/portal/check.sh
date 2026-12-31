@@ -12,11 +12,16 @@ trap 'code=$?; [ $code = 0 ] || dc logs --tail 30; dc --profile demo --profile l
 fail() { echo "FAIL: $*" >&2; exit 1; }
 expect() { case $1 in *"$2"*) echo "ok: $2" ;; *) fail "wanted $2 in: $1" ;; esac; }
 
-# login NAME URL: sign in at the identity provider, keep the session in NAME's cookie jar, and
-# print the address the browser ends at.
+# login NAME [CODE]: sign in at the identity provider, with the code of an invite if there is one, keep
+# the session in NAME's cookie jar, and print the address the browser ends at.
 login() {
-  local jar=$TMP/$1 page form
-  page=$(curl -sS -L -c "$jar" -b "$jar" "$2")
+  local jar=$TMP/$1 page form to=$P/login
+  if [ -n "${2:-}" ]; then
+    to=$(curl -sS -c "$jar" -b "$jar" "$P/api/signin" -d "{\"invite\":\"$2\"}" | sed 's/.*"url":"\([^"]*\)".*/\1/')
+    case $to in "http://127.0.0.1:15557/"*) ;; *) fail "no address to sign in at: $to" ;; esac
+    case $to in *"$2"*) fail "the code is in the address: $to" ;; esac
+  fi
+  page=$(curl -sS -L -c "$jar" -b "$jar" "$to")
   form=$(printf '%s' "$page" | sed -n 's/.*<form method="post" action="\([^"]*\)".*/\1/p' | sed 's/&amp;/\&/g')
   [ -n "$form" ] || fail "no sign-in form for $1"
   curl -sS -L -o /dev/null -w '%{url_effective}' -c "$jar" -b "$jar" "http://127.0.0.1:15557$form" \
@@ -48,7 +53,7 @@ if [ "${1:-}" = browser ]; then
 fi
 
 echo "==> a stranger gets nothing"
-expect "$(login lee $P/login)" 'error=no_access'
+expect "$(login lee)" 'error=no_access'
 expect "$(api lee GET /api/games)" '401 '
 
 echo "==> from outside, without an account"
@@ -74,6 +79,8 @@ for base in $P http://127.0.0.1:18091; do
     case $S in 404 | 400 | 301 | 307) ;; *) fail "$path: $S" ;; esac
   done
   echo "ok: no files outside the pages"
+  S=$(curl -sS -o /dev/null -w '%{http_code}' -H "X-Large: $(head -c 100000 /dev/zero | tr '\0' a)" "$base/")
+  [ "$S" = 431 ] || fail "100 KB of headers: $S"
 done
 L=http://127.0.0.1:18091/api/local
 expect "$(curl -sS $L/login -d '{"email":"x@example.com","password":"wrong wrong wrong","totp":"000000"}')" wrong_login
@@ -82,7 +89,7 @@ expect "$(head -c 3000000 /dev/zero | tr '\0' ' ' | curl -sS $L/join --data-bina
 expect "$(curl -sS -X POST $P/api/local/login -d '{}')" not_found
 
 echo "==> ada uses the setup code and adds two games"
-case $(login ada "$P/login?invite=demo-setup-code-0123456789") in *error=*) fail "ada cannot sign in" ;; esac
+case $(login ada demo-setup-code-0123456789) in *error=*) fail "ada cannot sign in" ;; esac
 for g in city arena; do
   expect "$(api ada POST /api/games "{\"id\":\"$g\",\"name\":\"$g\",\"url\":\"http://gateway-$g:8080\",\"key_id\":\"admin-1\",\"admin_key\":\"demo-admin-key-$g\"}")" '201 '
   for _ in $(seq 30); do S=$(api ada GET /api/games/$g/status); case $S in *'"state":"ok"'*) break ;; esac; sleep 1; done
@@ -91,7 +98,8 @@ done
 
 echo "==> ada invites lee as team lead of city only"
 LINK=$(api ada POST /api/invites '{"access":{"city":"team_lead"}}' | sed 's/.*"link":"\([^"]*\)".*/\1/')
-case $(login lee "$LINK") in *error=*) fail "lee cannot join" ;; esac
+expect "$LINK" "$P/#/join/"
+case $(login lee "${LINK##*/}") in *error=*) fail "lee cannot join" ;; esac
 expect "$(api ada GET /api/games)" '"id":"arena"'
 LEE=$(api lee GET /api/games)
 expect "$LEE" '"id":"city"'
@@ -125,6 +133,8 @@ expect "$(api lee POST "/api/games/city/changes/$CHANGE/publish" '{"rev":1}')" '
 expect "$(api ada POST "/api/games/city/changes/$CHANGE/publish" '{"rev":1}')" '"version":2'
 expect "$(api lee GET /api/games/city/read/tools)" '"per_day_amount":200'
 expect "$(api ada POST /api/games/city/versions/1/activate)" '204 '
+# The gateway names the person too, not only the portal's own log.
+expect "$(api ada GET '/api/games/city/read/activity?tool=admin.manifest.activate')" '"player":"ada@example.com"'
 expect "$(api lee GET /api/games/city/read/tools)" '"per_day_amount":300'
 
 echo "==> lee stops a tool and starts it again"
