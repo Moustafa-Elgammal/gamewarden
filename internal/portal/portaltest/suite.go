@@ -2,6 +2,7 @@
 package portaltest
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"sync"
@@ -183,6 +184,95 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		want(t, "redeem", err, nil)
 		if len(p.Access) != 1 || p.Access["arena"] == "" || len(q.Access) != 0 {
 			t.Fatalf("access left behind: %v, %v", p.Access, q.Access)
+		}
+	})
+
+	t.Run("changes are edited by one person at a time and end once", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		mk := func(game, id string, at time.Duration) portal.Change {
+			return portal.Change{ID: id, Game: game, Title: "t-" + id, State: portal.Draft, Rev: 1, Doc: []byte(`{"a": 1}`), SHA: "s", Tools: 2,
+				Base: 7, Editors: []string{"p"}, Author: "ann", UpdatedBy: "ann", CreatedAt: t0, UpdatedAt: t0.Add(at)}
+		}
+		want(t, "no such game", s.CreateChange(ctx, mk("city", "a", 0)), portal.ErrNotFound)
+		for _, g := range []string{"city", "arena"} {
+			want(t, "game", s.CreateGame(ctx, portal.Game{ID: g, SealedKey: []byte{1}, Approval: g == "city", CreatedAt: t0}), nil)
+		}
+		if g, err := s.Game(ctx, "city"); err != nil || !g.Approval {
+			t.Fatalf("approval lost: %+v %v", g, err)
+		}
+		want(t, "create", s.CreateChange(ctx, mk("city", "a", 0)), nil)
+		want(t, "create", s.CreateChange(ctx, mk("city", "b", time.Minute)), nil)
+		want(t, "create", s.CreateChange(ctx, mk("arena", "c", 0)), nil)
+		_, err := s.Change(ctx, "arena", "a")
+		want(t, "a change of another game", err, portal.ErrNotFound)
+
+		c, err := s.Change(ctx, "city", "a")
+		want(t, "read", err, nil)
+		if string(c.Doc) != `{"a": 1}` || c.Base != 7 || c.Editors[0] != "p" || !c.CreatedAt.Equal(t0) || c.Tools != 2 {
+			t.Fatalf("%+v", c)
+		}
+		c.Doc, c.Editors, c.UpdatedBy, c.UpdatedAt, c.Author = []byte("2"), []string{"p", "q"}, "bob", t0.Add(time.Hour), "nobody"
+		var wg sync.WaitGroup
+		errs := make([]error, 6)
+		for i := range errs {
+			wg.Go(func() { errs[i] = s.UpdateChange(ctx, c) })
+		}
+		wg.Wait()
+		won := 0
+		for _, err := range errs {
+			if err == nil {
+				won++
+			} else {
+				want(t, "the others are told", err, portal.ErrStale)
+			}
+		}
+		c, err = s.Change(ctx, "city", "a")
+		want(t, "read", err, nil)
+		if won != 1 || c.Rev != 2 || string(c.Doc) != "2" || len(c.Editors) != 2 || c.Author != "ann" || c.UpdatedBy != "bob" {
+			t.Fatalf("%d won, %+v", won, c)
+		}
+		c.State, c.Version = portal.Published, 9
+		want(t, "publish", s.UpdateChange(ctx, c), nil)
+		c.Rev = 3
+		want(t, "after publishing", s.UpdateChange(ctx, c), portal.ErrStale)
+		c.ID = "nope"
+		want(t, "unknown", s.UpdateChange(ctx, c), portal.ErrNotFound)
+
+		all, err := s.ListChanges(ctx, "city", 10)
+		want(t, "list", err, nil)
+		if len(all) != 2 || all[0].ID != "a" || all[0].Version != 9 || len(all[0].Doc) != 0 {
+			t.Fatalf("%+v", all)
+		}
+		if one, _ := s.ListChanges(ctx, "city", 1); len(one) != 1 {
+			t.Fatalf("limit ignored: %d", len(one))
+		}
+		want(t, "delete the game", s.DeleteGame(ctx, "city"), nil)
+		_, err = s.Change(ctx, "city", "b")
+		want(t, "its changes are gone", err, portal.ErrNotFound)
+	})
+
+	t.Run("exclusive runs one at a time and passes the error on", func(t *testing.T) {
+		s := open(t)
+		var wg sync.WaitGroup
+		inside, most := 0, 0 // the race detector would see two at once
+		for range 4 {
+			wg.Go(func() {
+				err := s.Exclusive(t.Context(), "city", func(context.Context) error {
+					inside++
+					most = max(most, inside)
+					time.Sleep(5 * time.Millisecond)
+					inside--
+					return portal.ErrStale
+				})
+				if !errors.Is(err, portal.ErrStale) {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		if most != 1 {
+			t.Fatalf("%d at once", most)
 		}
 	})
 

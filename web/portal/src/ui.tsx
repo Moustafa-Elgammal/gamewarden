@@ -42,7 +42,7 @@ export function Field(p: { label: string; value: string; set: (v: string) => voi
 }
 
 /** A modal form. The browser's own dialog keeps the focus inside and closes on Escape. */
-export function Dialog(p: { title: string; submit: string; danger?: boolean; close: () => void; run: () => Promise<void>; children: ReactNode }) {
+export function Dialog(p: { title: string; submit: string; danger?: boolean; wide?: boolean; close: () => void; run: () => Promise<void>; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [error, setError] = useState('');
@@ -59,7 +59,7 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; clo
     }
   };
   return (
-    <dialog ref={ref} aria-labelledby={title} onClose={p.close}>
+    <dialog ref={ref} className={p.wide ? 'large' : undefined} aria-labelledby={title} onClose={p.close}>
       <form onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <h2 id={title}>{p.title}</h2>
         {p.children}
@@ -75,12 +75,12 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; clo
 
 const numeric = new Set(['Successful', 'Refused', 'Failed', 'Players']);
 
-/** A table that scrolls inside its own box when the screen is narrow. */
-export function Table({ label, head, children }: { label: string; head: string[]; children: ReactNode }) {
+/** A table that scrolls inside its own box when the screen is narrow. The columns in wide are hidden there. */
+export function Table({ label, head, wide, children }: { label: string; head: string[]; wide?: string[]; children: ReactNode }) {
   return (
     <div className="scroll" tabIndex={0} role="region" aria-label={label}>
       <table>
-        <thead><tr>{head.map((h) => <th key={h} scope="col" className={numeric.has(h) ? 'num' : undefined}>{h}</th>)}</tr></thead>
+        <thead><tr>{head.map((h) => <th key={h} scope="col" className={numeric.has(h) ? 'num' : wide?.includes(h) ? 'wide' : undefined}>{h}</th>)}</tr></thead>
         <tbody>{children}</tbody>
       </table>
     </div>
@@ -103,6 +103,21 @@ export function Select(p: { label: string; value: string; set: (v: string) => vo
 export function link(game: string, tab = '', query: Record<string, string> = {}) {
   const q = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString();
   return `#/games/${game}${tab && '/' + tab}${q && '?' + q}`;
+}
+
+export function Area(p: { label: string; value: string; set: (v: string) => void; hint?: string; rows?: number; required?: boolean }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{p.label}</label>
+      <textarea id={id} rows={p.rows ?? 3} value={p.value} required={p.required} aria-describedby={p.hint ? id + 'h' : undefined} onChange={(e) => p.set(e.target.value)} />
+      {p.hint && <small id={id + 'h'}>{p.hint}</small>}
+    </div>
+  );
+}
+
+export function Check(p: { label: string; value: boolean; set: (v: boolean) => void }) {
+  return <label className="check"><input type="checkbox" checked={p.value} onChange={(e) => p.set(e.target.checked)} /> {p.label}</label>;
 }
 
 export const when = (t: string) => new Date(t).toLocaleString();

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { api, ApiError, type Active, type Agent } from './api';
+import { StopDialog } from './Stop';
 import { count, Dialog, link, Problem, Select, Table, useLoad, when } from './ui';
 
-export function Players({ id, canRevoke }: { id: string; canRevoke: boolean }) {
+export function Players({ id, canRevoke, canStop }: { id: string; canRevoke: boolean; canStop: boolean }) {
   const [minutes, setMinutes] = useState('15');
   return (
     <>
@@ -11,7 +12,7 @@ export function Players({ id, canRevoke }: { id: string; canRevoke: boolean }) {
         <div className="filters">
           <Select label="Used a tool in the last" value={minutes} set={setMinutes} options={[['5', '5 minutes'], ['15', '15 minutes'], ['60', 'Hour']]} />
         </div>
-        <Recent key={minutes} id={id} minutes={minutes} />
+        <Recent key={minutes} id={id} minutes={minutes} canStop={canStop} />
       </section>
       <section>
         <h2>Connected game clients</h2>
@@ -25,25 +26,28 @@ export function Players({ id, canRevoke }: { id: string; canRevoke: boolean }) {
   );
 }
 
-function Recent({ id, minutes }: { id: string; minutes: string }) {
+function Recent({ id, minutes, canStop }: { id: string; minutes: string; canStop: boolean }) {
+  const [stop, setStop] = useState<string>();
   const { data, error } = useLoad(() => api<{ players: Active[]; more: boolean }>('GET', `/games/${id}/read/players?limit=200&minutes=${minutes}`), 30);
   return (
     <>
       <Problem text={error} />
       {data?.players.length === 0 && <p className="empty">Nobody’s agent used a tool in this time.</p>}
       {!!data?.players.length && (
-        <Table label="Active players" head={['Player', 'Last call', 'Tools', 'Successful', 'Refused', 'Failed']}>
+        <Table label="Active players" head={['Player', 'Last call', 'Tools', 'Successful', 'Refused', 'Failed', ...(canStop ? ['Change'] : [])]}>
           {data.players.map((p) => (
             <tr key={p.player}>
               <th scope="row"><a href={link(id, 'activity', { player: p.player })}>{p.player}</a></th>
               <td className="nowrap">{when(p.last_seen)}</td>
               <td>{p.tools.join(', ')}</td>
               <td className="num">{count(p.ok)}</td><td className="num">{count(p.denied)}</td><td className="num">{count(p.error)}</td>
+              {canStop && <td><button className="quiet" aria-label={`Stop tools for ${p.player}`} onClick={() => setStop(p.player)}>Stop</button></td>}
             </tr>
           ))}
         </Table>
       )}
       {data?.more && <p className="muted">These are the 200 most recent. There are more.</p>}
+      {stop && <StopDialog id={id} player={stop} close={() => setStop(undefined)} done={() => { location.hash = link(id); }} />}
     </>
   );
 }

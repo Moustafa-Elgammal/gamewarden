@@ -18,8 +18,9 @@ var reads = map[string]struct {
 	path   string
 	params []string
 }{
-	"tools":    {"/v1/studio/manifest", nil},
-	"switches": {"/v1/studio/switches", nil},
+	"tools":    {manifestPath, nil},
+	"versions": {manifestPath + "/versions", nil},
+	"switches": {switchesPath, nil},
 	"usage":    {"/v1/studio/admin/usage", []string{"hours"}},
 	"activity": {activityPath, []string{"player", "tool", "outcome", "since", "before", "limit"}},
 	"players":  {"/v1/studio/admin/players", []string{"minutes", "limit"}},
@@ -27,7 +28,11 @@ var reads = map[string]struct {
 	"agents":   {"/v1/studio/admin/grants", []string{"player", "cursor", "limit"}},
 }
 
-const activityPath = "/v1/studio/admin/activity"
+const (
+	activityPath = "/v1/studio/admin/activity"
+	manifestPath = "/v1/studio/manifest"
+	switchesPath = "/v1/studio/switches"
+)
 
 // MaxExport is the most events one export holds.
 const MaxExport = 5000
@@ -48,14 +53,19 @@ func pick(q url.Values, names []string) string {
 // ask calls the gateway and answers for every failure. The gateway's 401 is about the game's key
 // and must not look like the person's own session ended, so it becomes a 502.
 func (s *server) ask(w http.ResponseWriter, r *http.Request, who Staff, g Game, method, path string) ([]byte, bool) {
-	code, body, err := s.Gateways.Call(r.Context(), g, who.Login, method, path, nil)
+	return s.send(w, r, who, g, method, path, "", nil)
+}
+
+// send is ask with a body.
+func (s *server) send(w http.ResponseWriter, r *http.Request, who Staff, g Game, method, path, contentType string, body []byte) ([]byte, bool) {
+	code, body, err := s.Gateways.Call(r.Context(), g, who.Login, method, path, contentType, body)
 	if err != nil {
 		s.Log.Warn("gateway call", "game", g.ID, "err", err)
 		fail(w, http.StatusBadGateway, "gateway_unreachable")
 		return nil, false
 	}
 	switch code {
-	case http.StatusOK, http.StatusNoContent:
+	case http.StatusOK, http.StatusCreated, http.StatusNoContent:
 		return body, true
 	case http.StatusBadRequest:
 		var e struct {
@@ -63,9 +73,15 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, who Staff, g Game, 
 		}
 		_ = json.Unmarshal(body, &e)
 		if e.Detail == "" {
-			e.Detail = "the gateway refused a filter"
+			e.Detail = "the gateway refused a value"
 		}
 		invalid(w, e.Detail)
+	case http.StatusUnprocessableEntity: // a manifest with mistakes, and the detail lists them
+		var e struct {
+			Detail string `json:"detail"`
+		}
+		_ = json.Unmarshal(body, &e)
+		reply(w, http.StatusUnprocessableEntity, map[string]string{"error": "invalid_manifest", "detail": strings.TrimPrefix(e.Detail, "manifeststore: invalid manifest: ")})
 	case http.StatusUnauthorized:
 		fail(w, http.StatusBadGateway, "gateway_key_refused")
 	case http.StatusNotFound:

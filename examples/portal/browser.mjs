@@ -1,5 +1,6 @@
 // Clicks through the portal as two people and checks every screen: axe WCAG 2 A and AA, no
 // sideways scrolling, no console errors, light and dark, desktop and phone. Started by check.sh.
+import { readFile, writeFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 
@@ -13,8 +14,8 @@ async function person(name) {
   page.setDefaultTimeout(15000);
   page.on('console', (m) => {
     // The browser reports these answers as errors, and all are meant: 401 when the start page asks
-    // who is signed in, 409 for the taken id below, 404 for the game without a relay.
-    if (m.type() === 'error' && !/status of (401|404|409)/.test(m.text())) problems.push(`${name}: console: ${m.text()}`);
+    // who is signed in, 409 for the taken id below, 422 for a tool with a mistake, 404 for the game without a relay.
+    if (m.type() === 'error' && !/status of (401|404|409|422)/.test(m.text())) problems.push(`${name}: console: ${m.text()}`);
   });
   page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
   return {
@@ -125,6 +126,90 @@ try {
   await lee.page.locator('.names').getByText('alice').waitFor();
   if (await lee.page.getByRole('button', { name: /Cut off/ }).count()) problems.push('lee can cut off agents');
   await lee.check('players');
+
+  // The team lead stops a tool for everybody, sees it on the overview, and starts it again.
+  await lee.page.getByRole('link', { name: 'Tools', exact: true }).click();
+  await button(lee.page, 'Stop sell_resource').click();
+  await lee.page.getByLabel('Reason').fill('price bug');
+  await lee.check('stop');
+  await button(lee.page, 'Stop now').click();
+  await button(lee.page, 'Start again: sell_resource').waitFor();
+  await lee.page.getByRole('link', { name: 'Overview', exact: true }).click();
+  await lee.page.getByText('sell_resource is stopped for everybody').waitFor();
+  await lee.check('overview-stopped');
+  await button(lee.page, 'Start again: sell_resource').click();
+  await lee.page.getByText('Stopped now').waitFor({ state: 'detached' });
+
+  // The team lead drafts a lower limit. A mistake is explained and nothing is lost.
+  await lee.page.getByRole('link', { name: 'Changes', exact: true }).click();
+  await lee.page.getByText('No drafts').waitFor();
+  await button(lee.page, 'New draft').click();
+  await lee.page.getByLabel('What changes?').fill('Lower the daily sell limit');
+  await button(lee.page, 'Make draft').click();
+  await lee.page.getByText('No difference.').waitFor();
+  await button(lee.page, 'Edit sell_resource').click();
+  const tool = lee.page.getByRole('dialog');
+  await tool.getByLabel('Amount a day').fill('200');
+  await tool.getByLabel('Input that holds the amount').fill('nothing');
+  await button(tool, 'Save to draft').click();
+  await tool.getByRole('alert').filter({ hasText: 'naming an integer param' }).waitFor();
+  await tool.getByLabel('Input that holds the amount').fill('quantity');
+  await lee.check('edit-tool');
+  await button(tool, 'Save to draft').click();
+  await tool.waitFor({ state: 'detached' });
+  await lee.page.locator('.diff').filter({ hasText: 'Amount a day' }).waitFor();
+  await lee.page.getByText('Your role cannot publish').waitFor();
+  if (await button(lee.page, 'Publish').count()) problems.push('lee can publish');
+  await lee.check('draft');
+
+  // The admin publishes it and rolls it back, with no command line.
+  const amount = async (text) => {
+    await ada.page.goto(P + '/#/games/city/tools');
+    await ada.page.getByRole('row').filter({ hasText: 'sell_resource' }).getByText(text).waitFor();
+  };
+  await ada.page.goto(P + '/#/games/city/changes');
+  await ada.page.getByRole('link', { name: 'Lower the daily sell limit' }).click();
+  await button(ada.page, 'Publish').click();
+  await ada.check('publish');
+  await button(ada.page.getByRole('dialog'), 'Publish').click();
+  await button(ada.page, 'Roll back to version 1').waitFor();
+  await ada.check('changes');
+  await ada.page.setViewportSize({ width: 390, height: 844 });
+  const roll = await button(ada.page, 'Roll back to version 1').boundingBox();
+  if (!roll || roll.x + roll.width > 390) problems.push('on a phone the Roll back button is off the screen');
+  await ada.page.setViewportSize({ width: 1280, height: 800 });
+  await amount('200 quantity a day');
+  await ada.page.goto(P + '/#/games/city/version?id=1');
+  await ada.page.locator('.diff').filter({ hasText: 'Amount a day' }).waitFor();
+  await ada.check('version');
+  const [saved] = await Promise.all([ada.page.waitForEvent('download'), ada.page.getByRole('link', { name: 'Download' }).click()]);
+  await saved.saveAs('/tmp/tools.json');
+  await button(ada.page, 'Roll back to this version').click();
+  await button(ada.page.getByRole('dialog'), 'Roll back').click();
+  await ada.page.getByRole('heading', { name: 'Version 1 Live' }).waitFor();
+  await amount('300 quantity a day');
+
+  // With a second person needed, the admin's own upload cannot be published by the admin.
+  await ada.page.goto(P + '/#/games');
+  await button(ada.page, 'Edit Tiny City').click();
+  await ada.page.getByLabel('A second person must publish changes').check();
+  await button(ada.page, 'Save').click();
+  await ada.page.getByRole('dialog').waitFor({ state: 'detached' });
+  await ada.page.goto(P + '/#/games/city/changes');
+  await button(ada.page, 'Upload a file').click();
+  await ada.page.getByLabel('What changes?').fill('From a file');
+  const { tools, ...rest } = JSON.parse(await readFile('/tmp/tools.json', 'utf8'));
+  await writeFile('/tmp/tools.json', JSON.stringify({ ...rest, tools: tools.filter((t) => t.name !== 'sell_resource') }));
+  await ada.page.getByLabel('Tools file', { exact: true }).setInputFiles('/tmp/tools.json');
+  await ada.check('upload');
+  await button(ada.page, 'Make draft').click();
+  await ada.page.locator('.diff').filter({ hasText: 'Removed' }).waitFor();
+  await ada.page.getByText('somebody else has to publish it').waitFor();
+  if (await button(ada.page, 'Publish').count()) problems.push('ada can publish a draft of their own');
+  await ada.check('draft-second-person');
+  await button(ada.page, 'Discard').click();
+  await button(ada.page.getByRole('dialog'), 'Discard').click();
+  await ada.page.getByText('No drafts').waitFor();
 
   // The admin cuts an agent off. The other game has no relay and no players.
   await ada.page.goto(P + '/#/games/city/players');

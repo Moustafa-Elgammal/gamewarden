@@ -104,6 +104,10 @@ gets a key: the portal checks the role, then signs the call to that game's gatew
 name. Reading a game goes through a fixed list of gateway endpoints and parameters
 (`internal/portal/monitor.go`), so the portal is not an open door to the admin API.
 
+Tools change through drafts (`internal/portal/tools.go`), kept in the portal's database. A draft is a
+whole manifest that the game's gateway has validated. Publishing uploads it as a new version, under a
+lock per game, and only over the version it was compared with. Stop and start use the kill switches.
+
 The pages are a React app in `web/portal`, built into the `portal` image and served by the same
 process. `examples/portal` runs it with two games, and `deploy/helm/gamewarden-portal` is its chart.
 

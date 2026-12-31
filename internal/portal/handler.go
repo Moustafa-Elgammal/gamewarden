@@ -76,6 +76,16 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("GET /api/games/{id}/read/{view}", s.onGame(PermView, s.read))
 	mux.HandleFunc("GET /api/games/{id}/activity.csv", s.onGame(PermView, s.export))
 	mux.HandleFunc("DELETE /api/games/{id}/agents/{grant}", s.onGame(PermRevoke, s.revokeAgent))
+	mux.HandleFunc("PUT /api/games/{id}/switches", s.onGame(PermStop, s.setSwitch))
+	mux.HandleFunc("GET /api/games/{id}/versions/{version}", s.onGame(PermView, s.readVersion))
+	mux.HandleFunc("GET /api/games/{id}/versions/{version}/file", s.onGame(PermView, s.versionFile))
+	mux.HandleFunc("POST /api/games/{id}/versions/{version}/activate", s.onGame(PermPublish, s.rollBack))
+	mux.HandleFunc("GET /api/games/{id}/changes", s.onGame(PermView, s.listChanges))
+	mux.HandleFunc("POST /api/games/{id}/changes", s.onGame(PermDraft, s.createChange))
+	mux.HandleFunc("GET /api/games/{id}/changes/{change}", s.onGame(PermView, s.readChange))
+	mux.HandleFunc("PUT /api/games/{id}/changes/{change}", s.onGame(PermDraft, s.updateChange))
+	mux.HandleFunc("DELETE /api/games/{id}/changes/{change}", s.onGame(PermDraft, s.discardChange))
+	mux.HandleFunc("POST /api/games/{id}/changes/{change}/publish", s.onGame(PermPublish, s.publishChange))
 	mux.HandleFunc("POST /api/games", s.onPortal(PermManageGames, s.createGame))
 	mux.HandleFunc("PUT /api/games/{id}", s.onPortal(PermManageGames, s.updateGame))
 	mux.HandleFunc("DELETE /api/games/{id}", s.onPortal(PermManageGames, s.deleteGame))
@@ -151,14 +161,18 @@ func (s *server) storeErr(w http.ResponseWriter, err error) {
 		fail(w, http.StatusConflict, "exists")
 	case errors.Is(err, ErrLastAdmin):
 		fail(w, http.StatusConflict, "last_admin")
+	case errors.Is(err, ErrStale):
+		fail(w, http.StatusConflict, "changed_meanwhile")
 	default:
 		s.Log.Error("portal store", "err", err)
 		fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 	}
 }
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+func decode(w http.ResponseWriter, r *http.Request, v any) bool { return decodeUpTo(w, r, v, maxBody) }
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		invalid(w, "the body is not the expected JSON")
@@ -349,13 +363,14 @@ type gameView struct {
 	ID          string       `json:"id"`
 	Name        string       `json:"name"`
 	Permissions []Permission `json:"permissions"`
+	Approval    bool         `json:"approval"`
 	// Only for people who manage games. The key itself is never sent.
 	URL   string `json:"url,omitempty"`
 	KeyID string `json:"key_id,omitempty"`
 }
 
 func view(g Game, who Staff) gameView {
-	v := gameView{ID: g.ID, Name: g.Name, Permissions: who.Access.Permissions(g.ID)}
+	v := gameView{ID: g.ID, Name: g.Name, Permissions: who.Access.Permissions(g.ID), Approval: g.Approval}
 	if who.Access.CanPortal(PermManageGames) {
 		v.URL, v.KeyID = g.URL, g.KeyID
 	}
@@ -391,6 +406,7 @@ type gameInput struct {
 	URL      string `json:"url"`
 	KeyID    string `json:"key_id"`
 	AdminKey string `json:"admin_key"`
+	Approval *bool  `json:"approval"` // left out: no, or keep it
 }
 
 var gameID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -428,7 +444,7 @@ func (s *server) createGame(w http.ResponseWriter, r *http.Request, who Staff) {
 		s.storeErr(w, err)
 		return
 	}
-	g := Game{ID: in.ID, Name: in.Name, URL: in.URL, KeyID: in.KeyID, SealedKey: sealed, CreatedAt: s.Now()}
+	g := Game{ID: in.ID, Name: in.Name, URL: in.URL, KeyID: in.KeyID, SealedKey: sealed, Approval: in.Approval != nil && *in.Approval, CreatedAt: s.Now()}
 	if err := s.Store.CreateGame(r.Context(), g); err != nil {
 		s.storeErr(w, err)
 		return
@@ -465,6 +481,10 @@ func (s *server) updateGame(w http.ResponseWriter, r *http.Request, who Staff) {
 			return
 		}
 		detail += " (new admin key)"
+	}
+	if in.Approval != nil && *in.Approval != g.Approval {
+		g.Approval = *in.Approval
+		detail += " (second person to publish: " + strconv.FormatBool(g.Approval) + ")"
 	}
 	if err := s.Store.UpdateGame(r.Context(), g); err != nil {
 		s.storeErr(w, err)

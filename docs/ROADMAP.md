@@ -21,7 +21,7 @@ settings, documentation and launch tasks are not milestones: they are in
 | M14 Gateway admin API | Signed endpoints for staff: linked agents, active players, connected game clients, calls per tool, any manifest version, manifest check without publishing | A signed script can fetch the data of every portal screen (tutorial 6, step 8c) | Done |
 | M15 Portal base | `cmd/portal` service with its own database, sign-in through the studio's identity provider, roles, several games, Docker and Helm | Two roles see different things across two games | Done |
 | M16 Portal monitoring | Overview, tools, activity, and the three player views | A team lead finds who used a tool today | Done |
-| M17 Portal tool management | Stop and start, upload, form editor, compare, publish, rollback, optional second approval | A tool is changed and rolled back without a command line | Planned |
+| M17 Portal tool management | Stop and start, upload, form editor, compare, publish, rollback, optional second approval | A tool is changed and rolled back without a command line | Done |
 | M18 Portal local accounts | Email and password with required two-factor, reset links made by an admin, custom roles | A studio without an identity provider can run the portal | Planned |
 | M19 Portal hardening | Security review, accessibility audit, load test, tutorial, runbook | The portal ships in a release | Planned |
 

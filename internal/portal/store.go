@@ -15,6 +15,7 @@ var (
 	ErrNotFound  = errors.New("portal: not found")
 	ErrExists    = errors.New("portal: already exists")
 	ErrLastAdmin = errors.New("portal: the last admin cannot be removed")
+	ErrStale     = errors.New("portal: changed by somebody else meanwhile")
 )
 
 // Identity is a person as the identity provider names them. Issuer and Subject identify the
@@ -55,7 +56,36 @@ type Game struct {
 	URL       string // the gateway's base URL
 	KeyID     string
 	SealedKey []byte
+	// Approval makes publishing need a second person: nobody who edited a draft may publish it.
+	Approval  bool
 	CreatedAt time.Time
+}
+
+// States of a Change. Only a draft can still be edited or published.
+const (
+	Draft     = "draft"
+	Published = "published"
+	Discarded = "discarded"
+)
+
+// Change is a new manifest for a game, kept here until somebody publishes it to the gateway.
+type Change struct {
+	ID    string
+	Game  string
+	Title string
+	State string
+	Rev   int    // counts the edits, from 1
+	Doc   []byte // the whole manifest as canonical JSON. Empty in lists.
+	SHA   string // as the gateway computes it
+	Tools int
+	Base  int64 // the version that was live when the draft was made or last compared
+	// Editors are the staff ids of everybody who shaped the draft.
+	Editors   []string
+	Author    string // login of the person who made it
+	UpdatedBy string // login of the last person who changed it, its text or its state
+	Version   int64  // the gateway's version id once published
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // LogEntry is one staff action. Detail never holds a secret.
@@ -97,12 +127,25 @@ type Store interface {
 	CreateGame(ctx context.Context, g Game) error
 	// UpdateGame changes everything but ID and CreatedAt.
 	UpdateGame(ctx context.Context, g Game) error
-	// DeleteGame removes a game and every access to it, so a later game with the same id does not
-	// inherit them.
+	// DeleteGame removes a game with its changes and every access to it, so a later game with the
+	// same id does not inherit them.
 	DeleteGame(ctx context.Context, id string) error
 	Game(ctx context.Context, id string) (Game, error)
 	// ListGames returns every game, sorted by id.
 	ListGames(ctx context.Context) ([]Game, error)
+
+	// CreateChange stores a new draft. ErrNotFound when the game is gone.
+	CreateChange(ctx context.Context, c Change) error
+	Change(ctx context.Context, game, id string) (Change, error)
+	// ListChanges returns a game's drafts and what became of older ones, last updated first,
+	// without their documents.
+	ListChanges(ctx context.Context, game string, limit int) ([]Change, error)
+	// UpdateChange replaces a draft and adds one to its Rev. c.Rev is the revision the caller has
+	// seen: ErrStale when it is no longer the current one, or when the change is not a draft now.
+	// ID, Game, Author and CreatedAt stay.
+	UpdateChange(ctx context.Context, c Change) error
+	// Exclusive runs fn while no other Exclusive call for the same game runs, on any replica.
+	Exclusive(ctx context.Context, game string, fn func(context.Context) error) error
 
 	AppendLog(ctx context.Context, e LogEntry) error
 	// Log returns entries newest first, those with an ID below before when it is not 0.
@@ -118,7 +161,10 @@ type Memory struct {
 	invites  map[string]Invite
 	sessions map[string]Session
 	games    map[string]Game
+	changes  []Change
 	log      []LogEntry
+
+	publishing sync.Mutex // one for all games is enough for tests
 }
 
 // NewMemory returns an empty Memory.
@@ -283,6 +329,7 @@ func (m *Memory) DeleteGame(_ context.Context, id string) error {
 		return ErrNotFound
 	}
 	delete(m.games, id)
+	m.changes = slices.DeleteFunc(m.changes, func(c Change) bool { return c.Game == id })
 	for _, s := range m.staff {
 		delete(s.Access, id)
 	}
@@ -309,6 +356,79 @@ func (m *Memory) ListGames(context.Context) ([]Game, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return slices.SortedFunc(maps.Values(m.games), func(a, b Game) int { return cmp.Compare(a.ID, b.ID) }), nil
+}
+
+func cloneChange(c Change) Change {
+	c.Doc, c.Editors = slices.Clone(c.Doc), slices.Clone(c.Editors)
+	return c
+}
+
+// CreateChange implements Store.
+func (m *Memory) CreateChange(_ context.Context, c Change) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.games[c.Game]; !ok {
+		return ErrNotFound
+	}
+	m.changes = append(m.changes, cloneChange(c))
+	return nil
+}
+
+func (m *Memory) change(game, id string) int {
+	return slices.IndexFunc(m.changes, func(c Change) bool { return c.Game == game && c.ID == id })
+}
+
+// Change implements Store.
+func (m *Memory) Change(_ context.Context, game, id string) (Change, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := m.change(game, id)
+	if i < 0 {
+		return Change{}, ErrNotFound
+	}
+	return cloneChange(m.changes[i]), nil
+}
+
+// ListChanges implements Store.
+func (m *Memory) ListChanges(_ context.Context, game string, limit int) ([]Change, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Change{}
+	for _, c := range m.changes {
+		if c.Game == game {
+			c = cloneChange(c)
+			c.Doc = nil
+			out = append(out, c)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Change) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	return out[:min(limit, len(out))], nil
+}
+
+// UpdateChange implements Store.
+func (m *Memory) UpdateChange(_ context.Context, c Change) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := m.change(c.Game, c.ID)
+	if i < 0 {
+		return ErrNotFound
+	}
+	old := m.changes[i]
+	if old.Rev != c.Rev || old.State != Draft {
+		return ErrStale
+	}
+	c = cloneChange(c)
+	c.Rev++
+	c.Author, c.CreatedAt = old.Author, old.CreatedAt
+	m.changes[i] = c
+	return nil
+}
+
+// Exclusive implements Store.
+func (m *Memory) Exclusive(ctx context.Context, _ string, fn func(context.Context) error) error {
+	m.publishing.Lock()
+	defer m.publishing.Unlock()
+	return fn(ctx)
 }
 
 // AppendLog implements Store.

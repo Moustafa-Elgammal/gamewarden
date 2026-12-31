@@ -21,6 +21,8 @@ linked agents and a connected game client.
 Then open **Staff**, invite somebody, and use the link in a private window as `lee@example.com` (same
 password).
 
+To change a tool, open a game, then **Changes** and **New draft**. Publishing affects only the demo.
+
 ```bash
 docker compose -f examples/portal/compose.yml --profile demo down -v
 ```

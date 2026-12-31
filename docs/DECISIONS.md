@@ -1103,3 +1103,32 @@ things. The browser must reach only what the person's role allows.
 only. Those are in the metrics (`docs/RUNBOOK.md`).
 
 **Compatibility.** No change in the gateway.
+
+## Portal drafts: publish what was reviewed, over what was compared
+
+**Problem.** Several people change one game's tools. The gateway stores every upload and makes it live
+at once, so a second upload silently undoes the first, and nobody can review before players are
+affected.
+
+**Decision.**
+
+- A draft is a whole manifest in the portal's database. The gateway validates every save, so there is
+  one validator and a draft always fits the gateway it is for.
+- A save and a publish name the revision the person has seen. When it is not the current one, the
+  answer is 409. The same goes for publishing when another version went live since the draft was
+  compared: the person compares again first. There is no automatic merge.
+- Publishing holds a lock per game in the portal's Postgres, across replicas. When the gateway's
+  answer gets lost, a second try finds the same content live and finishes the draft without a second
+  version.
+- `approval` is a setting per game, off by default. With it, nobody who edited a draft can publish it,
+  so the second person is the one who publishes. Only a person who manages games can change it, and
+  that is written to the staff log.
+- Stopping and rolling back never wait for a second person. Every version a gateway holds has been live
+  before, and an incident cannot wait.
+
+**Limits.** An upload made directly to the gateway, outside the portal, does not take the lock. One
+that lands within the moment between the check and the upload is replaced, and stays in the list of
+versions. The form refuses manifests with whole numbers above 2^53, which a browser cannot keep
+exactly; upload a file for those.
+
+**Compatibility.** No change in the gateway.
