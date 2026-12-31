@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Activity } from './Activity';
-import { api, type Active, type Game, type Live, type Switch, type Tool, type Usage } from './api';
+import { api, type Active, type Game, type Live, type Switch, type Usage } from './api';
+import { Boundary } from './Boundary';
 import { Changes, DraftPage, VersionPage } from './Changes';
 import { Connection } from './Games';
 import { Players } from './Players';
@@ -26,13 +27,16 @@ export function GamePage({ id, tab, query }: { id: string; tab: string; query: s
       <nav className="tabs" aria-label={game.name}>
         {tabs.map(([t, name]) => <a key={t} href={link(id, t)} aria-current={t === current[0] ? 'page' : undefined}>{name}</a>)}
       </nav>
-      {current[0] === '' && <Overview id={id} canStop={can('tool.stop')} />}
-      {current[0] === 'tools' && <Tools id={id} canStop={can('tool.stop')} />}
-      {tab === 'changes' && <Changes game={game} />}
-      {tab === 'draft' && <DraftPage key={item} game={game} id={item} />}
-      {tab === 'version' && <VersionPage key={item} game={game} id={item} />}
-      {current[0] === 'activity' && <Activity key={query} id={id} query={query} />}
-      {current[0] === 'players' && <Players id={id} canRevoke={can('agent.revoke')} canStop={can('tool.stop')} />}
+      {/* The tabs stay when one of them breaks, so there is always a way to the stop button. */}
+      <Boundary what="This part" at={`${tab}?${query}`}>
+        {current[0] === '' && <Overview id={id} canStop={can('tool.stop')} />}
+        {current[0] === 'tools' && <Tools id={id} canStop={can('tool.stop')} />}
+        {tab === 'changes' && <Changes game={game} />}
+        {tab === 'draft' && <DraftPage key={item} game={game} id={item} />}
+        {tab === 'version' && <VersionPage key={item} game={game} id={item} />}
+        {current[0] === 'activity' && <Activity key={query} id={id} query={query} />}
+        {current[0] === 'players' && <Players id={id} canRevoke={can('agent.revoke')} canStop={can('tool.stop')} />}
+      </Boundary>
     </>
   );
 }
@@ -93,14 +97,17 @@ function Tools({ id, canStop }: { id: string; canStop: boolean }) {
         {canStop && <button className="danger" onClick={() => setStop({})}>Stop every tool</button>}
       </div>
       <Problem text={tools.error || switches.error} />
-      {tools.data && <ToolTable key={hours} id={id} hours={hours} tools={tools.data.manifest.tools} state={state} switches={switches.data?.switches} reload={switches.reload} stop={canStop ? (tool) => setStop({ tool }) : undefined} />}
+      {/* Stopping every tool must stay possible when this list breaks. */}
+      <Boundary what="The list of tools" at={hours}>
+        {tools.data && <ToolTable key={hours} id={id} hours={hours} live={tools.data} state={state} switches={switches.data?.switches} reload={switches.reload} stop={canStop ? (tool) => setStop({ tool }) : undefined} />}
+      </Boundary>
       {stop && <StopDialog id={id} tool={stop.tool} close={() => setStop(undefined)} done={() => { setStop(undefined); void switches.reload(); }} />}
     </>
   );
 }
 
-function ToolTable({ id, hours, tools, state, switches, reload, stop }: {
-  id: string; hours: string; tools: Tool[]; state: (tool: string) => string; switches?: Switch[]; reload: () => Promise<void>; stop?: (tool: string) => void;
+function ToolTable({ id, hours, live, state, switches, reload, stop }: {
+  id: string; hours: string; live: Live; state: (tool: string) => string; switches?: Switch[]; reload: () => Promise<void>; stop?: (tool: string) => void;
 }) {
   const usage = useLoad(() => api<{ tools: Usage[] }>('GET', `/games/${id}/read/usage?hours=${hours}`));
   const none = { ok: 0, denied: 0, error: 0, players: 0 };
@@ -108,7 +115,7 @@ function ToolTable({ id, hours, tools, state, switches, reload, stop }: {
     <>
       <Problem text={usage.error} />
       <Table label="Tools" head={['Tool', 'State', 'Risk', 'Limits', 'Successful', 'Refused', 'Failed', 'Players', ...(stop ? ['Change'] : [])]}>
-        {tools.map((t) => {
+        {live.manifest.tools.map((t) => {
           const u = usage.data && (usage.data.tools.find((x) => x.tool === t.name) ?? none);
           const s = state(t.name);
           return (

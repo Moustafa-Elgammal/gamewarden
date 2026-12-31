@@ -40,6 +40,8 @@ cannot see your secrets, your databases or your identity provider.
   Ingress.
 - **`--client-ip-header` names a header your proxy overwrites.** **Checked.** Empty, all players
   share one registration limit. If the proxy only appends to it, a caller can fake its address.
+- **The proxy limits connections and requests for each client address.** The gateway bounds what one
+  request costs, not how many there are.
 - **The ops port is not public.** It serves health and metrics without a login.
 - **`--tenant` is the game's name.** **Checked.** Grants, limits and audit events belong to it.
 

@@ -273,3 +273,73 @@ func TestStoreFailureIs503(t *testing.T) {
 		}
 	}
 }
+
+// The list of connected clients is read as a whole each time, so one request at a time does it.
+type slowRelay struct{ started, goOn chan struct{} }
+
+func (s slowRelay) Players(ctx context.Context, _ string, _ int) ([]string, error) {
+	s.started <- struct{}{}
+	select {
+	case <-s.goOn:
+		return []string{"alice"}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestRelayClientsOneAtATime(t *testing.T) {
+	r := newRig(t)
+	relay := slowRelay{make(chan struct{}, 2), make(chan struct{})}
+	r.cfg.Relay = relay
+	h := adminapi.Handler(r.cfg)
+	call := func(ctx context.Context, idem string) int {
+		req := httptest.NewRequestWithContext(ctx, "GET", "/v1/studio/admin/relay/clients", nil)
+		agentsig.Sign(req, "admin-1", []byte(secret), "ops-alice", idem, nil, time.Now())
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	first := make(chan int)
+	go func() { first <- call(t.Context(), "one") }()
+	<-relay.started
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
+	if got := call(ctx, "two"); got != 503 || len(relay.started) != 0 {
+		t.Errorf("the second meanwhile: %d, asked %d times", got, len(relay.started))
+	}
+	close(relay.goOn)
+	if got := <-first; got != 200 {
+		t.Errorf("the first: %d", got)
+	}
+	if got := call(t.Context(), "three"); got != 200 {
+		t.Errorf("after it: %d", got)
+	}
+}
+
+type leavingGrants struct {
+	adminapi.Grants
+	leave func()
+}
+
+func (l leavingGrants) RevokeGrant(ctx context.Context, tenant, player, id string) error {
+	l.leave()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return l.Grants.RevokeGrant(ctx, tenant, player, id)
+}
+
+// A revocation leaves its trace also when nobody waits for the answer.
+func TestTheCallerLeaves(t *testing.T) {
+	r := newRig(t)
+	g := r.link(t, "t", "alice", "c1")
+	ctx, leave := context.WithCancel(t.Context())
+	r.cfg.Grants = leavingGrants{r.grants, leave}
+	req := httptest.NewRequestWithContext(ctx, "DELETE", "/v1/studio/admin/grants/"+g.ID+"?player=alice", nil)
+	agentsig.Sign(req, "admin-1", []byte(secret), "ops-alice", "k", nil, time.Now())
+	adminapi.Handler(r.cfg).ServeHTTP(httptest.NewRecorder(), req)
+	events, _ := r.events.Query(t.Context(), audit.Query{Tenant: "t"})
+	if ctx.Err() == nil || len(events) != 1 || events[0].Tool != adminapi.AuditGrantRevoke {
+		t.Fatalf("audit %+v", events)
+	}
+}

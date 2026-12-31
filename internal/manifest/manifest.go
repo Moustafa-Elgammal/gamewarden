@@ -16,8 +16,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
@@ -63,8 +61,8 @@ func ParseYAML(r io.Reader) (*Manifest, error) {
 		return nil, errors.New("manifest: file too large")
 	}
 	var m Manifest
-	if err := yaml.UnmarshalWithOptions(data, &m, yaml.Strict()); err != nil {
-		return nil, fmt.Errorf("manifest: decode yaml: %w", err)
+	if err := decodeYAML(data, &m); err != nil {
+		return nil, err
 	}
 	if err := m.Validate(); err != nil {
 		return nil, err
@@ -89,10 +87,21 @@ func Parse(r io.Reader) (*Manifest, error) {
 	return &m, nil
 }
 
-// Validate checks every rule and reports all problems at once.
+// maxProblems bounds an error text. A person fixes them step by step, and a broken file of 1 MiB would
+// otherwise give one of 100 MiB. Names in it are cut for the same reason.
+const maxProblems = 50
+
+// Validate checks every rule and reports the problems at once.
 func (m *Manifest) Validate() error {
 	var problems []string
-	add := func(format string, a ...any) { problems = append(problems, fmt.Sprintf(format, a...)) }
+	more := 0
+	add := func(format string, a ...any) {
+		if len(problems) == maxProblems {
+			more++
+			return
+		}
+		problems = append(problems, fmt.Sprintf(format, a...))
+	}
 
 	if m.Version != 1 {
 		add("version must be 1, got %d", m.Version)
@@ -102,7 +111,7 @@ func (m *Manifest) Validate() error {
 	}
 	seen := map[string]bool{}
 	for i, t := range m.Tools {
-		where := fmt.Sprintf("tools[%d] (%q)", i, t.Name)
+		where := fmt.Sprintf("tools[%d] (%.80q)", i, t.Name)
 		if !nameRe.MatchString(t.Name) {
 			add("%s: name must match %s", where, nameRe)
 		}
@@ -114,7 +123,7 @@ func (m *Manifest) Validate() error {
 			add("%s: description is required (the agent reads it)", where)
 		}
 		if !t.Tier.Valid() {
-			add("%s: unknown tier %q", where, t.Tier)
+			add("%s: unknown tier %.80q", where, t.Tier)
 		}
 		switch t.Backend {
 		case "", core.BackendHTTP:
@@ -126,7 +135,7 @@ func (m *Manifest) Validate() error {
 			}
 			for _, ph := range placeholder.FindAllStringSubmatch(t.HTTP.URL, -1) {
 				if _, ok := t.Params[ph[1]]; !ok {
-					add("%s: url placeholder {%s} has no matching param", where, ph[1])
+					add("%s: url placeholder {%.80s} has no matching param", where, ph[1])
 				}
 			}
 		case core.BackendRelay:
@@ -159,18 +168,21 @@ func (m *Manifest) Validate() error {
 		for _, n := range names {
 			p := t.Params[n]
 			if !validTypes[p.Type] {
-				add("%s: param %q has unknown type %q", where, n, p.Type)
+				add("%s: param %.80q has unknown type %.80q", where, n, p.Type)
 			}
 			if len(p.Enum) > 0 && p.Type != "string" {
-				add("%s: param %q: enum only applies to strings", where, n)
+				add("%s: param %.80q: enum only applies to strings", where, n)
 			}
 			if (p.Min != nil || p.Max != nil) && p.Type != "integer" && p.Type != "number" {
-				add("%s: param %q: min/max only apply to numbers", where, n)
+				add("%s: param %.80q: min/max only apply to numbers", where, n)
 			}
 			if p.Min != nil && p.Max != nil && *p.Min > *p.Max {
-				add("%s: param %q: min is greater than max", where, n)
+				add("%s: param %.80q: min is greater than max", where, n)
 			}
 		}
+	}
+	if more > 0 {
+		problems = append(problems, fmt.Sprintf("and %d more", more))
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("manifest invalid:\n  - %s", strings.Join(problems, "\n  - "))

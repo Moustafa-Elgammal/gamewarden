@@ -2,6 +2,7 @@ package studiosig_test
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
@@ -104,6 +106,52 @@ func TestMissingPlayerAndLargeBody(t *testing.T) {
 	}
 }
 
+// The signature is over the body, so whoever sends one has proven nothing while it comes in.
+func TestLargeBodiesBeforeTheSignature(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		v := studiosig.New(studiosig.Config{KeyID: keyID, Secret: secret, MaxBody: 1 << 20})
+		send := func(key string, body io.Reader) error {
+			r := httptest.NewRequest("PUT", "/x", body)
+			r.Header.Set(agentsig.HeaderKeyID, key)
+			_, _, err := v.Verify(httptest.NewRecorder(), r)
+			return err
+		}
+		large := strings.Repeat("a", studiosig.MaxBody+1)
+		unread := strings.NewReader(large)
+		if err := send("no-such-key", unread); !errors.Is(err, studiosig.ErrUnauthorized) || unread.Len() != len(large) {
+			t.Errorf("unknown key: %v, read %d bytes", err, len(large)-unread.Len())
+		}
+		var wg sync.WaitGroup
+		var ends []io.Closer
+		for range 4 {
+			body, end := io.Pipe()
+			wg.Go(func() {
+				if err := send(keyID, body); !errors.Is(err, studiosig.ErrUnauthorized) {
+					t.Error(err)
+				}
+			})
+			_, _ = io.WriteString(end, large)
+			ends = append(ends, end)
+		}
+		synctest.Wait()
+		if err := send(keyID, strings.NewReader(large)); !errors.Is(err, studiosig.ErrBusy) {
+			t.Errorf("fifth: %v", err)
+		}
+		if _, err := verify(v, req("PUT", "ada", "k1", time.Now())); err != nil { // stopping a tool goes on
+			t.Error(err)
+		}
+		for _, end := range ends {
+			_ = end.Close()
+		}
+		wg.Wait()
+		r := httptest.NewRequest("PUT", "/x", strings.NewReader(large))
+		agentsig.Sign(r, keyID, secret, "ada", "k2", []byte(large), time.Now())
+		if _, err := verify(v, r); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func TestEntriesExpire(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -152,6 +200,49 @@ func TestCacheStaysBounded(t *testing.T) {
 	c.advance(2 * agentsig.DefaultMaxSkew)
 	if _, err := verify(v, req("POST", "alice", "k9", c.now())); err != nil {
 		t.Fatalf("no capacity after expiry: %v", err)
+	}
+}
+
+// A flood of reads, by somebody who may only look, must leave room for the kill switch.
+func TestReadsLeaveRoomForChanges(t *testing.T) {
+	c := newClock()
+	v := newVerifier(c, 8)
+	reads := []func(id string) error{
+		func(id string) error { _, err := verify(v, req("GET", "eve", id, c.now())); return err },
+		func(id string) error { _, err := verify(v, req("HEAD", "eve", id, c.now())); return err },
+		func(id string) error {
+			_, _, err := v.VerifyRead(httptest.NewRecorder(), req("POST", "eve", id, c.now()))
+			return err
+		},
+	}
+	for i := range 20 {
+		var want error
+		if i >= 6 {
+			want = studiosig.ErrBusy
+		}
+		if err := reads[i%3]("r" + strconv.Itoa(i)); !errors.Is(err, want) {
+			t.Fatalf("read %d: got %v, want %v", i, err, want)
+		}
+	}
+	if _, err := verify(v, req("PUT", "ada", "stop", c.now())); err != nil {
+		t.Fatalf("a change after the flood: %v", err)
+	}
+	// One memory: a key works once, whichever way it is used.
+	if _, err := verify(v, req("DELETE", "eve", "r1", c.now())); !errors.Is(err, studiosig.ErrReplay) {
+		t.Fatalf("a read's key as a change: %v", err)
+	}
+	if err := reads[2]("stop"); !errors.Is(err, studiosig.ErrReplay) {
+		t.Fatalf("a change's key as a read: %v", err)
+	}
+	if _, err := verify(v, req("PUT", "ada", "start", c.now())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verify(v, req("PUT", "ada", "third", c.now())); !errors.Is(err, studiosig.ErrBusy) {
+		t.Fatalf("over the cap: %v", err)
+	}
+	c.advance(2 * agentsig.DefaultMaxSkew)
+	if err := reads[0]("later"); err != nil {
+		t.Fatalf("reads again after expiry: %v", err)
 	}
 }
 

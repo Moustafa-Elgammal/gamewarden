@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, ApiError, type Session } from './api';
 import { ChangePassword, Enroll, LocalSignIn, type Ways } from './Account';
+import { Boundary } from './Boundary';
 import { GamePage } from './Game';
 import { Games } from './Games';
 import { Log } from './Log';
@@ -67,10 +68,12 @@ function Portal({ me }: { me: Session }) {
         {error && <p className="problem" role="alert">{error}</p>}
         {password === 'done' && <p className="notice" role="status">Your password is changed.</p>}
         {password === 'open' && <ChangePassword close={() => setPassword(undefined)} saved={() => setPassword('done')} />}
-        {page.path === 'games' && game && <GamePage key={game} id={game} tab={tab} query={query} />}
-        {page.path === 'games' && !game && <Games manage={me.permissions.includes('games.manage')} />}
-        {page.path === 'staff' && <Staff />}
-        {page.path === 'log' && <Log />}
+        <Boundary what="This page" at={path}>
+          {page.path === 'games' && game && <GamePage key={game} id={game} tab={tab} query={query} />}
+          {page.path === 'games' && !game && <Games manage={me.permissions.includes('games.manage')} />}
+          {page.path === 'staff' && <Staff />}
+          {page.path === 'log' && <Log />}
+        </Boundary>
       </main>
     </>
   );
@@ -107,4 +110,4 @@ function App() {
   return me === null && ways ? <SignIn error={error} ways={ways} /> : null;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><Boundary what="The portal"><App /></Boundary></StrictMode>);

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Moustafa-Elgammal/gamewarden/internal/turns"
 )
 
 // Errors a Store returns.
@@ -19,6 +21,7 @@ var (
 	ErrLocked    = errors.New("portal: too many wrong tries")
 	ErrInUse     = errors.New("portal: still in use")
 	ErrStale     = errors.New("portal: changed by somebody else meanwhile")
+	ErrAbove     = errors.New("portal: more than the person who asks may give or change")
 )
 
 // Identity is a person as the identity provider names them. Issuer and Subject identify the
@@ -156,9 +159,11 @@ type Store interface {
 	StaffByIdentity(ctx context.Context, who Identity) (Staff, error)
 	// ListStaff returns everybody, oldest first.
 	ListStaff(ctx context.Context) ([]Staff, error)
-	// UpdateStaff sets access and disabled. Disabling ends the person's sessions. ErrLastAdmin if
-	// no active admin for AllGames would remain, also when two calls race.
-	UpdateStaff(ctx context.Context, id string, access Access, disabled bool) error
+	// UpdateStaff sets access and disabled. by is the staff id of who does it, or Operator: ErrAbove
+	// unless they may still give the old and the new access (see Staff.MayStillGive). Disabling, and
+	// ending that, ends the person's sessions. ErrLastAdmin if no active admin for AllGames would
+	// remain. All of it holds when two calls race.
+	UpdateStaff(ctx context.Context, by, id string, access Access, disabled bool) error
 
 	// TryLogin finds a local account by email and counts one try before anything is checked, so
 	// parallel guesses cannot get around the limit. ErrLocked after MaxTries, for LockTime.
@@ -216,7 +221,8 @@ type Store interface {
 	// seen: ErrStale when it is no longer the current one, or when the change is not a draft now.
 	// ID, Game, Author and CreatedAt stay.
 	UpdateChange(ctx context.Context, c Change) error
-	// Exclusive runs fn while no other Exclusive call for the same game runs, on any replica.
+	// Exclusive runs fn while no other Exclusive call for the same game runs, on any replica. However
+	// many calls for one game wait, calls for another do not wait for them.
 	Exclusive(ctx context.Context, game string, fn func(context.Context) error) error
 
 	AppendLog(ctx context.Context, e LogEntry) error
@@ -239,13 +245,13 @@ type Memory struct {
 	roles    []Role
 	log      []LogEntry
 
-	publishing sync.Mutex // one for all games is enough for tests
+	publishing *turns.Named
 }
 
 // NewMemory returns an empty Memory.
 func NewMemory() *Memory {
 	return &Memory{invites: map[string]Invite{}, sessions: map[string]Session{}, games: map[string]Game{},
-		creds: map[string]*memCredential{}, resets: map[string]memReset{}}
+		creds: map[string]*memCredential{}, resets: map[string]memReset{}, publishing: turns.NewNamed(1)}
 }
 
 type memCredential struct {
@@ -361,7 +367,7 @@ func (m *Memory) ListStaff(context.Context) ([]Staff, error) {
 }
 
 // UpdateStaff implements Store.
-func (m *Memory) UpdateStaff(_ context.Context, id string, access Access, disabled bool) error {
+func (m *Memory) UpdateStaff(_ context.Context, by, id string, access Access, disabled bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	i := m.find(byID(id))
@@ -372,13 +378,17 @@ func (m *Memory) UpdateStaff(_ context.Context, id string, access Access, disabl
 		return ErrNotFound
 	}
 	next := m.staff[i]
+	if !m.mayStillGive(by, next.Access) || !m.mayStillGive(by, access) {
+		return ErrAbove
+	}
+	was := next.Disabled
 	next.Access, next.Disabled = maps.Clone(access), disabled
 	others := slices.ContainsFunc(m.staff, func(s Staff) bool { return s.ID != id && s.isAdmin() })
 	if !next.isAdmin() && !others {
 		return ErrLastAdmin
 	}
 	m.staff[i] = next
-	if disabled {
+	if disabled || was {
 		m.endSessions(id, "")
 		m.dropReset(id)
 	}
@@ -722,9 +732,12 @@ func (m *Memory) UpdateChange(_ context.Context, c Change) error {
 }
 
 // Exclusive implements Store.
-func (m *Memory) Exclusive(ctx context.Context, _ string, fn func(context.Context) error) error {
-	m.publishing.Lock()
-	defer m.publishing.Unlock()
+func (m *Memory) Exclusive(ctx context.Context, game string, fn func(context.Context) error) error {
+	leave, err := m.publishing.Wait(ctx, game)
+	if err != nil {
+		return err
+	}
+	defer leave()
 	return fn(ctx)
 }
 

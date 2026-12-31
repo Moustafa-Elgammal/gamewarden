@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, type Entry } from './api';
-import { Problem, useLoad } from './ui';
+import { Problem, shortId, useLoad } from './ui';
 
 const actions: Record<string, string> = {
   'staff.reset_link': 'Made a reset link', 'staff.reset': 'Reset password and app', 'password.change': 'Changed the password',
@@ -38,7 +38,7 @@ export function Log() {
             <thead><tr><th scope="col">Time</th><th scope="col">Person</th><th scope="col">Action</th><th scope="col">Game</th><th scope="col">Details</th></tr></thead>
             <tbody>
               {all.map((e) => (
-                <tr key={e.id}><td className="nowrap">{new Date(e.time).toLocaleString()}</td><td>{e.login}</td><td>{actions[e.action] ?? e.action}</td><td>{e.game}</td><td className="detail">{e.detail}</td></tr>
+                <tr key={e.id}><td className="nowrap">{new Date(e.time).toLocaleString()}</td><td>{e.login} <small>{shortId(e.staff_id)}</small></td><td>{actions[e.action] ?? e.action}</td><td>{e.game}</td><td className="detail">{e.detail}</td></tr>
               ))}
             </tbody>
           </table>

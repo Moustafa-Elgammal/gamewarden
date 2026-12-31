@@ -4,8 +4,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/bodylimit"
 )
@@ -65,4 +69,46 @@ func TestMiddleware(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Some hundred senders without an account must not fill the memory, and small requests must not notice them.
+func TestLargeBodiesTakeTurns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := bodylimit.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			_, _ = io.WriteString(w, strconv.Itoa(len(b)))
+		}), 1<<20)
+		send := func(body io.Reader, code int, answer string) {
+			t.Helper()
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("POST", "/mcp", body))
+			if w.Code != code || !strings.Contains(w.Body.String(), answer) {
+				t.Errorf("%d %s, want %d %s", w.Code, w.Body, code, answer)
+			}
+		}
+		text := func(size int) io.Reader { return strings.NewReader(strings.Repeat("a", size)) }
+		var ends []io.Closer
+		var wg sync.WaitGroup
+		for range 8 { // they send a lot and then nothing
+			body, end := io.Pipe()
+			wg.Go(func() { send(body, 200, "100000") })
+			_, _ = io.Copy(end, text(100000))
+			ends = append(ends, end)
+		}
+		synctest.Wait()
+		send(text(bodylimit.Small), 200, "65536")
+		start := time.Now()
+		send(text(bodylimit.Small+1), 503, "temporarily_unavailable")
+		if waited := time.Since(start); waited != 5*time.Second {
+			t.Errorf("waited %s", waited)
+		}
+		_ = ends[0].Close()
+		send(text(1<<20), 200, "1048576")
+		send(text(1<<20+1), 413, "too_large") // and gives its place back
+		send(text(bodylimit.Small+1), 200, "65537")
+		for _, end := range ends[1:] {
+			_ = end.Close()
+		}
+		wg.Wait()
+	})
 }

@@ -6,7 +6,7 @@ Two games, two gateways, a stand-in identity provider and the portal. Dev only.
 docker compose -f examples/portal/compose.yml up -d --build portal gateway-city gateway-arena player
 ```
 
-Open <http://127.0.0.1:18090/login?invite=demo-setup-code-0123456789> and sign in as
+Open <http://127.0.0.1:18090/#/join/demo-setup-code-0123456789> and sign in as
 `ada@example.com` with the password `password`. The first person becomes the admin. Add a game:
 
 | Field | First game | Second game |
@@ -35,7 +35,7 @@ A second portal on port 18091 uses accounts with a password and an authenticator
 docker compose -f examples/portal/compose.yml up -d --build portal-local gateway-city gateway-arena player
 ```
 
-Open <http://127.0.0.1:18091/login?invite=demo-setup-code-0123456789>, choose an email and a password, and
+Open <http://127.0.0.1:18091/#/join/demo-setup-code-0123456789>, choose an email and a password, and
 scan the code with your authenticator app. **Staff** has the reset links and the roles. When the only
 admin is locked out:
 

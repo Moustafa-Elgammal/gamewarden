@@ -27,7 +27,7 @@ func localRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	now := func() time.Time { return r.now }
-	r.h = portal.Handler(portal.Config{Store: r.store, Local: true, PasswordRounds: 1, Vault: v, Gateways: portal.NewGateways(v, now),
+	r.h = portal.Handler(portal.Config{Store: leaving{r.store, r}, Local: true, PasswordRounds: 1, Vault: v, Gateways: portal.NewGateways(v, now),
 		PublicURL: "https://portal.example", SetupCode: setupCode, AllowHTTPGateway: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now})
 	return r
 }
@@ -368,19 +368,45 @@ func TestCustomRoles(t *testing.T) {
 	}
 }
 
-// With both ways on, an invite link lets the person choose.
-func TestInviteLinkWithBothWays(t *testing.T) {
+// The code in an invite is all it takes to join. It must not be in an address that goes to a server.
+func TestInvitesStayOutOfAddresses(t *testing.T) {
 	v, _ := portal.NewVault(bytes.Repeat([]byte("k"), 32))
-	h := portal.Handler(portal.Config{Store: portal.NewMemory(), SignIn: &fakeSignIn{}, Local: true, Vault: v, Gateways: portal.NewGateways(v, time.Now),
-		PublicURL: "https://portal.example", Log: slog.New(slog.DiscardHandler)})
-	for path, want := range map[string]string{
-		"/login": "https://idp.example/auth", "/login?invite=a%2Fb": "/#/join/a%2Fb", "/login?invite=ab&via=sso": "https://idp.example/auth",
-	} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if got := w.Header().Get("Location"); got != want {
-			t.Errorf("%s goes to %s", path, got)
-		}
+	for name, tc := range map[string]struct {
+		sso, local bool
+		login      string // where GET /login leads
+		start      int    // POST /api/signin
+	}{"provider": {true, false, idp + "/auth", 200}, "both": {true, true, idp + "/auth", 200}, "passwords": {false, true, "/", 404}} {
+		t.Run(name, func(t *testing.T) {
+			way := &fakeSignIn{}
+			c := portal.Config{Store: portal.NewMemory(), Local: tc.local, Issuer: idp, Vault: v, Gateways: portal.NewGateways(v, time.Now),
+				PublicURL: "https://portal.example", SetupCode: setupCode, Log: slog.New(slog.DiscardHandler)}
+			if tc.sso {
+				c.SignIn = way
+			}
+			r := &rig{t: t, h: portal.Handler(c)}
+			w := httptest.NewRecorder()
+			r.h.ServeHTTP(w, httptest.NewRequest("GET", "/login?invite=abc", nil))
+			if got := w.Header().Get("Location"); got != tc.login || way.payload["invite"] != "" {
+				t.Errorf("/login goes to %s with %v", got, way.payload)
+			}
+			r.do(nil, "POST", "/api/signin", `{"invite":"abc"}`, tc.start)
+			if !tc.sso {
+				return
+			}
+			if way.payload["invite"] != "abc" {
+				t.Errorf("payload %v", way.payload)
+			}
+			for _, bad := range []string{"", strings.Repeat("a", 257)} {
+				if e := r.do(nil, "POST", "/api/signin", `{"invite":"`+bad+`"}`, 403)["error"]; e != "link_invalid" {
+					t.Errorf("%d characters: %v", len(bad), e)
+				}
+			}
+			admin, code := r.signIn("ada", setupCode)
+			if admin == nil {
+				t.Fatal(code)
+			}
+			r.invite(admin, `{"*":"viewer"}`) // checks the link
+		})
 	}
 }
 
@@ -404,13 +430,18 @@ func TestResetLinkDoesNotOutliveAPromotion(t *testing.T) {
 	}
 }
 
-// Turning a way to sign in off ends its sessions.
+// Turning a way to sign in off, or moving to another provider, ends the sessions it made.
 func TestSessionsOfARemovedProviderEnd(t *testing.T) {
 	r := newRig(t)
 	admin, _ := r.signIn("ada", setupCode)
 	v, _ := portal.NewVault(bytes.Repeat([]byte("k"), 32))
-	r.do(admin, "GET", "/api/session", "", 200)
-	r.h = portal.Handler(portal.Config{Store: r.store, Local: true, Vault: v, Gateways: portal.NewGateways(v, time.Now),
-		PublicURL: "https://portal.example", Log: slog.New(slog.DiscardHandler), Now: func() time.Time { return r.now }})
-	r.do(admin, "GET", "/api/session", "", 401)
+	for name, tc := range map[string]struct {
+		way    portal.SignIn
+		issuer string
+		want   int
+	}{"the same": {&fakeSignIn{}, idp, 200}, "none": {nil, "", 401}, "another": {&fakeSignIn{}, "https://new.example", 401}} {
+		r.h = portal.Handler(portal.Config{Store: leaving{r.store, r}, SignIn: tc.way, Issuer: tc.issuer, Local: true, Vault: v, Gateways: portal.NewGateways(v, time.Now),
+			PublicURL: "https://portal.example", Log: slog.New(slog.DiscardHandler), Now: func() time.Time { return r.now }})
+		t.Run(name, func(*testing.T) { r.do(admin, "GET", "/api/session", "", tc.want) })
+	}
 }

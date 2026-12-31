@@ -2,7 +2,7 @@
 # password, key and secret here is a public placeholder.
 #
 #   docker compose -f examples/portal/compose.yml up -d --build --wait portal
-#   open http://127.0.0.1:18090/login?invite=demo-setup-code-0123456789
+#   open http://127.0.0.1:18090/#/join/demo-setup-code-0123456789
 #   sign in as ada@example.com, password "password": the first person becomes the admin
 #
 # The browser and the portal must see the identity provider at the same address, so the portal
@@ -45,7 +45,7 @@ services:
   # The portal of a studio without an identity provider: accounts with a password and an
   # authenticator app. It has its own database.
   #   docker compose -f examples/portal/compose.yml up -d --build portal-local
-  #   open http://127.0.0.1:18091/login?invite=demo-setup-code-0123456789
+  #   open http://127.0.0.1:18091/#/join/demo-setup-code-0123456789
   portal-local:
     build: { context: ../.., target: portal }
     profiles: [local]

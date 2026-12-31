@@ -322,7 +322,8 @@ paths:
         Validates the body, stores it as a new version, activates it and serves it from the next
         request on. An invalid manifest changes nothing. Other replicas pick the new version up
         within `--manifest-poll`. `X-AG-Player` names the acting admin and is recorded as the
-        version's `actor`. Not mounted unless an admin key is configured.
+        version's `actor` and in an audit event (tool `admin.manifest.upload`). Not mounted unless
+        an admin key is configured.
       security: [{adminSignature: []}]
       parameters:
         - $ref: '#/components/parameters/KeyId'
@@ -332,7 +333,7 @@ paths:
         - $ref: '#/components/parameters/Signature'
       requestBody:
         required: true
-        description: The manifest, at most 1 MiB. JSON, or YAML with `Content-Type` of `application/yaml`.
+        description: The manifest. JSON of at most 1 MiB, or YAML of at most 256 KiB with `Content-Type` of `application/yaml`.
         content:
           application/json:
             schema: {type: object, description: "The manifest, see the manifest reference."}
@@ -442,7 +443,7 @@ paths:
         - $ref: '#/components/parameters/Signature'
       requestBody:
         required: true
-        description: The manifest, at most 1 MiB. JSON, or YAML with `Content-Type` of `application/yaml`.
+        description: The manifest. JSON of at most 1 MiB, or YAML of at most 256 KiB with `Content-Type` of `application/yaml`.
         content:
           application/json:
             schema: {type: object, description: "The manifest, see the manifest reference."}
@@ -465,7 +466,9 @@ paths:
       summary: Roll back (or forward) to a version
       description: |
         Makes an existing version active again. The stored document is validated again with the
-        current rules. If it no longer passes the answer is `422` and nothing changes.
+        current rules. If it no longer passes the answer is `422` and nothing changes. The version
+        keeps the name of whoever uploaded it. `X-AG-Player` names the acting admin and is recorded
+        in an audit event (tool `admin.manifest.activate`).
       security: [{adminSignature: []}]
       parameters:
         - {name: id, in: path, required: true, description: "The version id.", schema: {type: integer, format: int64}}

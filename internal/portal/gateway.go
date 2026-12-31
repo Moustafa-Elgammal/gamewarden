@@ -3,27 +3,39 @@ package portal
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
-// maxAnswer bounds what is read from a gateway. A manifest is at most 1 MiB.
-const maxAnswer = 4 << 20
+const (
+	// maxAnswer bounds what is read from a gateway. A manifest is at most 1 MiB.
+	maxAnswer = 4 << 20
+	// smallAnswer has room for every answer but manifests and long lists.
+	smallAnswer = 64 << 10
+)
 
-// CheckGatewayURL accepts an absolute base URL with no credentials, query or fragment. Plain
-// http is refused unless allowHTTP is set, for gateways on a private network.
+var (
+	// errNotSent goes with an error from before anything reached the gateway, so nothing happened there.
+	errNotSent  = errors.New("portal: the gateway was not asked")
+	errTooLarge = errors.New("portal: the gateway's answer is too large")
+)
+
+// CheckGatewayURL accepts a scheme, a host and a port. The portal adds the paths, and it signs them, so
+// a path in front of them would never work and a query or fragment would swallow them. Plain http is
+// refused unless allowHTTP is set, for gateways on a private network.
 func CheckGatewayURL(raw string, allowHTTP bool) error {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return errors.New("must be an absolute URL without credentials, query or fragment")
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || strings.ContainsAny(raw, "?#") || len(raw) > 300 {
+		return errors.New("must be only the gateway's address, like https://gateway.example.com")
 	}
 	if u.Scheme != "https" && (u.Scheme != "http" || !allowHTTP) {
 		return errors.New("must be https (start the portal with --allow-http-gateways for http on a private network)")
@@ -40,57 +52,69 @@ type Gateways struct {
 
 // NewGateways returns a client that never follows a redirect: a signature is for one address.
 func NewGateways(v *Vault, now func() time.Time) *Gateways {
-	return &Gateways{vault: v, now: now, hc: &http.Client{Timeout: 25 * time.Second,
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.MaxResponseHeaderBytes = 64 << 10
+	return &Gateways{vault: v, now: now, hc: &http.Client{Transport: tr, Timeout: 25 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
-// Call signs one request with the game's admin key in the name of actor and returns the answer.
-func (g *Gateways) Call(ctx context.Context, game Game, actor, method, path, contentType string, body []byte) (int, []byte, error) {
+// Request is one call to a gateway.
+type Request struct {
+	Method, Path string
+	Body         []byte
+	Type         string // of Body
+	// Large is asked once, before more than the first 64 KiB of an answer are read. Nil refuses them.
+	Large func(context.Context) error
+}
+
+// Call signs q with the game's admin key in the name of actor and returns the answer. The error is
+// errNotSent when the gateway cannot have seen any of it.
+func (g *Gateways) Call(ctx context.Context, game Game, actor string, q Request) (int, []byte, error) {
 	key, err := g.vault.Open(game.ID, game.SealedKey)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, fmt.Errorf("%w: %w", errNotSent, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(game.URL, "/")+path, bytes.NewReader(body)) //nolint:gosec // the host is set by a portal admin, the path comes from this package
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
+	req, err := http.NewRequestWithContext(ctx, q.Method, strings.TrimRight(game.URL, "/")+q.Path, bytes.NewReader(q.Body)) //nolint:gosec // the host is set by a portal admin, the path comes from this package
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, fmt.Errorf("%w: %w", errNotSent, err)
 	}
-	if len(body) > 0 {
-		req.Header.Set("Content-Type", contentType)
+	if len(q.Body) > 0 {
+		req.Header.Set("Content-Type", q.Type)
 	}
-	agentsig.Sign(req, game.KeyID, key, actor, NewToken()[:32], body, g.now())
+	agentsig.Sign(req, game.KeyID, key, actor, NewToken()[:32], q.Body, g.now())
 	res, err := g.hc.Do(req) //nolint:gosec // the address is set by a portal admin and checked by CheckGatewayURL
 	if err != nil {
+		if !sent.Load() {
+			err = fmt.Errorf("%w: %w", errNotSent, err)
+		}
 		return 0, nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	b, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
-	if err == nil && len(b) > maxAnswer {
-		err = errors.New("portal: the gateway's answer is too large")
-	}
-	return res.StatusCode, b, err
+	body, err := readAnswer(ctx, res, q.Large)
+	return res.StatusCode, body, err
 }
 
-// Status is the result of a connection check.
-type Status struct {
-	State    string          `json:"state"` // ok, unreachable, key_refused, unexpected
-	Manifest json.RawMessage `json:"manifest_version,omitempty"`
-}
-
-// Check asks the gateway for its active manifest version, which proves the address and the key.
-func (g *Gateways) Check(ctx context.Context, game Game, actor string) (Status, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	code, body, err := g.Call(ctx, game, actor, http.MethodGet, "/v1/studio/manifest", "", nil)
-	var got struct {
-		Version json.RawMessage `json:"version"`
+func readAnswer(ctx context.Context, res *http.Response, large func(context.Context) error) ([]byte, error) {
+	var buf bytes.Buffer
+	if _, err := buf.ReadFrom(io.LimitReader(res.Body, smallAnswer+1)); err != nil || buf.Len() <= smallAnswer {
+		return buf.Bytes(), err
 	}
-	switch {
-	case err != nil:
-		return Status{State: "unreachable"}, err
-	case code == http.StatusUnauthorized:
-		return Status{State: "key_refused"}, nil
-	case code != http.StatusOK || json.Unmarshal(body, &got) != nil:
-		return Status{State: "unexpected"}, fmt.Errorf("portal: gateway answered %d", code)
+	if large == nil || res.ContentLength > maxAnswer {
+		return nil, errTooLarge
 	}
-	return Status{State: "ok", Manifest: got.Version}, nil
+	if err := large(ctx); err != nil {
+		return nil, err
+	}
+	if left := int(res.ContentLength) - buf.Len(); left > 0 {
+		buf.Grow(left + bytes.MinRead) // once, instead of many times on the way
+	}
+	if _, err := buf.ReadFrom(io.LimitReader(res.Body, int64(maxAnswer+1-buf.Len()))); err != nil {
+		return nil, err
+	}
+	if buf.Len() > maxAnswer {
+		return nil, errTooLarge
+	}
+	return buf.Bytes(), nil
 }

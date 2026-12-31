@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/portal"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/turns"
 )
 
 // lockKey serializes migrations and every change to who is staff, across replicas. Arbitrary but
@@ -113,15 +114,17 @@ const (
 
 // Store implements portal.Store.
 type Store struct {
-	pool      *pgxpool.Pool
-	exclusive chan struct{} // see Exclusive
+	pool *pgxpool.Pool
+	// See Exclusive.
+	perGame *turns.Named
+	atOnce  turns.Turns
 }
 
 var _ portal.Store = (*Store)(nil)
 
 // New returns a Store on pool.
 func New(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, exclusive: make(chan struct{}, max(1, pool.Config().MaxConns/2))}
+	return &Store{pool: pool, perGame: turns.NewNamed(1), atOnce: turns.New(int(pool.Config().MaxConns / 2))}
 }
 
 // locked runs fn in a transaction that holds the staff lock.
@@ -287,10 +290,21 @@ func (s *Store) ListStaff(ctx context.Context) ([]portal.Staff, error) {
 }
 
 // UpdateStaff implements portal.Store.
-func (s *Store) UpdateStaff(ctx context.Context, id string, access portal.Access, disabled bool) error {
+func (s *Store) UpdateStaff(ctx context.Context, by, id string, access portal.Access, disabled bool) error {
 	return s.locked(ctx, func(tx pgx.Tx) error {
 		if err := knows(ctx, tx, access); err != nil {
 			return err
+		}
+		old, err := scanStaff(tx.QueryRow(ctx, `SELECT `+staffCols+` FROM portal_staff WHERE id = $1`, id))
+		if err != nil {
+			return err
+		}
+		for _, a := range []portal.Access{old.Access, access} {
+			if err := mayStillGive(ctx, tx, by, a); errors.Is(err, portal.ErrNotFound) {
+				return portal.ErrAbove
+			} else if err != nil {
+				return err
+			}
 		}
 		if err := changed(tx.Exec(ctx, `UPDATE portal_staff SET access = $2, disabled = $3 WHERE id = $1`, id, access, disabled)); err != nil {
 			return err
@@ -302,7 +316,7 @@ func (s *Store) UpdateStaff(ctx context.Context, id string, access portal.Access
 		if !left {
 			return portal.ErrLastAdmin
 		}
-		if disabled {
+		if disabled || old.Disabled {
 			if _, err := tx.Exec(ctx, `DELETE FROM portal_sessions WHERE staff_id = $1`, id); err != nil {
 				return err
 			}
@@ -594,14 +608,18 @@ func (s *Store) UpdateChange(ctx context.Context, c portal.Change) error {
 
 // Exclusive implements portal.Store. The lock belongs to a transaction, so it ends with the
 // connection when a replica dies. Each call keeps one connection while fn needs others, so at most
-// half of the pool may wait here.
+// half of the pool may wait here, and only one call for each game: a gateway that hangs must not keep
+// the others from a rollback.
 func (s *Store) Exclusive(ctx context.Context, game string, fn func(context.Context) error) error {
-	select {
-	case s.exclusive <- struct{}{}:
-		defer func() { <-s.exclusive }()
-	case <-ctx.Done():
-		return ctx.Err()
+	leave, err := s.perGame.Wait(ctx, game)
+	if err != nil {
+		return err
 	}
+	defer leave()
+	if leave, err = s.atOnce.Wait(ctx); err != nil {
+		return err
+	}
+	defer leave()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err

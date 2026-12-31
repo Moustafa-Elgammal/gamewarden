@@ -34,8 +34,28 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   sample production values file for the Helm chart, and `make golive-check VALUES=my-values.yaml`,
   which checks a values file against it.
 
+### Changed
+
+- A manifest in YAML has limits: 50,000 values, 20 levels of nesting, and 1 MiB with every alias written
+  out. An upload in YAML can have 256 KiB. JSON may still have 1 MiB. See
+  [DECISIONS.md](docs/DECISIONS.md#manifests-in-yaml-have-limits).
+- Request headers can have 32 KiB, and eight requests at a time may send more than 64 KiB of body. The
+  others wait, and get `503` after 5 seconds. See the [runbook](docs/RUNBOOK.md#request-limits).
+
+### Security
+
+- The gateway keeps little of a request in memory before it knows who sent it. Up to 0.5.1 is affected.
+  Upgrade soon when players reach yours without a proxy that limits headers and connections.
+- Holders of the admin key can no longer stop the gateway with a small YAML manifest, or keep others from
+  the kill switch and slow down players' calls by reading too much.
+
 ### Fixed
 
+- A manifest rollback now leaves a trace of who did it. Every upload and every activation is an audit event
+  (`admin.manifest.upload`, `admin.manifest.activate`) with the acting admin. Before, a version kept the
+  name of its uploader only.
+- A YAML manifest with certain typing mistakes, such as a stray `}` after a tag, now gets an error message.
+  Before, it crashed `gwctl validate`, and an upload got no answer.
 - The `examples/relayclient` sample crashed right after it connected.
 - The hourly audit prune deletes 10,000 rows at a time and rests in between. A backlog of several days
   used to go in one `DELETE`, which could slow other writes past their 2 second limit, so some audit
@@ -43,6 +63,7 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - The accessibility audit and the Unity WebGL test run again: their Playwright images move to
   1.66.1, the version of the npm package. The package had been bumped without the image, so the
   browser was missing. A test now fails when the two differ. Tooling only, nothing in the gateway.
+- The docs site is built with `domutils` 4.1.2, which fixes six advisories. Nothing of it is in a release.
 - Diagrams on the docs site have an accessible name again, taken from the heading above them.
   Mermaid 13 draws them as images without one.
 

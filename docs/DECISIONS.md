@@ -242,6 +242,10 @@ upload, list and activate versions (PROTOCOL.md).
 - **The store is the source of truth after the first upload.** `--manifest` only seeds a tenant
   that has no active version (actor `bootstrap`). Restarting with a different file does not
   override uploaded versions.
+- **Every change is an audit event.** `admin.manifest.upload` and `admin.manifest.activate` name the
+  acting admin, like the kill switch does. Until 0.5.1 a rollback left no name anywhere, because the
+  version keeps its uploader. The event carries the version's `sha256` as the argument hash, so the
+  `Event` model is unchanged.
 - **Rollback re-validates.** Activating an old version parses it with the current validator, so
   a version the rules no longer accept is refused instead of served.
 - **Poll sync.** Each replica compares the active version id to what it serves every
@@ -494,7 +498,8 @@ loopback. The studio needs a real one for incidents.
   cap, and answers 413 `{"error":"too_large"}` before the SDK or a handler sees it. It also stops a
   client that lies about Content-Length. Caps: 1 MiB (`--max-body`), 64 KiB for `/register`,
   `/token`, `/authorize` and `/v1/studio/`, and the manifest upload is exempt because its handler
-  enforces its own 1 MiB. The handlers' own limits stay as a second line.
+  enforces its own 1 MiB. The handlers' own limits stay as a second line. Since 0.6.0 large bodies
+  take turns, see [below](#before-anybody-is-known-small-headers-and-turns-for-large-bodies).
 - **Timeouts.** `ReadHeaderTimeout` 5 s, `ReadTimeout` 15 s and `WriteTimeout` 30 s were already
   set; `IdleTimeout` 120 s is new. `WriteTimeout` stays because `/mcp` is stateless with plain JSON
   responses (no SSE), and the relay WebSocket is hijacked, which clears the connection deadlines.
@@ -1056,6 +1061,10 @@ who a person is without trusting anything they can choose themselves.
 - Nobody gets in by having an account at the provider. An admin creates an invite link that works once
   and for 72 hours, and access comes with the invite. The first admin uses
   `GAMEWARDEN_PORTAL_SETUP_CODE`, which stops working once there is any staff.
+- Whoever has the code of a link can use it. So it is in the fragment of the link (`/#/join/CODE`), which
+  a browser never sends, and then in the body of a request. No access log on the way has it.
+- A session counts only as long as the portal uses the provider it came from. Moving to another provider
+  signs everybody out.
 - Roles are given per game or for all games. Managing staff, games and the log counts only for all
   games, so the admin of one game cannot widen their own access. The last admin cannot be removed.
 - Sessions live in the database as hashes, end after 12 hours or an hour without use, and read the
@@ -1144,7 +1153,7 @@ things. The browser must reach only what the person's role allows.
 
 **Decision.**
 
-- The portal maps seven names (`tools`, `usage`, `activity` and so on) to gateway endpoints, each with
+- The portal maps eight names (`tools`, `usage`, `activity` and so on) to gateway endpoints, each with
   the parameters it accepts. Nothing else can be reached through it, whatever the browser sends.
 - A refused admin key at the gateway is answered with 502, never 401: 401 means that the person's own
   session ended.
@@ -1186,3 +1195,85 @@ versions. The form refuses manifests with whole numbers above 2^53, which a brow
 exactly; upload a file for those.
 
 **Compatibility.** No change in the gateway.
+
+## Portal changes: looked at again, finished, and in the log
+
+**Problem.** A change can wait: for its body, for another publication, or for a gateway. A person who was
+blocked meanwhile still got it through. And whoever closed the browser at the right moment made a change
+that the staff log did not have.
+
+**Decision.**
+
+- The person is looked up again right before every change, after everything it waited for.
+- From then on it does not stop when the browser leaves. That goes for calls to a gateway, for the
+  portal's database and, on the gateway, for uploads, rollbacks, switches and revoked agents.
+- A gateway that refuses (`4xx`) has done nothing. After anything else but success the portal cannot know.
+  It says "this may have happened", and the staff log has the change with that note.
+- A person can change somebody's access only if they may give both the old and the new one at that moment.
+  The store checks it in the same transaction.
+
+**Compatibility.** The portal is not released yet. Nothing changes for callers of the gateway.
+
+## Portal limits: nobody can take the stop button from the others
+
+**Problem.** Stopping a tool must work in an incident. Each request to a gateway takes a place in its
+memory of used requests for 10 minutes, and when that is full stopping fails for everybody. One person
+with the smallest role could fill it. Large documents from one gateway could use up the portal's memory,
+and drafts its database.
+
+**Decision.**
+
+- Each person can read 600 times and change something 120 times a minute, counted apart, and save 120
+  drafts an hour. People do not reach this by clicking.
+- Answers above 64 KiB, and drafts, need one of eight places: at most two for one person and four for one
+  game. A request without a place after 10 seconds gets "busy". Stopping, cutting off an agent, rolling
+  back and publishing need none.
+- Publishing waits for its own game only, so a gateway that hangs does not hold up the others.
+- In the gateway's own memory of used requests, reads get three quarters of the room. Its queries for
+  staff take turns and use at most a quarter of the database connections, because a summary reads every
+  event of a day, over the connections that players' calls need.
+
+**Limits.** The counts are kept by each replica of the portal, in memory.
+
+**Compatibility.** A studio that signs its own reads with the admin key gets `503` after 75,000 of them in
+10 minutes instead of 100,000. With Redis there is no such cap.
+
+## Manifests in YAML have limits
+
+**Problem.** An alias in YAML repeats a part of the document without repeating its text, so a small file
+can stand for more than a gateway's memory. Deep nesting costs a lot of time and memory too. Sending a
+manifest takes the admin key, but in the portal everybody who may write a draft does it, and the gateway
+that reads it serves the players.
+
+**Decision.**
+
+- A YAML manifest can have 50,000 values, which is about 1,000 tools, 20 levels of nesting (a manifest
+  needs 6), and 1 MiB with every alias written out. Aliases keep working.
+- The YAML library panics on some broken documents. That is an error like any other now.
+- An upload in YAML can have 256 KiB. JSON has none of these problems and may still have 1 MiB.
+- The gateway reads one uploaded manifest at a time. The next waits up to 10 seconds, then gets `503`.
+- A broken manifest gets the first 50 problems and the number of the others.
+
+**Compatibility.** A YAML file above the limits is refused with the reason: by `gwctl validate`, at start,
+and on upload (`422`). Everything the examples and tutorials do is far below them.
+
+## Before anybody is known: small headers, and turns for large bodies
+
+**Problem.** The gateway answers strangers, so it has to take in a request before it knows who sent it.
+Go allows 1 MiB of headers for each connection, and the front door kept up to 1 MiB of body. That is a
+lot of memory for somebody nobody knows yet.
+
+**Decision.**
+
+- Headers can have 32 KiB, on the gateway and the portal. More gets `431`.
+- Of each body the first 64 KiB are taken in at once. Eight requests at a time may have more. The next
+  waits up to 5 seconds, then gets `503`. Calls to tools are far smaller.
+- A signature covers the body, so an upload has to come in before it can be checked. Uploads have four
+  places of their own, and only a request with a key id that exists gets one.
+- The portal takes 8 KiB from people who are not signed in, and looks at the session before the body.
+
+**Limits.** This bounds the cost of one connection, not their number. That is the job of the proxy in
+front.
+
+**Compatibility.** A client that sends more than 32 KiB of headers, or more than eight large bodies at the
+same moment, is refused. No known MCP client does.

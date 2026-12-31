@@ -274,6 +274,11 @@ endpoints and the studio API, and the manifest upload keeps its own 1 MiB. An ov
 `413 {"error":"too_large"}` before any handler reads it. The server also closes keep-alive
 connections after 120 seconds idle.
 
+Nobody knows yet who sends a request while it comes in, so little of it is kept: headers can have 32 KiB
+(`431` above that), and only eight bodies above 64 KiB are taken in at a time. The next one waits up to 5
+seconds, then gets `503 {"error":"temporarily_unavailable"}`. Manifest uploads have four places of their
+own. Normal calls are far below 64 KiB and never wait.
+
 ## Studio portal
 
 The portal (`cmd/portal`) is a separate service with its own Postgres database. The gateways do not need
@@ -284,7 +289,7 @@ it: when it is down, players notice nothing and only staff lose their pages.
 ### Install the portal
 
 It holds the admin key of every game. Put it on a private network, behind TLS, with a rate limit per client
-address on the proxy for `/api/local/`.
+address on the proxy for `/api/local/` and `/login`.
 
 ```bash
 kubectl create secret generic gamewarden-portal \
@@ -302,7 +307,7 @@ Register `https://portal.internal.example.com/login/callback` as the redirect ad
 provider. Without one, set `localAccounts=true` and leave out `oidc` and its secret. Also set
 `networkPolicy.ingressFrom`: while it is empty, every pod in the cluster can reach the portal.
 
-The first admin opens `https://portal.internal.example.com/login?invite=SETUP_CODE`. Then remove
+The first admin opens `https://portal.internal.example.com/#/join/SETUP_CODE`. Then remove
 `setup-code` from the Secret and restart. Each game needs its gateway's address and an admin key, which the
 gateway gets from `GAMEWARDEN_ADMIN_SECRET` or `--admin-keys-file`. Give the portal a key id of its own, so
 that you can replace its key alone.
@@ -312,6 +317,15 @@ that you can replace its key alone.
 Back up its database **and** `portal-secret`, in different places. The database alone gives nobody the
 admin keys. The secret cannot be replaced in place: with another one, sign-ins and staff stay, but every
 game's admin key must be entered again, and everybody with a password needs a reset link.
+
+A backup also brings back the people, sessions and links of its time, somebody you blocked since then
+included. After restoring one, and before you start the portal, end every session and link:
+
+```sql
+DELETE FROM portal_sessions; DELETE FROM portal_invites; DELETE FROM portal_resets;
+```
+
+Then block again whoever left since the backup.
 
 ### People who leave
 
@@ -330,7 +344,11 @@ game's admin key must be entered again, and everybody with a password needs a re
 | "not like a gateway with manifest uploads on" | The address is another service, or the gateway has no admin key | Check the address, and set the gateway's admin key |
 | "Another version went live meanwhile" on publishing | Somebody published or rolled back after the draft was compared | Compare again, then publish |
 | Everybody sees "The portal cannot reach its database" | Postgres is down or full | As above. Use the signed API below in an incident |
-| "Too many people are signing in at once" | A flood of password sign-ins | Rate limit the address at the proxy. People who are signed in are not affected |
+| "The portal is busy" on the sign-in page | A flood of password sign-ins | Rate limit the address at the proxy. People who are signed in are not affected |
+| "The portal is busy" elsewhere | Many large tool lists or drafts at once | Try again. Stopping a tool, small pages and rollbacks do not wait for this |
+| "That was too much at once" | One person made over 600 reads or 120 changes in a minute, often a script with their session | It ends after a minute. Others are not affected |
+| "The gateway gave no clear answer, so this may have happened" | The connection broke or the gateway failed during a change | Reload the page and look. The **Log** page has the change with the same note |
+| A part of a page "cannot be shown" | The address is not a gateway, or one with another version | Check the address and the gateway's version |
 | The only admin is locked out or lost their phone | | `kubectl exec deploy/portal-gamewarden-portal -- /portal --public-url=... --local-accounts --reset-link=EMAIL` |
 | `the authenticator secret does not open` in the log | `portal-secret` was changed | Put the old secret back, or make reset links |
 
@@ -338,7 +356,8 @@ game's admin key must be entered again, and everybody with a password needs a re
 [kill switches](#kill-switches-and-revoking-access).
 
 **What did staff do?** The **Log** page, or the process log: every action is a line `staff action` with the
-person's id. The gateway's audit names the person too, because the portal signs in their name.
+person's id. The gateway's audit names the person too for everything that reaches a game: stops,
+publishing, rollbacks and agents that were cut off. Drafts, staff and roles are only in the portal's log.
 
 ### Portal load
 
@@ -367,6 +386,8 @@ news every 30 seconds.
 | `GamewardenRelayOfflineSpike`, `client_offline` | clients not connected, tickets not minted, wrong relay secret | See [Relay troubleshooting](#relay-troubleshooting) |
 | 401 `invalid_client` on studio calls | wrong key or secret, clock skew over 5 minutes, replayed idempotency key | Fix the signing side; each request needs a fresh `Idempotency-Key` |
 | 413 `too_large` on a manifest upload | body over 1 MiB | Trim the manifest |
+| 422 on a YAML manifest: over 256 KiB, "too many values", "nested too deeply" or "the aliases make this document larger" | the [limits on YAML](MANIFEST.md#size-limits) | Send it as JSON, or write out fewer aliases |
+| 431 | headers over 32 KiB | Look for a client or proxy that adds large headers or cookies |
 | 503 "not accepting new client registrations" on `POST /register` | `--max-clients` live clients in the auth store: clients with an active grant plus clients younger than `--client-grace` | Look for a registration burst (by address in the access log; `--register-per-hour` bounds each address). Clients that never link free their slot after `--client-grace` and the next hourly prune (`pruned auth store` log line). Raise `--max-clients` if real players fill it. With Postgres, count live clients with the query under "Backup and retention" |
 | 503 "try again later" on `POST /register` | the auth store failed (Postgres down, or the registration lock waited over 5 seconds) | The log line `register client` has the error. Restore Postgres; registration fails closed meanwhile |
 | `rate_limited` rising | an agent is looping, or limits are too tight | Look at the activity feed for the player; consider a kill switch for the tool |
@@ -537,6 +558,8 @@ Signed with the admin key (see [PROTOCOL.md](PROTOCOL.md), "Studio manifest endp
 - Roll back: `POST /v1/studio/manifest/versions/{id}/activate`. Other replicas follow within
   `--manifest-poll`. A stored version that no longer validates under newer rules is refused.
 - A call already running finishes with the tools it started with.
+- Who did it: the admin activity feed has `admin.manifest.upload` and `admin.manifest.activate` with the
+  admin in `player`, and the log has a `manifest changed` line with the version.
 
 A rollback is also the quickest way to take a tool away from agents without a restart.
 

@@ -19,6 +19,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/turns"
 )
 
 // Bounds of the list and summary endpoints. The windows are short on purpose: both read every
@@ -80,7 +81,7 @@ func Handler(c Config) http.Handler {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	h := &handler{c}
+	h := &handler{Config: c, relay: turns.New(1)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/studio/admin/grants", h.signed(h.grants))
 	mux.HandleFunc("DELETE /v1/studio/admin/grants/{id}", h.signed(h.revoke))
@@ -90,7 +91,10 @@ func Handler(c Config) http.Handler {
 	return mux
 }
 
-type handler struct{ Config }
+type handler struct {
+	Config
+	relay turns.Turns // the list of all connected clients is read each time, so one at a time
+}
 
 func reply(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -223,7 +227,10 @@ func (h *handler) revoke(w http.ResponseWriter, r *http.Request, actor string) {
 		invalid(w, "player is required")
 		return
 	}
-	err := h.Grants.RevokeGrant(r.Context(), h.Tenant, player, id)
+	// It finishes although the caller leaves: a change without its audit event would be worse.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+	defer cancel()
+	err := h.Grants.RevokeGrant(ctx, h.Tenant, player, id)
 	switch {
 	case errors.Is(err, auth.ErrNotFound):
 		fail(w, http.StatusNotFound, "not_found")
@@ -235,7 +242,7 @@ func (h *handler) revoke(w http.ResponseWriter, r *http.Request, actor string) {
 	slog.Warn("grant revoked by admin", "actor", actor, "player", player, "grant", id)
 	if h.Audit != nil {
 		sum := sha256.Sum256([]byte(player + "\n" + id))
-		h.Audit.Record(r.Context(), audit.Event{Time: h.Now().UTC(), Tenant: h.Tenant, Player: actor,
+		h.Audit.Record(ctx, audit.Event{Time: h.Now().UTC(), Tenant: h.Tenant, Player: actor,
 			Tool: AuditGrantRevoke, Tier: audit.AdminTier, Outcome: "ok", ArgsSHA: hex.EncodeToString(sum[:])})
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -289,7 +296,15 @@ func (h *handler) clients(w http.ResponseWriter, r *http.Request, _ string) {
 		invalid(w, "limit must be a positive number")
 		return
 	}
-	rows, err := h.Relay.Players(r.Context(), h.Tenant, limit+1)
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	leave, err := h.relay.Wait(ctx)
+	if err != nil {
+		unavailable(w, "relay clients", err)
+		return
+	}
+	defer leave()
+	rows, err := h.Relay.Players(ctx, h.Tenant, limit+1)
 	if err != nil {
 		unavailable(w, "relay clients", err)
 		return

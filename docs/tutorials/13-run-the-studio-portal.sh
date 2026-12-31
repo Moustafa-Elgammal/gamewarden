@@ -65,7 +65,7 @@ for _ in $(seq 90); do PLAYED=$(dc logs player 2>&1); case $PLAYED in *played*) 
 expect "$PLAYED" played
 
 step "2. Become the first admin"
-expect "$(curl -sS -o /dev/null -w '%{redirect_url}' "$P/login?invite=demo-setup-code-0123456789")" "$P/#/join/demo-setup-code-0123456789"
+grep -qF '/#/join/demo-setup-code-0123456789' "$DOC" || fail "the tutorial has another setup link"
 enroll you join demo-setup-code-0123456789 'correct horse battery'
 expect "$(api nobody POST /api/local/join '{"code":"demo-setup-code-0123456789","email":"eve@example.com","password":"correct horse battery"}')" '403 '
 

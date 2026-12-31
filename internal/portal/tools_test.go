@@ -34,8 +34,8 @@ func toolRig(t *testing.T) (r *rig, admin *http.Cookie, now *served, sb *policy.
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/v1/studio/manifest", manifeststore.Handler(m, v))
-	mux.Handle("/v1/studio/manifest/", manifeststore.Handler(m, v))
+	mux.Handle("/v1/studio/manifest", manifeststore.Handler(m, v, nil))
+	mux.Handle("/v1/studio/manifest/", manifeststore.Handler(m, v, nil))
 	mux.Handle("/v1/studio/switches", switchapi.Handler(sb, v, "city", nil))
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		if *before != nil && !(*before)(q) {
@@ -169,7 +169,9 @@ func TestPublishAgainAfterALostAnswer(t *testing.T) {
 	r, admin, now, _, before := toolRig(t)
 	at := "/api/games/city/changes/" + r.do(admin, "POST", "/api/games/city/changes", draft(manifestWith("two"), 1, 0), 201)["id"].(string)
 	*before = func(q *http.Request) bool { return q.Method != http.MethodPut }
-	r.do(admin, "POST", at+"/publish", `{"rev":1}`, 502)
+	if e := r.do(admin, "POST", at+"/publish", `{"rev":1}`, 502)["error"]; e != "unclear" {
+		t.Error(e)
+	}
 	*before = nil
 	if now.m.Tools[0].Description != "two" {
 		t.Fatal("the test needs the gateway to have published")
@@ -241,4 +243,32 @@ func TestDraftInput(t *testing.T) {
 		t.Errorf("%d changes, first %v", len(list), first)
 	}
 	r.do(admin, "GET", "/api/games/city/changes/nope", "", 404)
+}
+
+// Each draft is a whole document, so one person cannot fill the database with them in no time.
+func TestTooManyDrafts(t *testing.T) {
+	r, admin := gatewayRig(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.Method != http.MethodPost {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = w.Write([]byte(`{"tools":1,"sha256":"new","manifest":{"version":1}}`))
+	})
+	eve := r.join(admin, "eve", `{"city":"team_lead"}`)
+	const changes = "/api/games/city/changes"
+	id := r.do(eve, "POST", changes, draft("{}", 1, 0), 201)["id"].(string)
+	for rev := range 119 {
+		r.do(eve, "PUT", changes+"/"+id, draft("{}", 1, rev+1), 200)
+	}
+	for _, method := range []string{"PUT", "DELETE"} {
+		if e := r.do(eve, method, changes+"/"+id, draft("{}", 1, 120), 429)["error"]; e != "too_many_drafts" {
+			t.Error(e)
+		}
+	}
+	r.do(eve, "POST", changes, draft("{}", 1, 0), 429)
+	r.do(eve, "PUT", "/api/games/city/switches", `{"stop":true}`, 204)
+	r.do(admin, "POST", changes, draft("{}", 1, 0), 201)
+	r.now = r.now.Add(time.Hour)
+	eve, _ = r.signIn("eve", "")
+	r.do(eve, "POST", changes, draft("{}", 1, 0), 201)
 }

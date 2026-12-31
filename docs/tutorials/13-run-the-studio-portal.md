@@ -23,7 +23,7 @@ a demo: every key in it is public.
 
 ## 2. Become the first admin
 
-Open <http://127.0.0.1:18091/login?invite=demo-setup-code-0123456789>.
+Open <http://127.0.0.1:18091/#/join/demo-setup-code-0123456789>.
 
 1. Enter your email address and a password of at least 12 characters.
 2. Scan the code with your authenticator app, and type the six digits that it shows.

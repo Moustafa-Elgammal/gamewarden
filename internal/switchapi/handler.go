@@ -158,12 +158,15 @@ func (h *handler) set(w http.ResponseWriter, r *http.Request, on bool) {
 		return
 	}
 	sw := policy.Switch{Tenant: h.tenant, Tool: req.Tool, Player: req.Player}
-	if err := h.sb.SetSwitch(r.Context(), sw, on); err != nil {
+	// It finishes although the caller leaves: a change without its audit event would be worse.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+	defer cancel()
+	if err := h.sb.SetSwitch(ctx, sw, on); err != nil {
 		slog.Error("kill switch store failed", "actor", actor, "on", on, "err", err)
 		fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 		return
 	}
-	h.record(r.Context(), actor, sw, on, req.Reason)
+	h.record(ctx, actor, sw, on, req.Reason)
 	reply(w, http.StatusOK, map[string]any{"switch": sw, "on": on})
 }
 

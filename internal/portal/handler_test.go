@@ -20,7 +20,10 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
-const setupCode = "a-setup-code-for-the-tests"
+const (
+	setupCode = "a-setup-code-for-the-tests"
+	idp       = "https://idp.example"
+)
 
 // fakeSignIn plays the identity provider: the callback's ?as= names the person.
 type fakeSignIn struct{ payload map[string]string }
@@ -35,7 +38,7 @@ func (f *fakeSignIn) Complete(_ context.Context, _ http.ResponseWriter, r *http.
 	if as == "" {
 		return oidc.Result{}, oidc.ErrDenied
 	}
-	return oidc.Result{Player: as + "@example.com", Issuer: "https://idp.example", Subject: as, Payload: f.payload}, nil
+	return oidc.Result{Player: as + "@example.com", Issuer: idp, Subject: as, Payload: f.payload}, nil
 }
 
 type rig struct {
@@ -43,6 +46,7 @@ type rig struct {
 	h     http.Handler
 	store *portal.Memory
 	now   time.Time
+	leave func() // runs when the store has done a change, before it says so
 }
 
 func newRig(t *testing.T) *rig {
@@ -53,7 +57,7 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	now := func() time.Time { return r.now }
-	r.h = portal.Handler(portal.Config{Store: r.store, SignIn: &fakeSignIn{}, Vault: v, Gateways: portal.NewGateways(v, now),
+	r.h = portal.Handler(portal.Config{Store: leaving{r.store, r}, SignIn: &fakeSignIn{}, Issuer: idp, Vault: v, Gateways: portal.NewGateways(v, now),
 		PublicURL: "https://portal.example", SetupCode: setupCode, Web: fstest.MapFS{"index.html": {Data: []byte("<p>page")}, "assets/a-1.js": {Data: []byte("1")}}, AllowHTTPGateway: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now})
 	return r
 }
@@ -61,7 +65,11 @@ func newRig(t *testing.T) *rig {
 // signIn returns the session cookie, or nil and the error code shown to the person.
 func (r *rig) signIn(as, invite string) (*http.Cookie, string) {
 	r.t.Helper()
-	r.h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/login?invite="+url.QueryEscape(invite), nil))
+	if invite == "" {
+		r.h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/login", nil))
+	} else if to := r.do(nil, "POST", "/api/signin", `{"invite":"`+invite+`"}`, 200)["url"]; to != idp+"/auth" {
+		r.t.Fatalf("sent to %v", to)
+	}
 	w := httptest.NewRecorder()
 	r.h.ServeHTTP(w, httptest.NewRequest("GET", portal.CallbackPath+"?as="+as, nil))
 	to, _ := url.Parse(w.Header().Get("Location"))
@@ -98,10 +106,8 @@ func (r *rig) do(c *http.Cookie, method, path, body string, want int) map[string
 func (r *rig) invite(admin *http.Cookie, access string) string {
 	r.t.Helper()
 	link := r.do(admin, "POST", "/api/invites", `{"access":`+access+`}`, 201)["link"].(string)
-	_, code, ok := strings.Cut(link, "https://portal.example/login?invite=")
-	if !ok {
-		_, code, ok = strings.Cut(link, "https://portal.example/#/join/") // with local accounts
-	}
+	// In the fragment, which a browser never sends. An address with the code would be in access logs.
+	_, code, ok := strings.Cut(link, "https://portal.example/#/join/")
 	if !ok {
 		r.t.Fatalf("link %q", link)
 	}
@@ -255,6 +261,9 @@ func TestBadInput(t *testing.T) {
 		{"POST", "/api/games", game("*", "https://x.example")},
 		{"POST", "/api/games", game("x", "ftp://x.example")},
 		{"POST", "/api/games", game("x", "https://user:pw@x.example")},
+		{"POST", "/api/games", game("x", "https://x.example/path")},
+		{"POST", "/api/games", `{"id":"x","name":"a\u0000b","url":"https://x.example","key_id":"k","admin_key":"k"}`},
+		{"POST", "/api/invites", `{"access":{"city\u0000":"viewer"}}`},
 		{"POST", "/api/games", `{"id":"x","name":"X","url":"https://x.example","key_id":"k"}`},
 		{"POST", "/api/games", `{"unknown":1}`},
 		{"PUT", "/api/games/city", game("other", "https://x.example")},
@@ -278,14 +287,14 @@ func TestGatewayStatusAndKeys(t *testing.T) {
 		switch {
 		case err != nil:
 			w.WriteHeader(http.StatusUnauthorized)
-		case r.URL.Path == "/moved/v1/studio/manifest":
-			http.Redirect(w, r, "/v1/studio/manifest", http.StatusFound)
 		default:
 			actor = who
 			_, _ = w.Write([]byte(`{"version":{"id":7},"manifest":{}}`))
 		}
 	}))
 	defer gw.Close()
+	moved := httptest.NewServer(http.RedirectHandler(gw.URL+"/v1/studio/manifest", http.StatusFound))
+	defer moved.Close()
 	r := newRig(t)
 	admin, _ := r.signIn("ada", setupCode)
 	r.do(admin, "POST", "/api/games", game("city", gw.URL), 201)
@@ -305,8 +314,8 @@ func TestGatewayStatusAndKeys(t *testing.T) {
 		t.Errorf("gone %q", got)
 	}
 	// An update without a key keeps it. A redirect is not followed.
-	r.do(admin, "PUT", "/api/games/city", `{"name":"City","url":"`+gw.URL+`/moved","key_id":"admin-1"}`, 400) // the key could be used through another host
-	r.do(admin, "PUT", "/api/games/city", `{"name":"City","url":"`+gw.URL+`/moved","key_id":"admin-1","admin_key":"key-of-city"}`, 200)
+	r.do(admin, "PUT", "/api/games/city", `{"name":"City","url":"`+moved.URL+`","key_id":"admin-1"}`, 400) // the key could be used through another host
+	r.do(admin, "PUT", "/api/games/city", `{"name":"City","url":"`+moved.URL+`","key_id":"admin-1","admin_key":"key-of-city"}`, 200)
 	if got := state("city"); got != "unexpected" {
 		t.Errorf("redirecting gateway %q", got)
 	}
@@ -359,6 +368,101 @@ func TestPages(t *testing.T) {
 		}
 		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
 			t.Errorf("%s: policy %q", tc.path, csp)
+		}
+	}
+}
+
+// The database takes no NUL and no broken text. Such a request is the sender's mistake, not ours.
+func TestControlCharacters(t *testing.T) {
+	r, admin, _, _, _ := toolRig(t)
+	for call, want := range map[string]int{
+		"GET /api/games/a%00b/status":                     404,
+		"GET /api/games/a%ffb/status":                     404,
+		"GET /api/games/city/changes/a%0ab":               404,
+		"PUT /api/staff/%00":                              404,
+		"DELETE /api/roles/%1b":                           404,
+		"GET /api/games/city/read/activity?player=%00":    400,
+		"GET /api/games/city/read/activity?tool=%c3%28":   400,
+		"DELETE /api/games/city/agents/g?player=a%0d%0ab": 400,
+		"GET /api/log?%00=1":                              400,
+		"GET /api/log?a=%zz":                              400,
+	} {
+		method, path, _ := strings.Cut(call, " ")
+		r.do(admin, method, path, "", want)
+	}
+	// Some providers send line breaks in their error text.
+	w := httptest.NewRecorder()
+	r.h.ServeHTTP(w, httptest.NewRequest("GET", portal.CallbackPath+"?error=access_denied&error_description=a%0D%0Ab", nil))
+	if w.Header().Get("Location") != "/?error=sign_in_failed" {
+		t.Errorf("callback: %d %v", w.Code, w.Header())
+	}
+	r, admin = gatewayRig(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }) // one that takes everything
+	r.do(admin, "PUT", "/api/games/city/switches", `{"stop":true,"tool":"get_state","reason":"a\u0000b\r\nc \u202Etxt"}`, 204)
+	if e := r.do(admin, "GET", "/api/log", "", 200)["entries"].([]any)[0].(map[string]any); e["detail"] != "tool get_state: a b  c  txt" {
+		t.Errorf("log: %q", e["detail"])
+	}
+}
+
+func TestGatewayAddresses(t *testing.T) {
+	for raw, ok := range map[string]bool{
+		"https://gw.example": true, "https://gw.example/": true, "https://gw.example:8443": true, "https://[::1]:1": true, "http://gw:8080": true,
+		"": false, "gw.example": false, "https://": false, "https://:8080": false, "ftp://gw.example": false, "https:gw.example": false,
+		"https://a:b@gw.example": false, "https://a@gw.example": false, "https://gw.example/path": false, "https://gw.example//": false,
+		// These would swallow the path that the portal adds.
+		"https://gw.example?": false, "https://gw.example/?": false, "https://gw.example?a=b": false, "https://gw.example#": false, "https://gw.example/#": false, "https://gw.example#a": false,
+		"https://gw.example\n": false, "https://gw .example": false, "https://" + strings.Repeat("a", 300): false,
+	} {
+		if err := portal.CheckGatewayURL(raw, true); (err == nil) != ok {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+	if portal.CheckGatewayURL("http://gw:8080", false) == nil {
+		t.Error("http without the flag")
+	}
+}
+
+// A gateway can answer with anything. What the pages show must have the shape they expect.
+func TestStatusHasAFixedShape(t *testing.T) {
+	answer := ""
+	r, admin := gatewayRig(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(answer)) })
+	for in, want := range map[string]string{
+		`{"version":{"id":7,"tools":2,"sha256":"ab","actor":{"x":1}}}`:    "ok",
+		`{"version":{"id":{"a":1},"tools":2}}`:                            "unexpected",
+		`{"version":{"id":7,"tools":{"a":1}}}`:                            "unexpected",
+		`{"version":{"id":7,"sha256":"` + strings.Repeat("a", 65) + `"}}`: "unexpected",
+		`{"version":{"id":-7}}`:                                           "unexpected",
+		`{"version":[]}`:                                                  "unexpected",
+		`{}`:                                                              "unexpected",
+		`null`:                                                            "unexpected",
+		`<html>`:                                                          "unexpected",
+		`{"version":{"id":7}}` + strings.Repeat(" ", 5<<20): "unexpected",
+	} {
+		answer = in
+		got := r.do(admin, "GET", "/api/games/city/status", "", 200)
+		v, _ := got["manifest_version"].(map[string]any)
+		if got["state"] != want || (want == "ok") != (v != nil) || (v != nil && (len(v) != 3 || v["id"] != 7.0 || v["tools"] != 2.0)) {
+			t.Errorf("%.80s: %v", in, got)
+		}
+	}
+}
+
+// Somebody who is not signed in can make the portal take in very little.
+func TestStrangersSendLittle(t *testing.T) {
+	r := localRig(t)
+	large := strings.Repeat(" ", 70<<10)
+	for _, call := range []string{"POST /api/games", "PUT /api/local/password", "PUT /api/games/city/switches", "POST /api/games/city/changes", "PUT /api/staff/x"} {
+		method, path, _ := strings.Cut(call, " ")
+		body, w := strings.NewReader(large), httptest.NewRecorder()
+		r.h.ServeHTTP(w, httptest.NewRequest(method, path, body))
+		if read := len(large) - body.Len(); w.Code != 401 || read > 8<<10 {
+			t.Errorf("%s: %d after %d bytes", call, w.Code, read)
+		}
+	}
+	for _, path := range []string{"/api/signin", "/api/local/setup", "/api/local/join", "/api/local/reset", "/api/local/login"} {
+		body, w := strings.NewReader(large+"{}"), httptest.NewRecorder()
+		r.h.ServeHTTP(w, httptest.NewRequest("POST", path, body))
+		if read := len(large) + 2 - body.Len(); w.Code != 400 || read > 9<<10 {
+			t.Errorf("%s: %d after %d bytes", path, w.Code, read)
 		}
 	}
 }

@@ -39,6 +39,7 @@ func (s *server) onLocal(next http.HandlerFunc) http.HandlerFunc {
 			fail(w, http.StatusNotFound, "not_found")
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxForm)
 		next(w, r)
 	}
 }
@@ -153,6 +154,8 @@ func (s *server) localJoin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	r, done := lasting(r)
+	defer done()
 	who := Identity{Issuer: LocalIssuer, Subject: email, Login: email}
 	var p Staff
 	var err error
@@ -199,6 +202,8 @@ func (s *server) localReset(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	r, done := lasting(r)
+	defer done()
 	p, err := s.Store.UseReset(r.Context(), Hash(in.Code), cred, s.Now())
 	if errors.Is(err, ErrNotFound) {
 		fail(w, http.StatusForbidden, "link_invalid")
@@ -302,6 +307,8 @@ func (s *server) localLogin(w http.ResponseWriter, r *http.Request) {
 		s.proveErr(w, err)
 		return
 	}
+	r, done := lasting(r)
+	defer done()
 	token, session := s.newSession(l.ID)
 	if err := s.Store.FinishLogin(r.Context(), proof, session); err != nil {
 		s.proveErr(w, err)
@@ -344,6 +351,8 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request, who Staf
 		s.proveErr(w, err)
 		return
 	}
+	r, done := lasting(r)
+	defer done()
 	keep := ""
 	if c, err := r.Cookie(s.cookie("", 0).Name); err == nil {
 		keep = Hash(c.Value)
