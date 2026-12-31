@@ -88,7 +88,10 @@ type Code struct {
 	Scope       Scope
 	Tenant      string
 	Player      string
-	Expires     time.Time
+	// GrantID is the grant the code gives tokens for. v0.5.1 and earlier leave it empty; such a code
+	// belongs to the active grant of its tenant, player, client and resource.
+	GrantID string
+	Expires time.Time
 }
 
 // Errors returned by stores.
@@ -123,8 +126,9 @@ type Store interface {
 	Client(ctx context.Context, id string) (Client, error)
 
 	PutCode(ctx context.Context, c Code) error
-	// TakeCode returns the code and marks it used. A second take, an unknown hash and
-	// an expired code are all ErrNotFound. Exactly one concurrent caller wins.
+	// TakeCode returns the code and marks it used. GrantID is always set and Scope is the present
+	// scope of that grant. A second take, an unknown hash, an expired code and a code whose grant
+	// is not active any more are all ErrNotFound. Exactly one concurrent caller wins.
 	TakeCode(ctx context.Context, hash string) (Code, error)
 
 	// UpsertGrant returns the active grant for (tenant, player, client, resource),

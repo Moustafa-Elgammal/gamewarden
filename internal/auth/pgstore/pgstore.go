@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS oauth_codes (
   expires      timestamptz NOT NULL,
   used         boolean NOT NULL DEFAULT false
 );
+ALTER TABLE oauth_codes ADD COLUMN IF NOT EXISTS grant_id text; -- null in codes made by v0.5.1
 CREATE TABLE IF NOT EXISTS oauth_grants (
   id         text PRIMARY KEY,
   tenant     text NOT NULL,
@@ -278,26 +279,31 @@ func (s *Store) Client(ctx context.Context, id string) (auth.Client, error) {
 // PutCode implements auth.Store.
 func (s *Store) PutCode(ctx context.Context, c auth.Code) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO oauth_codes
-		(hash, client_id, redirect_uri, challenge, resource, scope, tenant, player, expires)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		(hash, client_id, redirect_uri, challenge, resource, scope, tenant, player, expires, grant_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''))
 		ON CONFLICT (hash) DO UPDATE SET client_id = EXCLUDED.client_id, redirect_uri = EXCLUDED.redirect_uri,
 		  challenge = EXCLUDED.challenge, resource = EXCLUDED.resource, scope = EXCLUDED.scope,
-		  tenant = EXCLUDED.tenant, player = EXCLUDED.player, expires = EXCLUDED.expires, used = false`,
-		c.Hash, c.ClientID, c.RedirectURI, c.Challenge, c.Resource, string(c.Scope), c.Tenant, c.Player, c.Expires)
+		  tenant = EXCLUDED.tenant, player = EXCLUDED.player, expires = EXCLUDED.expires,
+		  grant_id = EXCLUDED.grant_id, used = false`,
+		c.Hash, c.ClientID, c.RedirectURI, c.Challenge, c.Resource, string(c.Scope), c.Tenant, c.Player, c.Expires, c.GrantID)
 	if err != nil {
 		return fmt.Errorf("auth pgstore: put code: %w", err)
 	}
 	return nil
 }
 
-// TakeCode implements auth.Store.
+// TakeCode implements auth.Store. A code is only worth something while its grant is active. When a
+// revocation commits at the same moment, the tokens still belong to the revoked grant and never work.
 func (s *Store) TakeCode(ctx context.Context, hash string) (auth.Code, error) {
 	c := auth.Code{Hash: hash}
 	var scope string
-	err := s.db.QueryRow(ctx, `UPDATE oauth_codes SET used = true
-		WHERE hash = $1 AND NOT used AND expires > $2
-		RETURNING client_id, redirect_uri, challenge, resource, scope, tenant, player, expires`,
-		hash, s.now()).Scan(&c.ClientID, &c.RedirectURI, &c.Challenge, &c.Resource, &scope, &c.Tenant, &c.Player, &c.Expires)
+	err := s.db.QueryRow(ctx, `UPDATE oauth_codes c SET used = true
+		FROM oauth_grants g
+		WHERE c.hash = $1 AND NOT c.used AND c.expires > $2
+		  AND g.revoked_at IS NULL AND (g.id = c.grant_id OR (c.grant_id IS NULL
+		    AND g.tenant = c.tenant AND g.player = c.player AND g.client_id = c.client_id AND g.resource = c.resource))
+		RETURNING c.client_id, c.redirect_uri, c.challenge, c.resource, g.scope, c.tenant, c.player, c.expires, g.id`,
+		hash, s.now()).Scan(&c.ClientID, &c.RedirectURI, &c.Challenge, &c.Resource, &scope, &c.Tenant, &c.Player, &c.Expires, &c.GrantID)
 	if err != nil {
 		return auth.Code{}, notFound(err, "take code")
 	}

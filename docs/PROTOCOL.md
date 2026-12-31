@@ -153,8 +153,8 @@ empty if the client is gone.
 {"grants":[{"id":"9f2c...","client_id":"c1","client_name":"Claude on the laptop","scope":"operator","resource":"https://gw.example/mcp","created_at":"2026-01-02T03:04:05Z"}]}
 ```
 
-`DELETE /v1/studio/grants/{id}` revokes one grant and every token of it, effective on the
-next token lookup. It returns `204`. A grant that does not exist, is already revoked or
+`DELETE /v1/studio/grants/{id}` revokes one grant, every token of it and every
+authorization code nobody has redeemed yet, effective on the next lookup. It returns `204`. A grant that does not exist, is already revoked or
 belongs to another player gives the same `404 {"error":"not_found"}`, so ids cannot be probed.
 
 `DELETE /v1/studio/grants` revokes all of the player's grants (a "log out all agents"

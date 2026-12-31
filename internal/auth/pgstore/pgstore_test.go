@@ -356,3 +356,40 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 	_, err = s.Prune(ctx)
 	real("Prune", err)
 }
+
+// A database made by v0.5.1 has no grant_id. Migrate adds it, and a code that a v0.5.1 replica writes
+// during a rolling upgrade works while the grant of its consent is active.
+func TestCodesOfTheEarlierVersion(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	s := testStore(t, func() time.Time { return now })
+	if _, err := s.db.Exec(ctx, `ALTER TABLE oauth_codes DROP COLUMN grant_id`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.UpsertGrant(ctx, auth.Grant{Tenant: "t", Player: "alice", ClientID: "c1", Resource: "r", Scope: auth.ScopeCoach})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(hash string) {
+		t.Helper()
+		if _, err := s.db.Exec(ctx, `INSERT INTO oauth_codes
+			(hash, client_id, redirect_uri, challenge, resource, scope, tenant, player, expires)
+			VALUES ($1, 'c1', 'http://127.0.0.1/cb', 'chal', 'r', 'coach', 't', 'alice', $2)`, hash, now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("before")
+	insert("after")
+	if c, err := s.TakeCode(ctx, "before"); err != nil || c.GrantID != g.ID {
+		t.Fatalf("take = %+v, %v", c, err)
+	}
+	if err := s.RevokeGrant(ctx, "t", "alice", g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TakeCode(ctx, "after"); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("a code of a revoked grant: %v", err)
+	}
+}

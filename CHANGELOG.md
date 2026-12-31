@@ -65,6 +65,10 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   Upgrade soon when players reach yours without a proxy that limits headers and connections.
 - Holders of the admin key can no longer stop the gateway with a small YAML manifest, or keep others from
   the kill switch and slow down players' calls by reading too much.
+- Revoking a grant, by a player, the studio, staff or a back-channel logout, also ends authorization codes
+  that the agent has not redeemed yet. A code no longer makes or changes a grant. The table `oauth_codes`
+  gets a column `grant_id` at start. Until every replica is upgraded, a code redeemed at an old replica still
+  follows the old rule.
 
 ### Fixed
 

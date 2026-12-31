@@ -38,7 +38,8 @@ A grant is one linked agent for one player. Your game can show the list and let 
 remove agents, using studio-signed endpoints:
 
 - `GET /v1/studio/grants` lists the player's active grants.
-- `DELETE /v1/studio/grants/{id}` revokes one grant and every token it holds.
+- `DELETE /v1/studio/grants/{id}` revokes one grant, every token it holds and any code the agent
+  has not redeemed yet.
 - `DELETE /v1/studio/grants` revokes all of the player's grants ("log out all agents").
 
 Revocation takes effect on the agent's next request, because every request looks the token up.

@@ -146,7 +146,7 @@ func (s *Server) grantAndCode(ctx context.Context, req *authzRequest, tenant, pl
 	plain, hash := NewToken()
 	if err := s.cfg.Store.PutCode(ctx, Code{
 		Hash: hash, ClientID: req.client.ID, RedirectURI: req.redirectURI, Challenge: req.challenge,
-		Resource: req.resource, Scope: g.Scope, Tenant: tenant, Player: player, Expires: s.cfg.Now().Add(CodeTTL),
+		Resource: req.resource, Scope: g.Scope, Tenant: tenant, Player: player, GrantID: g.ID, Expires: s.cfg.Now().Add(CodeTTL),
 	}); err != nil {
 		return "", err
 	}

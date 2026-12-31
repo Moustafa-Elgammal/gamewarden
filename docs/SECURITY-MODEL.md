@@ -50,6 +50,8 @@ header-trusting dev API is not mounted.
 
 - Tokens are opaque and stored as SHA-256. Access tokens last 15 minutes, refresh tokens rotate, and
   replaying a rotated refresh token revokes the whole grant.
+- An authorization code belongs to the grant of the consent and never makes a new one. When the grant is
+  revoked, a code that was not redeemed yet is worth nothing.
 - PKCE S256 is mandatory. Codes are single use, last 60 seconds, and are bound to client,
   redirect URI and challenge. A failed exchange still burns the code.
 - Audience binding: `resource` must equal the gateway's MCP URL at authorize and token time, and

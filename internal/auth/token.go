@@ -36,8 +36,12 @@ func (s *Server) codeGrant(w http.ResponseWriter, r *http.Request) {
 	f := r.PostForm
 	// The code is consumed first, so a failed attempt cannot be retried with other parameters.
 	code, err := s.cfg.Store.TakeCode(r.Context(), HashToken(f.Get("code")))
-	if err != nil {
-		oauthError(w, http.StatusBadRequest, "invalid_grant", "the code is invalid, expired or already used")
+	switch {
+	case errors.Is(err, ErrNotFound):
+		oauthError(w, http.StatusBadRequest, "invalid_grant", "the code is invalid, expired, revoked or already used")
+		return
+	case err != nil:
+		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "try again later")
 		return
 	}
 	switch {
@@ -54,12 +58,9 @@ func (s *Server) codeGrant(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusBadRequest, "invalid_target", "resource differs from the authorization request")
 		return
 	}
-	g, err := s.cfg.Store.UpsertGrant(r.Context(), Grant{Tenant: code.Tenant, Player: code.Player, ClientID: code.ClientID, Resource: code.Resource, Scope: code.Scope.Cap(s.cfg.MaxScope)})
-	if err != nil {
-		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "try again later")
-		return
-	}
-	s.issue(w, r, g, "")
+	// The tokens belong to the grant of the consent. A code never makes or changes a grant, so it cannot
+	// bring back one that was revoked, also when that happens between the check and this line.
+	s.issue(w, r, Grant{ID: code.GrantID, Scope: code.Scope}, "")
 }
 
 func (s *Server) refreshGrant(w http.ResponseWriter, r *http.Request) {
