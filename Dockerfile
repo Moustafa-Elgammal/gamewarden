@@ -4,7 +4,7 @@
 FROM golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 AS golangci-lint
 
 # ---- dev: toolchain for tests, lint and vulnerability checks (needs gcc for -race) ----
-FROM golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS dev
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS dev
 COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 COPY tools/go.mod tools/go.sum /tools/
 RUN cd /tools && go install golang.org/x/vuln/cmd/govulncheck
@@ -36,7 +36,7 @@ RUN apk add --no-cache bash curl openssl coreutils \
 CMD ["bash"]
 
 # ---- build: static binaries ----
-FROM golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS build
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum* ./
