@@ -54,6 +54,13 @@ COPY --from=build /out/gwbridge /gwbridge
 USER nonroot
 ENTRYPOINT ["/gwbridge"]
 
+# ---- studio portal (staff sign-in, holds the games' admin keys: private network only) ----
+FROM gcr.io/distroless/static-debian12:nonroot AS portal
+COPY --from=build /out/portal /portal
+USER nonroot
+EXPOSE 8090
+ENTRYPOINT ["/portal"]
+
 # ---- example fake backend runtime ----
 FROM gcr.io/distroless/static-debian12:nonroot AS city-backend
 COPY --from=build /out/backend /backend

@@ -9,6 +9,10 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Studio portal, server side (`cmd/portal`, not in releases yet): staff sign in through the studio's
+  identity provider, join by invite link, and have a role per game. It keeps each game's gateway
+  address and encrypted admin key, checks the connection, and logs staff actions. Try it with
+  `examples/portal`. Its web pages come next.
 - Endpoints for a studio's staff, signed with the admin key, the groundwork for the studio portal:
   list and revoke the linked agents of any player, recently active players, connected game clients,
   and calls per tool (`/v1/studio/admin/*`). Also `GET /v1/studio/manifest/versions/{id}` to read any

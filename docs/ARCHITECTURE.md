@@ -92,6 +92,17 @@ Results, including `isError` denials, pass through unchanged. A transport failur
 error so the stdio session survives; a local cancel cancels the upstream call. It makes no
 policy decisions and never logs to stdout.
 
+## Studio portal
+
+`cmd/portal` (package `internal/portal`) is a separate service for a studio's staff, with its own
+Postgres database. A person signs in at the studio's identity provider and is matched by issuer and
+subject, never by email. New people join with a one-time invite link. Each has a role per game, or
+for all games (`*`); managing staff and games needs the role for all games.
+
+The portal stores each game's gateway address and admin key, the key encrypted. The browser never
+gets a key: the portal checks the role, then signs the call to that game's gateway in the person's
+name. `examples/portal` runs it with two games. The web pages are not built yet.
+
 ## Integration levels
 
 | Level | Studio effort | How |

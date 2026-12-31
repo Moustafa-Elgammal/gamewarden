@@ -87,6 +87,34 @@ The stdio to streamable HTTP bridge for desktop MCP clients. It has no environme
 | `--url` | string | none | upstream MCP endpoint, for example http://127.0.0.1:8080/mcp (required) |
 | `--version` | bool | false | print the version and exit |
 
+## portal
+
+The studio portal. It has its own Postgres database.
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| `--addr` | string | `127.0.0.1:8090` | listen address |
+| `--allow-http-gateways` | bool | false | allow http addresses for gateways on a private network |
+| `--oidc-algs` | string | `RS256,ES256` | accepted ID token signature algorithms |
+| `--oidc-allow-insecure-http` | bool | false | allow http for a loopback identity provider and callback; dev only |
+| `--oidc-client-id` | string | none | client id registered at the identity provider |
+| `--oidc-issuer` | string | none | issuer URL of the studio's identity provider |
+| `--oidc-login-claim` | string | `email` | ID token claim shown as the person's name; accounts are matched by issuer and subject, never by this |
+| `--oidc-public-client` | bool | false | the client is registered without a secret |
+| `--oidc-scopes` | string | `openid email` | scopes to request |
+| `--public-url` | string | none | address staff open in the browser, https in production |
+| `--startup-wait` | duration | 30s | how long to retry Postgres at startup |
+| `--version` | bool | false | print the version and exit |
+
+Environment variables:
+
+| Variable | Meaning |
+|---|---|
+| `GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET` | Client secret registered at the identity provider. Leave it out only with `--oidc-public-client`. |
+| `GAMEWARDEN_PORTAL_POSTGRES_URL` | Required. The portal's own database. |
+| `GAMEWARDEN_PORTAL_SECRET` | Required, at least 32 random bytes. Encrypts the games' admin keys in the database and the sign-in cookie. Keep a copy: without it every game's key must be entered again. |
+| `GAMEWARDEN_PORTAL_SETUP_CODE` | Makes the first person who opens `/login?invite=CODE` and signs in an admin. Works only while there is no staff. At least 24 characters. Remove it afterwards. |
+
 ## gwctl
 
 The developer CLI. It has subcommands and no flags.

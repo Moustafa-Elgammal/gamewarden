@@ -1,0 +1,29 @@
+name: portal
+
+# Runs the studio portal against a real identity provider and two real gateways.
+on:
+  pull_request:
+    paths:
+      - "cmd/portal/**"
+      - "internal/**"
+      - "examples/portal/**"
+      - "Dockerfile"
+      - "go.mod"
+      - ".github/workflows/portal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  end-to-end:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Two people, two games
+        run: examples/portal/check.sh
