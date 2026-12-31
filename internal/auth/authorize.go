@@ -265,6 +265,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, req 
 		}
 	}
 	securityHeaders(w, req.redirectURI, extra...)
+	// With no-referrer a browser sends "Origin: null" with the form, and one that knows no Sec-Fetch-Site
+	// (or is on plain http) would be refused by ownPage. Other sites still see no referrer.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = consentTmpl.Execute(w, map[string]any{

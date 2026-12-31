@@ -69,6 +69,14 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   that the agent has not redeemed yet. A code no longer makes or changes a grant. The table `oauth_codes`
   gets a column `grant_id` at start. Until every replica is upgraded, a code redeemed at an old replica still
   follows the old rule.
+- A browser can send the consent form only from the consent page. A form that another site sends to
+  `/authorize` or `/authorize/oidc` gets `403`. Programs, the token and registration endpoints, the sign-in
+  callback and back-channel logout are not affected. Behind a proxy, `--public-url` must be the address
+  players see.
+- The limits per client address count an IPv6 address as its /64 network. Players behind one IPv6 network
+  now share a budget, as they do behind one IPv4 address. **If you use `--client-ip-header`, check that your
+  proxy replaces the header.** The nginx example appended to it, and now sets it to the address of the
+  connection.
 
 ### Fixed
 

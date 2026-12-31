@@ -62,7 +62,9 @@ header-trusting dev API is not mounted.
   with `state` and `iss` (RFC 9207, mix-up defence).
 - Consent page: the client name is HTML escaped, the page sets `X-Frame-Options: DENY`,
   `frame-ancestors 'none'`, a CSP with no scripts, `form-action` limited to the page and the
-  client's redirect origin, `no-store` and `no-referrer`. A missing or unknown decision is a denial.
+  client's redirect origin, `no-store` and a `same-origin` referrer policy. A missing or unknown
+  decision is a denial. A browser can send the form only from this page: the two form posts
+  (`/authorize` and `/authorize/oidc`) answer `403` when `Sec-Fetch-Site` or `Origin` names another site.
 - Link tickets (`XXXX-XXXX`, 40 bits, 5 minutes, single use) are minted by the studio backend
   with a signed request (`agentsig`, replays refused). Guessing is limited to 10 attempts a minute
   per address, and every failure looks the same.

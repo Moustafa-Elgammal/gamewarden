@@ -131,16 +131,34 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /register", cors("Retry-After", http.HandlerFunc(s.register)))
 	mux.Handle("OPTIONS /register", preflight("POST", "Content-Type"))
 	mux.HandleFunc("GET /authorize", s.authorizeForm)
-	mux.HandleFunc("POST /authorize", s.authorizeSubmit)
+	mux.Handle("POST /authorize", s.ownPage(s.authorizeSubmit))
 	// Always registered, so the route list is the same for every configuration. Without an OIDC
 	// flow both answer 404 (see oidcEnabled).
-	mux.HandleFunc("POST /authorize/oidc", s.oidcStart)
+	mux.Handle("POST /authorize/oidc", s.ownPage(s.oidcStart))
 	mux.HandleFunc("GET /authorize/oidc/callback", s.oidcCallback)
 	mux.HandleFunc("POST /authorize/oidc/backchannel-logout", s.oidcBackchannelLogout) // OIDCBackchannelLogoutPath
 	mux.Handle("POST /token", cors("", http.HandlerFunc(s.token)))
 	mux.Handle("OPTIONS /token", preflight("POST", "Content-Type"))
 	mux.HandleFunc("POST /v1/studio/link-tickets", s.mintTicket)
 	return mux
+}
+
+// ownPage lets a browser send the consent form only from the consent page. Without it any web page could
+// send the form for a player who never saw it, and a provider with a live session signs in silently.
+// It stands in front of the two form posts only. The other endpoints are for programs (token,
+// registration, logout) or are reached from the identity provider (callback) and check their callers
+// in their own ways. A request without Sec-Fetch-Site and Origin does not come from a browser and passes.
+func (s *Server) ownPage(next http.HandlerFunc) http.Handler {
+	c := http.NewCrossOriginProtection()
+	// The public address, for a proxy in front that changes the Host header.
+	if u, err := url.Parse(s.cfg.Issuer); err == nil && u.Host != "" {
+		_ = c.AddTrustedOrigin(u.Scheme + "://" + u.Host)
+	}
+	c.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		securityHeaders(w, "")
+		http.Error(w, "Cannot continue: this form was sent from another page. Start again from your agent.", http.StatusForbidden)
+	}))
+	return c.Handler(next)
 }
 
 const maxBody = 64 << 10

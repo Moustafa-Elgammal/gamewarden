@@ -406,7 +406,7 @@ func TestConsentPageHeadersAndEscaping(t *testing.T) {
 	if strings.Contains(csp, "script-src") {
 		t.Errorf("no scripts may be allowed: %q", csp)
 	}
-	for k, want := range map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"} {
+	for k, want := range map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"} {
 		if h.Get(k) != want {
 			t.Errorf("%s = %q, want %q", k, h.Get(k), want)
 		}

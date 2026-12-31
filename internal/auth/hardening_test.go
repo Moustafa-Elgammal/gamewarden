@@ -407,3 +407,115 @@ func TestCORSOnRateLimitedAndErrorResponses(t *testing.T) {
 		}
 	}
 }
+
+// Only the consent page may send the consent form from a browser. Everything else the authorization
+// server offers must keep working from other origins and from programs.
+func TestConsentFormOnlyFromTheConsentPage(t *testing.T) {
+	forms := map[string]struct {
+		target string
+		okCode int
+	}{
+		"link code": {"/authorize", http.StatusSeeOther},
+		"sign-in":   {"/authorize/oidc", http.StatusSeeOther},
+	}
+	tests := []struct {
+		name, site, origin, host string
+		ok                       bool
+	}{
+		{name: "same origin", site: "same-origin", origin: testIssuer, ok: true},
+		{name: "same origin, no referrer sent", site: "same-origin", origin: "null", ok: true},
+		{name: "earlier browser, same origin", origin: testIssuer, ok: true},
+		{name: "proxy changes the host", origin: testIssuer, host: "10.0.0.7:8080", ok: true},
+		{name: "not a browser", ok: true},
+		{name: "cross site", site: "cross-site", origin: "https://evil.example"},
+		{name: "cross site without origin", site: "cross-site", origin: "null"},
+		{name: "sibling host", site: "same-site", origin: "https://other.gw.example"},
+		{name: "earlier browser, cross site", origin: "https://evil.example"},
+		{name: "earlier browser, hidden origin", origin: "null"},
+		{name: "same host on plain http", site: "cross-site", origin: "http://gw.example"},
+	}
+	for form, f := range forms {
+		for _, tc := range tests {
+			t.Run(form+"/"+tc.name, func(t *testing.T) {
+				login := &fakeLogin{}
+				e := oidcEnv(t, login, "")
+				id := e.client("A", cb)
+				_, ch := pkce()
+				v := cloneValues(authzParams(id, cb, ch))
+				v.Set("ticket", e.ticket("p1"))
+				v.Set("scope_choice", string(auth.ScopeCoach))
+				v.Set("decision", "allow")
+				r := httptest.NewRequest("POST", testIssuer+f.target, strings.NewReader(v.Encode()))
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				for k, val := range map[string]string{"Sec-Fetch-Site": tc.site, "Origin": tc.origin} {
+					if val != "" {
+						r.Header.Set(k, val)
+					}
+				}
+				if tc.host != "" {
+					r.Host = tc.host
+				}
+				w := e.do(r)
+				grants, _ := e.store.Grants(context.Background(), "t1", "p1")
+				if tc.ok {
+					if w.Code != f.okCode {
+						t.Fatalf("honest form = %d: %s", w.Code, w.Body)
+					}
+					return
+				}
+				if w.Code != http.StatusForbidden || w.Header().Get("Location") != "" || len(w.Result().Cookies()) != 0 || len(grants) != 0 {
+					t.Fatalf("form of another page = %d, location %q, %d grants", w.Code, w.Header().Get("Location"), len(grants))
+				}
+			})
+		}
+	}
+}
+
+func TestOtherEndpointsAcceptOtherOrigins(t *testing.T) {
+	login := &fakeLogin{}
+	e := oidcEnv(t, login, "")
+	tests := []struct{ method, target, body, contentType string }{
+		{"POST", "/token", "grant_type=refresh_token&refresh_token=x&client_id=y", "application/x-www-form-urlencoded"},
+		{"POST", "/register", `{"client_name":"A","redirect_uris":["https://app.example/cb"]}`, "application/json"},
+		{"GET", "/authorize/oidc/callback?state=x&code=y", "", ""},
+		{"POST", "/authorize/oidc/backchannel-logout", "logout_token=x", "application/x-www-form-urlencoded"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.target, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, testIssuer+tc.target, strings.NewReader(tc.body))
+			r.Header.Set("Content-Type", tc.contentType)
+			r.Header.Set("Origin", "https://idp.example")
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+			if w := e.do(r); w.Code == http.StatusForbidden {
+				t.Fatalf("refused: %s", w.Body)
+			}
+		})
+	}
+}
+
+// Without a proxy the address of the connection counts, by the same rule.
+func TestLimitPerNetworkOfTheConnection(t *testing.T) {
+	tests := []struct {
+		name, first, second string
+		shared              bool
+	}{
+		{"one IPv6 network", "[2001:db8:1:2::1]:1", "[2001:db8:1:2:a:b:c:d]:2", true},
+		{"one link-local network, with zones", "[fe80::1%eth0]:1", "[fe80::2%eth1]:2", true},
+		{"two IPv6 networks", "[2001:db8:1:2::1]:1", "[2001:db8:1:3::1]:1", false},
+		{"IPv4 on a dual stack listener", "[::ffff:203.0.113.1]:1", "203.0.113.1:2", true},
+		{"two IPv4 addresses", "203.0.113.1:1", "203.0.113.2:1", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newHardEnv(t, func(c *auth.ServerConfig) { c.RegisterPerHour = 1 })
+			h := s.Handler()
+			if w := postRegister(h, tc.first, nil, regBody("App", cb)); w.Code != http.StatusCreated {
+				t.Fatalf("first: %d", w.Code)
+			}
+			w := postRegister(h, tc.second, nil, regBody("App", cb))
+			if limited := w.Code == http.StatusTooManyRequests; limited != tc.shared {
+				t.Fatalf("second: %d, shared budget = %v", w.Code, tc.shared)
+			}
+		})
+	}
+}
