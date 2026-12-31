@@ -8,7 +8,8 @@
 # The test set is wider than the Go set on purpose: test/docs and other tests
 # read docs/, README.md, the site's index.mdx and the example manifests, and
 # the guide link checks follow links to the root Markdown files. One test compares
-# the Playwright image in docker-compose.yml with site/audit/package.json.
+# the Playwright image in docker-compose.yml with site/audit/package.json,
+# and deploy/golive reads the chart's values files.
 # When unsure, a path belongs in the set. A job that runs for nothing costs
 # minutes; a job skipped by mistake lets a broken change merge.
 #
@@ -19,7 +20,7 @@
 set -euo pipefail
 
 go_re='(\.go$|^go\.(mod|sum)$|^\.golangci\.yml$|^\.github/workflows/(ci|vuln|codeql)\.yml$|^scripts/ci-changes\.sh$)'
-test_re='(^(internal|cmd|pkg|test|examples|docs)/|^[^/]+\.md$|^Makefile$|^docker-compose\.yml$|^site/audit/package\.json$|^site/src/content/docs/index\.mdx$)'
+test_re='(^(internal|cmd|pkg|test|examples|docs)/|^[^/]+\.md$|^Makefile$|^docker-compose\.yml$|^site/audit/package\.json$|^deploy/helm/gamewarden/(ci/)?[a-z-]*values\.yaml$|^site/src/content/docs/index\.mdx$)'
 
 go=false
 test=false

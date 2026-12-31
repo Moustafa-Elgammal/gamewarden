@@ -1,4 +1,4 @@
-.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-dashes docs-quality
+.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check golive-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-dashes docs-quality
 
 all: fmt vet test build
 
@@ -64,8 +64,15 @@ HELM_CHART = /deploy/helm/gamewarden
 helm-check:
 	$(HELM) lint $(HELM_CHART) -f $(HELM_CHART)/ci/default-values.yaml
 	$(HELM) lint $(HELM_CHART) -f $(HELM_CHART)/ci/all-values.yaml
+	$(HELM) lint $(HELM_CHART) -f $(HELM_CHART)/ci/golive-values.yaml
 	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/default-values.yaml > /dev/null
+	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/golive-values.yaml > /dev/null
 	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/all-values.yaml > /dev/null
+
+# Check a values file against docs/guides/go-live-checklist.md: make golive-check VALUES=my-values.yaml
+golive-check:
+	@test -f "$(VALUES)" || { echo "usage: make golive-check VALUES=my-values.yaml"; exit 2; }
+	@docker compose run --rm --no-deps -T dev go run ./deploy/golive deploy/helm/gamewarden/values.yaml - < "$(VALUES)"
 
 deploy-check: helm-check
 	docker compose run --rm promtool check rules /deploy/prometheus/alerts.yaml

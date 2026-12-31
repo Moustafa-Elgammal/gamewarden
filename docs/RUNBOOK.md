@@ -76,6 +76,8 @@ logged; audit stores a hash of arguments.
 
 ## Deploy with Helm
 
+Before players use it, go through the [go-live checklist](guides/go-live-checklist.md).
+
 ```bash
 kubectl create secret generic gamewarden-credentials \
   --from-literal=signing-secret="$(openssl rand -hex 32)" \
@@ -104,6 +106,7 @@ Check the chart without installing it, no host tools needed:
 ```bash
 make helm-check      # helm lint and helm template for the default and the all-options values
 make deploy-check    # helm-check plus promtool on the alert rules and a parse of the dashboard
+make golive-check VALUES=my-values.yaml   # your values file against the go-live checklist
 ```
 
 The dashboard is `deploy/grafana/gamewarden.json` (import it in Grafana) and the alert rules are
