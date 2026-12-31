@@ -162,10 +162,11 @@ mcp "$BUILD"
 The first approval was spent by the call that ran. The same call asks again. An agent cannot
 build ten farms on one tap.
 
-If the backend call fails (the game is down, say), the gateway gives the approval back, so the
-player is not asked twice for something that never happened. That rule is in the code
-(`internal/confirm`) and in its store contract tests (`internal/confirm/confirmtest`). The script does
-not make the backend fail, so it is not run here.
+If the game refuses the call or cannot be reached, the gateway gives the approval back, so the
+player is not asked twice for something that never happened. If the call is cut off after the game may
+have received it, the approval is used up, because the farm may have been built. The
+[protocol](../PROTOCOL.md#when-a-call-counts) lists every case, and `internal/gateway/outcome_test.go`
+tests them. The script does not make the backend fail, so it is not run here.
 
 ## 9. This time alice taps Deny
 

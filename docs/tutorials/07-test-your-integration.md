@@ -200,9 +200,9 @@ ok  	github.com/Moustafa-Elgammal/gamewarden/test/conformance	2.320s
 ```
 
 It drives the example manifest with the official MCP client against a fake backend that verifies
-signatures, and checks rules such as: invalid attempts count against the rate limit, a failed
-backend call releases its reservation and starts no cooldown, the daily cap holds under
-concurrency, players are isolated, audit stores hashes, kill switches work, a confirmed tool needs
+signatures, and checks rules such as: invalid attempts count against the rate limit, a call the
+backend refuses releases its reservation and starts no cooldown, a call that may have happened
+counts, the daily cap holds under concurrency, players are isolated, audit stores hashes, kill switches work, a confirmed tool needs
 the player, and the OAuth flow, refresh rotation and revocation behave. The external checks are
 also run against this in-process gateway, so the checks themselves are tested.
 

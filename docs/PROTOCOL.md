@@ -45,8 +45,32 @@ v1
 - `4xx`: expected rejection. The body text (truncated to 500 characters) becomes the
   message with code `backend_rejected`. Use a short code plus a hint, for example
   `not_enough_coins: need 60, have 20`.
-- `5xx` or timeout: the gateway reports `backend_unavailable` and releases its reservation.
-  Backend details are not shown to the agent.
+- `5xx`, a redirect, a timeout, or an answer that is cut off: the gateway cannot know whether the
+  action happened. It reports `outcome_unknown` and the call counts. Backend details are not shown to
+  the agent. When you know that you did nothing, answer `4xx`.
+
+## When a call counts
+
+A call that counts keeps its daily cap, uses up the player's approval and starts the cooldown. A call
+that does not count gives all three back. The rule: only when it is certain that nothing happened does
+a call not count.
+
+| What happened | Agent sees | Counts |
+|---|---|---|
+| `2xx` with a complete answer, or a relay result with `ok: true` | `ok: true` | yes |
+| `4xx`, also when its text is cut off | `backend_rejected` | no, the game refused |
+| Relay result with `ok: false` | the client's code, or `client_error` | no, the game refused |
+| Relay client not connected, or already busy | `client_offline`, `client_busy` | no, nothing was sent |
+| Name not resolved, connection refused, blocked address, TLS failure, timeout or cancel before there was a connection | `backend_unavailable` | no, nothing was sent |
+| Relay: the player's socket could not be looked up | `backend_unavailable` | no, nothing was sent |
+| Connection cut, timeout or cancel once there was a connection, before or after the request was written | `outcome_unknown` | yes |
+| `2xx` whose answer is cut off | `outcome_unknown` | yes |
+| `5xx` or `3xx` | `outcome_unknown` | yes |
+| Relay: timeout, socket dropped or replaced, `bye` before the answer, frame not written or not passed on in full | `outcome_unknown` | yes |
+| Relay: the agent cancelled | `outcome_unknown` | yes |
+
+A tool in the `read` tier changes nothing. When a read fails in any of the ways that would be unknown
+for an action, the agent sees `backend_unavailable` and nothing counts.
 
 ## Test vector
 

@@ -19,7 +19,7 @@ Common codes: `invalid_arguments` (fix the arguments), `rate_limited` (wait), `c
 `daily_amount_cap` (try later or less), `scope_insufficient` (ask the player for operator
 access), `confirmation_required` (ask the player to approve, then repeat the exact call),
 `switched_off` (do not retry), `backend_unavailable` (nothing changed), `outcome_unknown` (the
-game may or may not have applied the call, check state first).
+game may or may not have applied the call, so it counts: check state first).
 
 ## Local trying: dev auth
 

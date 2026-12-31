@@ -63,7 +63,8 @@ Details worth knowing:
   new approval.
 - It is used once. A second identical call asks again.
 - It expires after 10 minutes.
-- If the call then fails, the approval goes back to the player.
+- If the game refuses the call or cannot be reached, the approval can be used again. If the call is cut
+  off, the game may have acted, so the approval is used up.
 - The gateway stores only a hash of the arguments. Show the player your own description of the
   action, not the hash. The protocol document explains how to match a pending confirmation to
   something you know.

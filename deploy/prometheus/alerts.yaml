@@ -20,12 +20,12 @@ groups:
           description: "Failure share is {{ $value | humanizePercentage }}. Check the backend, Redis and Postgres. See docs/RUNBOOK.md, symptom table."
 
       - alert: GamewardenBackendUnavailable
-        expr: sum(rate(gateway_calls_total{outcome="backend_unavailable"}[5m])) > 0.5
+        expr: sum(rate(gateway_calls_total{outcome=~"backend_unavailable|outcome_unknown"}[5m])) > 0.5
         for: 5m
         labels: { severity: page }
         annotations:
-          summary: "The game backend is refusing or dropping signed calls"
-          description: "backend_unavailable is {{ $value | humanize }} per second. Players see denials, no state changed."
+          summary: "The game backend is unreachable or fails signed calls"
+          description: "backend_unavailable and outcome_unknown are {{ $value | humanize }} per second. Calls with outcome_unknown may have changed the game and count toward limits."
 
       - alert: GamewardenPolicyStoreDown
         expr: sum(rate(gateway_calls_total{outcome="policy_unavailable"}[2m])) > 0

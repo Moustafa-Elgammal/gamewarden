@@ -6,6 +6,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
@@ -53,6 +56,52 @@ func TestRelayToolThroughPipeline(t *testing.T) {
 	// Validation still runs before anything reaches the socket.
 	if res := svc.Call(context.Background(), p, "build_farm", json.RawMessage(`{"plot":99}`)); res.OK {
 		t.Fatalf("out of range accepted: %+v", res)
+	}
+}
+
+// A client that has the call and then goes away, or never answers, may have acted: the agent is told
+// so and the daily cap is kept. A call the client refused gives it back.
+func TestRelayCallThatMayHaveActedCounts(t *testing.T) {
+	const doc = `{"version":1,"tools":[{"name":"build_farm","description":"Build a farm.","tier":"medium","backend":"relay",
+	  "caps":{"per_day_calls":1}}]}`
+	tests := []struct {
+		name       string
+		client     func(ws *websocket.Conn, id string)
+		code, next string
+	}{
+		{"socket dropped", func(ws *websocket.Conn, _ string) { _ = ws.CloseNow() }, "outcome_unknown", "daily_call_cap"},
+		{"no answer", func(*websocket.Conn, string) {}, "outcome_unknown", "daily_call_cap"},
+		{"client says bye", func(ws *websocket.Conn, _ string) { writeJSON(t, ws, map[string]any{"type": "bye"}) }, "outcome_unknown", "daily_call_cap"},
+		{"client refuses", func(ws *websocket.Conn, id string) {
+			writeJSON(t, ws, map[string]any{"type": "result", "id": id, "ok": false, "code": "no_wood"})
+		}, "no_wood", "client_offline"},
+	}
+	for _, tc := range tests {
+		for hub, where := range []string{"same replica", "other replica"} {
+			t.Run(tc.name+"/"+where, func(t *testing.T) {
+				m, err := manifest.Parse(strings.NewReader(doc))
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := newRig(t, 2, WithCallTimeout(300*time.Millisecond))
+				svc := gateway.New(m, policy.NewMemory(policy.DefaultLimits, nil), connector.Mux{Relay: NewConnector(r.hubs[hub])}, &audit.Memory{})
+				p := core.Principal{TenantID: "t1", PlayerID: "alice"}
+				ws := r.dial(0, "alice")
+				done := make(chan core.Result, 1)
+				go func() { done <- svc.Call(context.Background(), p, "build_farm", nil) }()
+				var c callFrame
+				readJSON(t, ws, &c)
+				tc.client(ws, c.ID)
+				if res := <-done; res.OK || res.Code != tc.code {
+					t.Fatalf("got %+v, want %s", res, tc.code)
+				}
+				_ = ws.CloseNow()
+				waitFor(t, func() bool { _, on, _ := r.bus.Owner(context.Background(), "t1/alice"); return !on })
+				if res := svc.Call(context.Background(), p, "build_farm", nil); res.Code != tc.next {
+					t.Fatalf("next call: got %+v, want %s", res, tc.next)
+				}
+			})
+		}
 	}
 }
 

@@ -24,14 +24,14 @@ Expected failures of a tool call are normal results, not protocol errors: `ok` i
 | `confirmation_denied` | pipeline | The player denied this exact call. | Do not repeat it. Ask the player what they want instead. |
 | `confirmation_in_use` | pipeline | The approved call is already running. | Wait for it to finish instead of repeating it. |
 | `confirmation_unavailable` | pipeline and dev API | Approvals are not configured or the confirmation store is down. Nothing was changed. | Try again later. If it persists, the studio must enable confirmations. |
-| `cooldown` | policy | The tool was used successfully too recently. | Wait the number of seconds in the message. |
+| `cooldown` | policy | The tool was used too recently, or a call of it is still running. | Wait the number of seconds in the message. |
 | `daily_call_cap` | policy | The tool's per-day call count is used up. | Do not retry until the next day. |
 | `daily_amount_cap` | policy | The call would exceed the per-day amount for the tool. | Retry with a smaller amount, or wait until the next day. |
 | `policy_unavailable` | pipeline and dev API | The policy store failed. Action tiers fail closed. | Try again later. Nothing was changed. |
 | `invalid_principal` | connector | The player or call identifier is not a safe header value, so nothing was signed or sent. | This is a gateway or studio configuration problem. Do not retry. |
 | `backend_rejected` | connector | The game backend answered 4xx. The message is the backend's own text (at most 500 characters). | Read the message, it says why. Change the call or stop. |
-| `backend_unavailable` | pipeline | The game could not be reached or answered 5xx. Nothing was changed and the reservation was released. | Try again later. |
-| `outcome_unknown` | pipeline | The call was cut off (cancelled or timed out) after it may have reached the game. It may or may not have happened. | Check the game state before repeating the call. |
+| `backend_unavailable` | pipeline | The game could not be reached, so nothing was sent, or a read failed. Nothing was changed and the reservation was released. | Try again later. |
+| `outcome_unknown` | pipeline | The call was cut off (cancelled, timed out or disconnected) after it may have reached the game, or the game answered 5xx. It may or may not have happened, so it counts: the daily cap is kept, the approval is used and the cooldown starts. | Check the game state before repeating the call. |
 | `client_offline` | relay | A relay tool was called but the player's game client has no open socket. | Ask the player to open the game, then retry. |
 | `client_busy` | relay | The player's game client already has its limit of calls in flight (see --relay-max-in-flight), or it answered that it is busy. The call was not sent or not run. The message may say when to retry. | Wait a moment, then retry. Do not send many calls at once. |
 | `client_error` | relay | The game client answered a relay call with a failure and no code. | Read the message. Retry only if it makes sense. |

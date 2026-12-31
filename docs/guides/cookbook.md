@@ -142,8 +142,8 @@ What happens:
 3. The player approves. Your backend calls the signed approve endpoint.
 4. The agent repeats the exact same call. It now runs, and the approval is used up.
 
-If the arguments change, a new approval is needed. If the call fails after approval, the approval
-goes back to the player. See [players, grants and confirmations](../concepts/players-grants-confirmations.md).
+If the arguments change, a new approval is needed. If the game refuses the call or cannot be reached, the
+approval can be used again. If the call is cut off, it is used up. See [players, grants and confirmations](../concepts/players-grants-confirmations.md).
 
 ## Handling backend errors
 
@@ -153,19 +153,21 @@ The gateway maps what your backend answers to a code the agent can act on.
 |---|---|---|
 | 2xx with JSON | `ok: true` and the data | go on |
 | 4xx with a short text | `backend_rejected` and your text (at most 500 characters) | read the text, change the call or stop |
-| 5xx, connection refused, timeout before sending | `backend_unavailable` | wait and try later |
-| a timeout or cancel after sending | `outcome_unknown` | read the game state first |
+| nothing: connection refused, or a timeout before there was a connection | `backend_unavailable` | wait and try later |
+| 5xx, a redirect, a cut answer, or nothing in time | `outcome_unknown` | read the game state first |
 
 So make your 4xx text useful. "not_enough_food: you have 12, need 50" lets the agent correct
 itself. "bad request" does not. Do not put secrets or player data in it: the agent and the
 player's client see it.
 
-Use 4xx for rule violations and 5xx for faults. A 5xx releases the cap and starts no cooldown. A
-4xx also releases the cap, and the message goes to the agent.
+Use 4xx whenever nothing happened, and 5xx for faults after which you cannot be sure. A 4xx releases
+the cap, returns the approval and starts no cooldown, and the message goes to the agent. A 5xx counts
+like a call that worked. For a read tool both are free, and a 5xx gives `backend_unavailable`.
 
 ### Recipe for `outcome_unknown`
 
-The call was cut off after it may have reached your game. It may or may not have happened.
+The call was cut off after it may have reached your game, or your game answered 5xx. It may or may not
+have happened, so the cap, the approval and the cooldown count as used.
 
 1. Give the agent a read tool that shows the effect, for example the treasury after a sale.
 2. Tell it in the description: "if the result is outcome_unknown, call get_city_state before

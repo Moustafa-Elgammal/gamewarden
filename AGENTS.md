@@ -86,7 +86,11 @@ transport is stateless on purpose: identity is resolved per request, never carri
 
 1. Behavior changes need tests. Policy and gateway tests are table-driven; keep them so.
 2. Never move rate limiting after validation. Invalid attempts must count.
-3. A failed backend call must release its reservation and must not start a cooldown.
+3. A call that certainly did not happen (nothing was sent, or the game refused it) must release its
+   reservation and its approval, and must not start a cooldown. A call that may have happened (cut off,
+   timed out, a cut answer, 5xx) keeps the daily cap, uses up the approval and starts the cooldown, with
+   the code `outcome_unknown`. What is not certain is unknown. The table is in `docs/PROTOCOL.md`,
+   "When a call counts". Read tools change nothing, so a failed read always releases.
 4. Policy store errors fail closed.
 5. Audit stores a hash of arguments, never the arguments.
 6. Dependencies are kept minimal (today: `go-sdk`, `goccy/go-yaml`, `go-redis`, `pgx`, `coder/websocket`,

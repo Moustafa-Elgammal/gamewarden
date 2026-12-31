@@ -19,8 +19,10 @@ flowchart TD
   F -- approved or not needed --> G[Reserve: cooldown and daily caps]
   G -- refused --> X6[cooldown, daily_call_cap, daily_amount_cap]
   G -- reserved --> H[Signed call to the game]
-  H -- transport error --> R[Release the reservation]
-  R --> X7[backend_unavailable or outcome_unknown]
+  H -- nothing was sent --> R[Release the reservation]
+  R --> X7[backend_unavailable]
+  H -- cut off, timed out or 5xx --> K[Keep the reservation]
+  K --> X8[outcome_unknown]
   H -- answered --> S[Settle: keep on success, release on a denial]
   S --> Z[Result to the agent]
   X1 --> L[Audit event]
@@ -30,6 +32,7 @@ flowchart TD
   X5 --> L
   X6 --> L
   X7 --> L
+  X8 --> L
   Z --> L
 ```
 
@@ -45,7 +48,8 @@ flowchart TD
    call stops here.
 6. **Reserve.** Claims the cooldown and the daily caps before the call.
 7. **Signed call.** The connector sends a signed request to your backend (or down the relay socket).
-8. **Settle.** A successful call keeps the claim. A failure releases it.
+8. **Settle.** A call that worked, or may have, keeps the claim. A refusal, or a call that was never
+   sent, releases it.
 9. **Audit.** One event per attempt, whatever the outcome, with a hash of the arguments.
 
 ## Why this order
@@ -56,18 +60,22 @@ flowchart TD
 - **Validate before Reserve.** A call with bad arguments must not use up a cap or start a cooldown.
 - **Reserve before the call.** Two calls at the same moment cannot both pass a cap, because the
   claim is made first. This is why concurrent calls cannot exceed a daily amount.
-- **Release on failure.** If the game could not be reached, or said no, the player gets the cap and
-  the approval back and no cooldown starts. Only a call that worked costs anything.
-- **The approval is one use.** It is bound to the exact tool and arguments, and it is returned if
-  the call fails.
+- **Release when nothing happened.** If the game could not be reached, or said no, the player gets the
+  cap and the approval back and no cooldown starts.
+- **Count what may have happened.** When a call is cut off, the game may have acted. If such a call were
+  free, an agent could repeat an action by hanging up each time. The
+  [table](../PROTOCOL.md#when-a-call-counts) lists every case.
+- **The approval is one use.** It is bound to the exact tool and arguments. It is returned only if the
+  call certainly did not happen.
 - **Audit always.** Bookkeeping (release, settle, audit) runs even if the agent disconnects, with
-  its own 5 second limit, so a cancelled request still leaves a record and gives its claim back.
+  its own 5 second limit, so a cancelled request still leaves a record and is counted.
 
 ## Two answers worth knowing
 
-- **`backend_unavailable`**: the gateway could not reach the game. Nothing was changed.
-- **`outcome_unknown`**: the call was cut off (cancelled or timed out) after it may have reached the
-  game. The game may or may not have applied it. The agent should check state before trying again.
+- **`backend_unavailable`**: the gateway could not reach the game, or a read failed. Nothing was changed.
+- **`outcome_unknown`**: the call was cut off after it may have reached the game, or the game answered
+  5xx. The game may or may not have applied it, so it counts. The agent should check state before trying
+  again, and a tool with `confirm` needs a new approval.
 
 ## Policy outages fail closed
 

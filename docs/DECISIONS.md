@@ -85,8 +85,9 @@ Flow, in pipeline order: Admit, validate, **confirmation gate**, Reserve, backen
 2. The player approves or denies. Only the owning player can.
 3. The agent repeats the identical call. The gateway claims the approval (approved to claimed,
    atomic, single use), then runs Reserve and the backend call. On success the confirmation is
-   consumed. If the call fails the claim returns to approved, so a backend outage does not cost
-   the player a fresh approval. While a claim is executing, an identical call gets
+   consumed. If the call certainly did not happen the claim returns to approved, so an unreachable
+   backend does not cost the player a fresh approval. If it may have happened, the confirmation is
+   consumed (see "A call that may have happened counts"). While a claim is executing, an identical call gets
    `confirmation_in_use`. A denial answers `confirmation_denied` until it expires, so a denied
    call cannot nag the player. An expired confirmation is simply replaced by a new pending one.
 4. Arguments are hashed from the validated, key-sorted JSON, so whitespace and key order do not
@@ -138,7 +139,8 @@ Bookkeeping after a cancel: the release of the reservation, the confirmation cla
 the audit event use a context detached from cancellation (values kept) with a 5 second
 deadline. Otherwise a networked store (Redis, Postgres) would refuse the release on a cancelled
 context and leak the cap, and the audit event would be lost. A failed or cancelled call never
-starts a cooldown (unchanged rule). Exactly one audit event is written per call.
+starts a cooldown (reversed for calls that may have happened, see "A call that may have happened
+counts"). Exactly one audit event is written per call.
 
 **What a cancel means for a call that reached the backend.** The outcome is ambiguous: the
 backend may or may not have applied the action. The gateway cannot know. It releases the
@@ -150,6 +152,7 @@ timeout fires mid-request. A refused connection stays `backend_unavailable` ("no
 changed") because nothing was sent. Releasing means the cap can be claimed again even if the
 backend did apply the action, so the cap can be overshot by at most the amount of the cut off
 calls. We accept that over locking the cap for an unknown outcome.
+**Reversed:** see "A call that may have happened counts" below.
 
 **What the idempotency key is for.** Each gateway attempt sends one fresh key
 (`X-AG-Idempotency-Key`). It lets a backend de-duplicate transport level repeats of that same
@@ -327,7 +330,8 @@ down that socket.
   back to the caller's inbox. Delivery is at most once. A lost message surfaces as a timeout,
   which fails closed. The `Bus` interface keeps NATS possible later.
 - **Offline player.** No owner is an expected result `client_offline`, not a Go error. A timeout
-  or bus failure is a Go error, so the pipeline releases the reservation.
+  or a frame that was not sent in full is a Go error, and the call counts (see "A call that may have
+  happened counts"). Only a failed lookup of the owner releases the reservation.
 - **Wire protocol v1** is JSON text frames: `hello`, `call` (gateway to client), `result` (client
   to gateway). Results are validated no more than the HTTP connector's are: the game is the
   authority, the gateway still limits what may be asked.
@@ -1282,3 +1286,39 @@ front.
 
 **Compatibility.** A client that sends more than 32 KiB of headers, or more than eight large bodies at the
 same moment, is refused. No known MCP client does.
+
+## A call that may have happened counts
+
+Reverses the release rule of "MCP results: structuredContent, outputSchema, cancellation".
+
+**Problem.** A call that was cut off gave back its daily cap and its approval and started no cooldown.
+The old entry accepted an overshoot of "at most the amount of the cut off calls". That has no bound: the
+party that decides whether a call is cut off is the agent, which can hang up as often as the rate limit
+allows. Also, only a timeout or a cancel was seen as unknown. A dropped relay socket, a cut answer and a
+`5xx` told the agent "nothing was changed", although the game may have acted.
+
+**Decision.**
+
+- A call that may have reached the game counts: the daily cap is kept, the approval is used and the
+  cooldown starts. The result is `outcome_unknown`, the audit event has the outcome `error`.
+- A call that certainly did not happen does not count: nothing was sent (`backend_unavailable`), or the
+  game refused it (`4xx`, or a relay result with `ok: false`). Every other `error` or `denied` event
+  releases too.
+- The certain cases are the marked ones. A connector wraps `connector.ErrNotSent` when it knows that
+  nothing left the gateway. For HTTP that is an error before there was a connection. Every other error is
+  unknown, so a new kind of error is on the safe side until somebody decides otherwise. The full table is
+  in [PROTOCOL.md](PROTOCOL.md#when-a-call-counts).
+- A `5xx` is unknown. A game can fail after it has committed, and a proxy in front of it answers `502` or
+  `504` for a game that acted. A game that knows it did nothing answers `4xx`.
+- A read tool cannot act, so a failed read is `backend_unavailable` and never counts.
+
+**Considered.** Let the call to the game finish apart from the caller, and settle on the real result. It
+stops hanging up, but a timeout, a cut answer and a dropped socket still need this rule, so it would be
+one more mechanism and not a replacement.
+
+**Cost.** A game that fails with `5xx` uses up its players' caps and approvals. That is the price of not
+running an irreversible action twice.
+
+**Compatibility.** No format changes. Agents see `outcome_unknown` where they saw `backend_unavailable`
+for `5xx`, redirects, cut answers and lost relay sockets on action tools. While old and new replicas run
+side by side, each applies its own rule to the calls it serves.

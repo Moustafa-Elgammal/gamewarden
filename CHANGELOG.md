@@ -44,6 +44,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Changed
 
+- A call that may have happened now counts: when a call to an action tool is cut off after the request may
+  have reached the game, or the game answers `5xx`, the daily cap is kept, the approval is used and the
+  cooldown starts, and the agent gets `outcome_unknown`. Before, all three were given back. **Before you
+  upgrade, make sure that your backend answers `4xx`, not `5xx`, when it knows that nothing happened.**
+  Dropped relay sockets, relay timeouts and cut answers are also `outcome_unknown` now, not
+  `backend_unavailable`. See [when a call counts](docs/PROTOCOL.md#when-a-call-counts). The alert
+  `GamewardenBackendUnavailable` watches both codes.
 - A manifest in YAML has limits: 50,000 values, 20 levels of nesting, and 1 MiB with every alias written
   out. An upload in YAML can have 256 KiB. JSON may still have 1 MiB. See
   [DECISIONS.md](docs/DECISIONS.md#manifests-in-yaml-have-limits).

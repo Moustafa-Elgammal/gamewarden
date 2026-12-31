@@ -45,7 +45,7 @@ func setupConfirm(t *testing.T, store confirm.Store, opts ...Option) cfx {
 		_, _ = io.Copy(io.Discard, r.Body)
 		*hits++
 		if *fail {
-			w.WriteHeader(500)
+			w.WriteHeader(409)
 			return
 		}
 		_, _ = w.Write([]byte(`{"done":true}`))
@@ -144,18 +144,18 @@ func TestDeniedConfirmation(t *testing.T) {
 	}
 }
 
-func TestFailedBackendCallKeepsTheApproval(t *testing.T) {
+func TestRefusedCallKeepsTheApproval(t *testing.T) {
 	f := setupConfirm(t, confirm.NewMemory(nil))
 	id := idOf(t, f.call("build", buildArgs))
 	_, _ = f.store.Approve(context.Background(), player, id, "")
 
 	*f.fail = true
-	if r := f.call("build", buildArgs); r.Code != "backend_unavailable" {
-		t.Fatalf("want backend_unavailable, got %+v", r)
+	if r := f.call("build", buildArgs); r.Code != "backend_rejected" {
+		t.Fatalf("want backend_rejected, got %+v", r)
 	}
 	*f.fail = false
 	if r := f.call("build", buildArgs); !r.OK {
-		t.Fatalf("the approval must survive a backend outage, got %+v", r)
+		t.Fatalf("the approval must survive a refusal by the game, got %+v", r)
 	}
 }
 

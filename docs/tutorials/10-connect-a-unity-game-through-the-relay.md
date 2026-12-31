@@ -300,7 +300,7 @@ Rules that keep a handler honest:
   started.
 - **Validate again.** The gateway checks arguments against the manifest, but the game owns its rules.
 - **The gateway never resends a call.** `call.Idem` is for your own bookkeeping. If a call was running
-  when the socket dropped, the agent was told `outcome_unknown`, so keep your state consistent either way.
+  when the socket dropped, the agent was told `outcome_unknown` and the call counts, so keep your state consistent either way.
 - **Read arguments from `call.Args`**, a Newtonsoft `JObject`: `(int?)call.Args["count"]`, or
   `call.Args.ToObject<MyArgs>()`.
 - On IL2CPP, reflection used by `CallResult.Success(object)` can be stripped. If a build fails to

@@ -11,7 +11,7 @@ design docs. For what the endpoints accept, see [PROTOCOL.md](PROTOCOL.md); for 
 | Gateway (this binary) | everything | no tools for any agent |
 | Redis (`--redis-addr`) | shared rate limits, caps, cooldowns, kill switches, relay routing, the studio replay cache, and the link code and registration limits across replicas | each replica keeps its own limits and replay cache in memory, so a captured signed studio request is accepted once per replica and each replica grants its own link code and registration budget; the relay only works within one replica |
 | Postgres (`--postgres-url`) | player confirmations, OAuth clients and grants, manifest versions, audit feed | the same stores live in memory, per process, lost on restart |
-| Game backend (`--backend-url`) | REST tools | those calls fail with `backend_unavailable` |
+| Game backend (`--backend-url`) | REST tools | those calls fail with `backend_unavailable`, or with `outcome_unknown` when it fails after the request |
 | Game clients (relay) | tools with `backend: relay` | calls answer `client_offline` |
 
 Run more than one replica only with both Redis and Postgres configured.
@@ -161,7 +161,7 @@ On the ops port:
 | `gamewarden_build_info` | `version` | always 1 |
 
 "Failure" outcomes mean infrastructure trouble, not a refused player: `backend_unavailable`,
-`outcome_unknown` (the call was cut off and may or may not have happened), `policy_unavailable`
+`outcome_unknown` (the call was cut off or answered with 5xx, and may or may not have happened), `policy_unavailable`
 and `confirmation_unavailable`. Everything else that is not `ok` is a normal denial (rate limit,
 cap, cooldown, validation, scope, kill switch).
 
@@ -379,8 +379,8 @@ news every 30 seconds.
 |---|---|---|
 | `GamewardenPolicyStoreDown`, many `policy_unavailable` | Redis down or unreachable | Restore Redis. Calls fail closed meanwhile and nothing is lost. Limits and cooldowns live in Redis, so a Redis that lost its data starts everyone with fresh budgets |
 | `confirmation_unavailable` | Postgres down, for tools with `confirm: true` | Restore Postgres. Those calls are refused with "nothing was changed"; other tools still work |
-| `GamewardenBackendUnavailable`, `backend_unavailable` | backend down, refusing signatures, or the URL is private and `--backend-allow-private` is off | Check the backend and its clock (signatures allow a 5 minute skew). Reservations are released and no cooldown starts, so players can retry |
-| `outcome_unknown` | the backend was slow (10 s connector timeout) or the caller cancelled mid-call | Check the backend for whether the action happened before telling the player to retry. Audit shows the event |
+| `GamewardenBackendUnavailable`, `backend_unavailable` | backend down, or the URL is private and `--backend-allow-private` is off | Check the backend. Nothing was sent, so reservations are released, no cooldown starts, and players can retry |
+| `outcome_unknown` | the backend answered 5xx or was slow (10 s connector timeout), the connection broke, or the caller cancelled mid-call | Check the backend for whether the action happened before telling the player to retry. Audit shows the event. The daily cap is kept, the approval is used and the cooldown starts, so after a backend that failed for a while players may have to wait or approve again |
 | `GamewardenHighLatencyP99` | slow backend or saturated replica | Compare `gateway_call_duration_seconds` by tool; scale replicas if CPU is high |
 | `GamewardenReplicasNotReady` | `/readyz` failing | `curl :9090/readyz` on the pod: the `failing` list names the check |
 | `GamewardenRelayOfflineSpike`, `client_offline` | clients not connected, tickets not minted, wrong relay secret | See [Relay troubleshooting](#relay-troubleshooting) |

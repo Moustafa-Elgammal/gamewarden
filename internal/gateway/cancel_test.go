@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
@@ -53,17 +55,20 @@ func (okConn) Call(context.Context, core.Principal, core.Tool, map[string]any, s
 	return core.Result{OK: true}, nil
 }
 
+// What happens to the reservation follows from one question: is it certain that the game did not act?
 func TestConnectorErrorOutcomes(t *testing.T) {
+	notSent := func(err error) error { return fmt.Errorf("backend unreachable: %w: %w", connector.ErrNotSent, err) }
 	tests := []struct {
 		name     string
 		cancel   bool
 		err      error
-		wantCode string
-		wantText string
+		wantKept bool
 	}{
-		{"caller cancelled in flight", true, context.Canceled, "outcome_unknown", "Check the game state"},
-		{"caller deadline in flight", true, context.DeadlineExceeded, "outcome_unknown", "Check the game state"},
-		{"refused connection", false, errors.New("backend unreachable: connection refused"), "backend_unavailable", "nothing was changed"},
+		{"caller cancelled in flight", true, context.Canceled, true},
+		{"caller deadline in flight", true, context.DeadlineExceeded, true},
+		{"an error that says nothing", false, errors.New("unexpected EOF"), true},
+		{"refused connection", false, notSent(errors.New("connection refused")), false},
+		{"caller cancelled before sending", true, notSent(context.Canceled), false},
 	}
 	args := json.RawMessage(`{"resource":"food","quantity":100}`)
 	for _, tc := range tests {
@@ -82,20 +87,24 @@ func TestConnectorErrorOutcomes(t *testing.T) {
 			aud := &ctxStrictAudit{}
 			svc := New(m, pol, conn, aud)
 
+			wantCode, wantText, wantAgain := "backend_unavailable", "nothing was changed", ""
+			if tc.wantKept {
+				wantCode, wantText, wantAgain = "outcome_unknown", "Check the game state", "daily_amount_cap"
+			}
 			res := svc.Call(ctx, player, "sell_resource", args)
-			if res.OK || res.Code != tc.wantCode || !strings.Contains(res.Message, tc.wantText) {
+			if res.OK || res.Code != wantCode || !strings.Contains(res.Message, wantText) {
 				t.Fatalf("result = %+v", res)
 			}
-			if len(pol.settleOK) != 1 || pol.settleOK[0] {
-				t.Errorf("reservation must be released even when ctx is cancelled, settles = %v", pol.settleOK)
+			if len(pol.settleOK) != 1 || pol.settleOK[0] != tc.wantKept {
+				t.Errorf("reservation must be settled even when ctx is cancelled, want kept %v, settles = %v", tc.wantKept, pol.settleOK)
 			}
-			if len(aud.events) != 1 || aud.events[0].Code != tc.wantCode {
+			if len(aud.events) != 1 || aud.events[0].Outcome != "error" || aud.events[0].Code != wantCode {
 				t.Errorf("audit event must be written even when ctx is cancelled, got %+v", aud.events)
 			}
-			// The cap of 100 is free again.
+			// The first call took the whole cap of 100.
 			again := New(m, pol.Policy, okConn{}, &audit.Memory{}).Call(context.Background(), player, "sell_resource", args)
-			if !again.OK {
-				t.Errorf("cap must be released, got %+v", again)
+			if again.Code != wantAgain {
+				t.Errorf("next call = %+v, want code %q", again, wantAgain)
 			}
 		})
 	}

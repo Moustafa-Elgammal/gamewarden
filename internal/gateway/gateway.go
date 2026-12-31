@@ -8,7 +8,8 @@
 //  4. Confirm  (tools marked confirm need the player's approval; claims it)
 //  5. Reserve  (cooldown, daily caps)
 //  6. call the backend
-//  7. Settle   (keep or release the reservation and the claimed approval)
+//  7. Settle   (keep the reservation and the claimed approval when the game acted or may have,
+//     release them when it certainly did not)
 //  8. audit    (every outcome, including denials)
 package gateway
 
@@ -20,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -229,19 +229,19 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		}
 	}
 	// settle keeps or releases the reservation (when there is one) and the claimed approval.
-	settle := func(res *policy.Reservation, ok bool) {
+	settle := func(res *policy.Reservation, keep bool) {
 		if res == nil && claim == "" {
 			return
 		}
-		sctx, st := s.tracer.Start(bg, "gamewarden.settle", trace.WithAttributes(tracing.AttrKept.Bool(ok)))
+		sctx, st := s.tracer.Start(bg, "gamewarden.settle", trace.WithAttributes(tracing.AttrKept.Bool(keep)))
 		defer st.End()
 		if res != nil {
-			if err := s.policy.Settle(sctx, *res, ok); err != nil {
+			if err := s.policy.Settle(sctx, *res, keep); err != nil {
 				st.SetStatus(codes.Error, "policy_unavailable")
 			}
 		}
 		if claim != "" {
-			_ = s.confirm.Settle(sctx, claim, ok) // a failed call returns the approval to the player
+			_ = s.confirm.Settle(sctx, claim, keep) // released: the player's approval is good for another try
 		}
 	}
 
@@ -267,14 +267,17 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 	result, err := s.conn.Call(sctx, p, t, args, newIdempotencyKey())
 	endStage(st, err, result.OK, result.Code)
 	if err != nil {
-		settle(&res, false)
-		if unknown := outcomeUnknown(ctx, err); unknown {
+		// A call that may have acted counts as if it had: otherwise an agent that hangs up could
+		// repeat an approved or capped action for as long as the approval lives.
+		unknown := mayHaveActed(t, err)
+		settle(&res, unknown)
+		if unknown {
 			record(t, "error", "outcome_unknown")
-			return core.Denied("outcome_unknown", "the call was cut off before the game answered (cancelled or timed out). "+
-				"The game may or may not have applied it. Check the game state before trying again.")
+			return core.Denied("outcome_unknown", "the game gave no clear answer: the call was cut off, timed out or failed on the game's side. "+
+				"The game may or may not have applied it, so it counts toward the limits and uses up its approval. Check the game state before trying again.")
 		}
 		record(t, "error", "backend_unavailable")
-		return core.Denied("backend_unavailable", "the game could not be reached, nothing was changed")
+		return core.Denied("backend_unavailable", "the game could not be reached or failed to answer, nothing was changed")
 	}
 	settle(&res, result.OK)
 	if result.OK {
@@ -314,15 +317,11 @@ func stopCode(r *core.Result) string {
 // bookkeepingTimeout bounds release, settle and audit work done after the call itself.
 const bookkeepingTimeout = 5 * time.Second
 
-// outcomeUnknown reports whether a connector error happened after the request may have
-// reached the game: the caller cancelled, or the request timed out in flight. A refused
-// connection is not ambiguous, nothing was sent.
-func outcomeUnknown(ctx context.Context, err error) bool {
-	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return true
-	}
-	var ne net.Error
-	return errors.As(err, &ne) && ne.Timeout()
+// mayHaveActed reports whether the game may have applied a call that ended in a connector error.
+// Only an error from before sending is certain (connector.ErrNotSent). A read changes nothing,
+// whatever happened to it.
+func mayHaveActed(t core.Tool, err error) bool {
+	return t.Tier.IsAction() && !errors.Is(err, connector.ErrNotSent)
 }
 
 func newIdempotencyKey() string {

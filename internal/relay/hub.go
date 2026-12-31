@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
 
@@ -360,8 +361,9 @@ func (h *Hub) send(ctx context.Context, c *conn, f callFrame) error {
 }
 
 // Call runs a tool on the player's game client, wherever in the fleet the socket is.
-// No socket is a denied client_offline result. A bus failure, a lost socket or a timeout
-// is a Go error, because the client may or may not have acted.
+// No socket is a denied client_offline result. A lost socket, a timeout or a frame that could not be
+// written or published in full is a Go error, because the client may or may not have acted. Only a
+// failed lookup of the socket is from before sending, and wraps connector.ErrNotSent.
 func (h *Hub) Call(ctx context.Context, tenant, player, tool string, args map[string]any, idem string) (core.Result, error) {
 	res, err := h.call(ctx, tenant, player, tool, args, idem)
 	if h.obs != nil {
@@ -385,7 +387,7 @@ func (h *Hub) call(ctx context.Context, tenant, player, tool string, args map[st
 	k := key(tenant, player)
 	owner, ok, err := h.bus.Owner(ctx, k)
 	if err != nil {
-		return core.Result{}, fmt.Errorf("relay: owner lookup: %w", err)
+		return core.Result{}, fmt.Errorf("relay: owner lookup: %w: %w", connector.ErrNotSent, err)
 	}
 	if !ok {
 		return *offline(), nil

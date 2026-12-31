@@ -18,7 +18,9 @@ another's data, and runaway agents.
 1. **Same rules as a player.** The backend stays authoritative for energy, cooldowns and
    the economy. The agent never gets a side door.
 2. **Every attempt counts.** Rate limits are charged before validation.
-3. **Reserve, then settle.** Caps are claimed before the call and released if it fails.
+3. **Reserve, then settle.** Caps are claimed before the call and released only if the game certainly
+   did not act. A call that was cut off counts: its cap is kept, its approval is used and its cooldown
+   starts. So an agent cannot repeat an action by hanging up ([table](PROTOCOL.md#when-a-call-counts)).
 4. **Fail closed.** If the policy store is unavailable, calls are refused.
 5. **Static tool descriptions.** They come from the uploaded manifest, never from runtime data.
 6. **Untrusted results.** Backend output and player-written text are data, size-limited
@@ -168,7 +170,7 @@ they are untrusted. What the gateway does:
   `--backend-allow-private` turns the check off for a backend on a private network (the compose
   demo does). Keep it off in production unless the backend host is yours.
 - **No redirects.** A 3xx from the backend is not followed, so a signed request cannot be bounced
-  to another host. The call fails as a backend error.
+  to another host. The call ends as `outcome_unknown`.
 - **Path placeholders.** Values are percent encoded as one path segment. Empty, `.` and `..`
   values are refused, because encoding leaves dots alone and they would move the request.
 - **Query and body.** Values are encoded or JSON encoded, never concatenated.
@@ -190,6 +192,7 @@ they are untrusted. What the gateway does:
 | Many large requests from anybody | Headers up to 32 KiB. Bodies above 64 KiB take turns: eight at a time, and four manifests, only for a key id that exists | `TestLargeBodiesTakeTurns`, `TestLargeBodiesBeforeTheSignature`, `TestServerRefusesHugeHeaders` |
 | A small manifest that is huge once it is read | Limits on YAML aliases, nesting and values, one manifest at a time | `internal/manifest/hostile_test.go` |
 | Staff who read too much | Their queries take turns and leave most database connections to players' calls. Reads leave room for the kill switch | `internal/audit/throttled_test.go`, `TestReadsLeaveRoomForChanges` |
+| An agent that hangs up to use one approval or one daily cap many times | A call that may have reached the game counts | `TestWhatCountsWhenTheGameFails` |
 | A pilot that must not act yet | `--max-scope coach` caps every grant at read only, at the consent page, token issue and call time | `internal/auth/maxscope_test.go`, `internal/mcpserver` |
 
 Not covered here: a circuit breaker per backend.
