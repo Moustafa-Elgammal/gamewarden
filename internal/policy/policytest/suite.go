@@ -69,6 +69,8 @@ func Run(t *testing.T, f Factory) {
 		{"DailyCallCap", dailyCalls},
 		{"CapsAreScopedByPlayerAndTool", capScopes},
 		{"CooldownStartsOnlyAfterSuccess", cooldown},
+		{"CooldownIsClaimedWhileACallRuns", cooldownClaim},
+		{"ConcurrentReservesPassACooldownOnce", concurrentCooldown},
 		{"KillSwitchScopes", killScopes},
 		{"KillSwitchOffRestoresAndListIsStable", killList},
 		{"KillSwitchIsNotChargedToRateLimit", killNotCharged},
@@ -198,6 +200,93 @@ func cooldown(t *testing.T, f Factory) {
 	c.advance(31 * time.Second)
 	if _, d, _ := m.Reserve(ctx, player, tool, 0); !d.Allowed {
 		t.Fatal("cooldown should have ended")
+	}
+}
+
+// The call in flight holds the cooldown. Each step goes on where the one before it stopped.
+func cooldownClaim(t *testing.T, f Factory) {
+	const cd = time.Hour
+	type step struct {
+		name string
+		do   func(m Store, c *clock, r []policy.Reservation)
+		want string // code of the next Reserve, "" for a claim
+	}
+	settle := func(i int, ok bool) func(Store, *clock, []policy.Reservation) {
+		return func(m Store, _ *clock, r []policy.Reservation) { _ = m.Settle(ctx, r[i], ok) }
+	}
+	wait := func(d time.Duration) func(Store, *clock, []policy.Reservation) {
+		return func(_ Store, c *clock, _ []policy.Reservation) { c.advance(d) }
+	}
+	nothing := func(Store, *clock, []policy.Reservation) {}
+	tests := []struct {
+		name  string
+		steps []step
+	}{
+		{"a second call waits, a release frees the claim", []step{
+			{"first", nothing, ""}, {"in flight", nothing, "cooldown"}, {"released", settle(0, false), ""}}},
+		{"a kept call turns the claim into the whole cooldown", []step{
+			{"first", nothing, ""}, {"kept", settle(0, true), "cooldown"},
+			{"after the hold", wait(policy.CooldownHold + time.Second), "cooldown"}, {"after the cooldown", wait(cd), ""}}},
+		{"a claim nobody settles ends with the hold", []step{
+			{"first", nothing, ""}, {"still held", wait(policy.CooldownHold - time.Second), "cooldown"},
+			{"hold over", wait(2 * time.Second), ""}}},
+		{"a late release leaves the claim of another call", []step{
+			{"first", nothing, ""}, {"second, hold over", wait(policy.CooldownHold + time.Second), ""},
+			{"first released late", settle(0, false), "cooldown"}}},
+		{"a release leaves a running cooldown", []step{
+			{"first", nothing, ""}, {"second, hold over", wait(policy.CooldownHold + time.Second), ""},
+			{"second kept", settle(1, true), "cooldown"}, {"first released late", settle(0, false), "cooldown"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newClock()
+			m := f(t, policy.DefaultLimits, c.now)
+			tool := core.Tool{Name: "collect", Tier: core.TierSafe, Caps: core.Caps{CooldownSeconds: int(cd.Seconds())}}
+			var claims []policy.Reservation
+			for _, s := range tc.steps {
+				s.do(m, c, claims)
+				r, d, err := m.Reserve(ctx, player, tool, 0)
+				if err != nil || d.Code != s.want || d.Allowed != (s.want == "") {
+					t.Fatalf("%s: got %+v %v, want code %q", s.name, d, err, s.want)
+				}
+				if d.Allowed {
+					claims = append(claims, r)
+				}
+			}
+			if _, d, _ := m.Reserve(ctx, other, tool, 0); !d.Allowed {
+				t.Fatalf("another player's cooldown is their own: %+v", d)
+			}
+		})
+	}
+
+	// A call that a cap refuses claims nothing.
+	m := f(t, policy.DefaultLimits, newClock().now)
+	tool := core.Tool{Name: "sell", Tier: core.TierMedium, Caps: core.Caps{CooldownSeconds: 60, PerDayAmount: 10, AmountParam: "q"}}
+	if _, d, _ := m.Reserve(ctx, player, tool, 11); d.Code != "daily_amount_cap" {
+		t.Fatalf("got %+v", d)
+	}
+	if _, d, _ := m.Reserve(ctx, player, tool, 10); !d.Allowed {
+		t.Fatalf("a refused call must not claim the cooldown: %+v", d)
+	}
+}
+
+func concurrentCooldown(t *testing.T, f Factory) {
+	m := f(t, policy.DefaultLimits, newClock().now)
+	tool := core.Tool{Name: "collect", Tier: core.TierSafe, Caps: core.Caps{CooldownSeconds: 3600}}
+	var wg sync.WaitGroup
+	var granted atomic.Int64
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, d, _ := m.Reserve(ctx, player, tool, 0); d.Allowed {
+				granted.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if granted.Load() != 1 {
+		t.Fatalf("%d calls at once passed the cooldown, want exactly 1", granted.Load())
 	}
 }
 

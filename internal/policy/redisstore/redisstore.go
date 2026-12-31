@@ -15,6 +15,7 @@ package redisstore
 import (
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -76,7 +77,11 @@ return {0}
 // KEYS: 1 daily hash, 2 cooldown, 3 switches
 // ARGV: 1 now_ms, 2 cooldown on (0/1), 3 per-day calls, 4 per-day amount, 5 amount,
 //
-//	6 tenant, 7 tool, 8 player, 9 daily ttl seconds
+//	6 tenant, 7 tool, 8 player, 9 daily ttl seconds, 10 hold value, 11 hold ttl ms
+//
+// The cooldown record is the time it ends, in ms. While a call runs it holds the claim of that call: the
+// time the claim ends with a fraction that is different for each claim. As a number both read the
+// same, so replicas of earlier versions honor a claim.
 var reserveScript = redis.NewScript(withSwitchCheck(6, 7, 8, "KEYS[3]") + `
 local now = tonumber(ARGV[1])
 if ARGV[2] == '1' then
@@ -93,15 +98,18 @@ if perAmount > 0 and amount + want > perAmount then return {5, perAmount - amoun
 redis.call('HINCRBY', KEYS[1], 'calls', 1)
 redis.call('HINCRBY', KEYS[1], 'amount', want)
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[9]))
+if ARGV[2] == '1' then redis.call('SET', KEYS[2], ARGV[10], 'PX', ARGV[11]) end
 return {0}
 `)
 
-// Release only touches a record that still exists, like Memory does.
+// Release only touches a daily record that still exists, and only removes its own claim on the
+// cooldown, like Memory does.
 var releaseScript = redis.NewScript(`
 if redis.call('EXISTS', KEYS[1]) == 1 then
   redis.call('HINCRBY', KEYS[1], 'calls', -tonumber(ARGV[1]))
   redis.call('HINCRBY', KEYS[1], 'amount', -tonumber(ARGV[2]))
 end
+if ARGV[3] ~= '' and redis.call('GET', KEYS[2]) == ARGV[3] then redis.call('DEL', KEYS[2]) end
 return 1
 `)
 
@@ -133,6 +141,13 @@ func nonce() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// digits returns 16 random decimal digits.
+func digits() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("%016d", binary.BigEndian.Uint64(b)%1e16)
 }
 
 func (s *Store) switchesKey() string { return s.k(switchKey) }
@@ -171,21 +186,21 @@ func (s *Store) Reserve(ctx context.Context, p core.Principal, t core.Tool, amou
 	pk := "{" + principalKey(p) + "}"
 	dailyKey := s.k("day", pk, t.Name, day)
 	cdKey := s.k("cd", pk, t.Name)
-	cdOn := 0
+	cdOn, hold := 0, ""
 	if t.Caps.CooldownSeconds > 0 {
-		cdOn = 1
+		cdOn, hold = 1, fmt.Sprintf("%d.%s", now.Add(policy.CooldownHold).UnixMilli(), digits())
 	}
 	res, err := reserveScript.Run(ctx, s.rdb,
 		[]string{dailyKey, cdKey, s.switchesKey()},
 		now.UnixMilli(), cdOn, t.Caps.PerDayCalls, t.Caps.PerDayAmount, amount,
-		p.TenantID, t.Name, p.PlayerID, int64(dailyTTL.Seconds()),
+		p.TenantID, t.Name, p.PlayerID, int64(dailyTTL.Seconds()), hold, (policy.CooldownHold + time.Second).Milliseconds(),
 	).Int64Slice()
 	if err != nil {
 		return policy.Reservation{}, policy.Decision{}, fmt.Errorf("redisstore: reserve: %w", err)
 	}
 	switch res[0] {
 	case resOK:
-		return policy.Reservation{Key: dailyKey, Day: day, Amount: amount, Calls: 1, CDKey: cdKey,
+		return policy.Reservation{Key: dailyKey, Day: day, Amount: amount, Calls: 1, CDKey: cdKey, Hold: hold,
 			Cooldown: time.Duration(t.Caps.CooldownSeconds) * time.Second}, policy.Allow(), nil
 	case resSwitched:
 		return policy.Reservation{}, policy.SwitchedOff(t.Name), nil
@@ -199,18 +214,18 @@ func (s *Store) Reserve(ctx context.Context, p core.Principal, t core.Tool, amou
 	return policy.Reservation{}, policy.Decision{}, fmt.Errorf("redisstore: reserve: unexpected script result %v", res)
 }
 
-// Settle keeps the claim when ok is true and releases it when the call failed.
+// Settle keeps the claim when ok is true and starts the cooldown. Otherwise it releases the claim.
 func (s *Store) Settle(ctx context.Context, r policy.Reservation, ok bool) error {
 	if r.Key == "" {
 		return nil
 	}
 	if !ok {
-		if err := releaseScript.Run(ctx, s.rdb, []string{r.Key}, r.Calls, r.Amount).Err(); err != nil {
+		if err := releaseScript.Run(ctx, s.rdb, []string{r.Key, r.CDKey}, r.Calls, r.Amount, r.Hold).Err(); err != nil {
 			return fmt.Errorf("redisstore: release: %w", err)
 		}
 		return nil
 	}
-	if r.Cooldown > 0 { // only a successful call starts the cooldown
+	if r.Cooldown > 0 {
 		until := s.now().Add(r.Cooldown).UnixMilli()
 		if err := s.rdb.Set(ctx, r.CDKey, until, r.Cooldown+time.Second).Err(); err != nil {
 			return fmt.Errorf("redisstore: cooldown: %w", err)

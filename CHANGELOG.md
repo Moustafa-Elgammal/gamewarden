@@ -51,6 +51,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   Dropped relay sockets, relay timeouts and cut answers are also `outcome_unknown` now, not
   `backend_unavailable`. See [when a call counts](docs/PROTOCOL.md#when-a-call-counts). The alert
   `GamewardenBackendUnavailable` watches both codes.
+- A tool with `cooldown_seconds` runs one call at a time for each player: a call holds the cooldown while
+  it runs, so a second one at the same moment gets `cooldown`. Before, calls that overlapped all passed.
 - A manifest in YAML has limits: 50,000 values, 20 levels of nesting, and 1 MiB with every alias written
   out. An upload in YAML can have 256 KiB. JSON may still have 1 MiB. See
   [DECISIONS.md](docs/DECISIONS.md#manifests-in-yaml-have-limits).

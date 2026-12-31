@@ -46,7 +46,8 @@ flowchart TD
 4. **Validate.** Types, ranges, enums, required arguments, string length, no trailing data.
 5. **Confirmation gate.** Only for tools with `confirm: true`. Without the player's approval the
    call stops here.
-6. **Reserve.** Claims the cooldown and the daily caps before the call.
+6. **Reserve.** Claims the cooldown and the daily caps before the call. So a tool with a cooldown runs one
+   call at a time for each player.
 7. **Signed call.** The connector sends a signed request to your backend (or down the relay socket).
 8. **Settle.** A call that worked, or may have, keeps the claim. A refusal, or a call that was never
    sent, releases it.

@@ -92,6 +92,33 @@ func TestReplicasShareOneBudget(t *testing.T) {
 	}
 }
 
+// v0.5.1 reads the cooldown record as a number of ms. It must understand the claim of a newer replica,
+// and a newer replica the record v0.5.1 writes, so that a rolling upgrade opens no gap.
+func TestCooldownRecordIsReadableByEarlierVersions(t *testing.T) {
+	c := testClient(t)
+	at := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	s := New(c, uniquePrefix(t, c), policy.DefaultLimits, func() time.Time { return at })
+	tool := core.Tool{Name: "collect", Tier: core.TierSafe, Caps: core.Caps{CooldownSeconds: 3600}}
+	p := core.Principal{TenantID: "t", PlayerID: "p1"}
+	r, d, err := s.Reserve(context.Background(), p, tool, 0)
+	if err != nil || !d.Allowed {
+		t.Fatal(d, err)
+	}
+	// The line of the v0.5.1 script that reads the record.
+	left, err := c.Eval(context.Background(), `local u = tonumber(redis.call('GET', KEYS[1]) or '0') return u - tonumber(ARGV[1])`,
+		[]string{r.CDKey}, at.UnixMilli()).Int64()
+	if err != nil || left != policy.CooldownHold.Milliseconds() {
+		t.Fatalf("an earlier version reads %d ms left, want %d (%v)", left, policy.CooldownHold.Milliseconds(), err)
+	}
+	if err := c.Set(context.Background(), r.CDKey, at.Add(time.Hour).UnixMilli(), time.Hour).Err(); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Settle(context.Background(), r, false)
+	if _, d, _ := s.Reserve(context.Background(), p, tool, 0); d.Code != "cooldown" {
+		t.Fatalf("the cooldown an earlier version started must hold, got %+v", d)
+	}
+}
+
 // When Redis is unreachable every operation returns an error and never an allow.
 func TestFailsClosedWhenRedisIsDown(t *testing.T) {
 	c := redis.NewClient(&redis.Options{

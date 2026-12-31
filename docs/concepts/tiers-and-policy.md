@@ -51,7 +51,8 @@ tools:
 
 **Cooldowns.** `cooldown_seconds` is the wait after a call of that tool that worked or may have. A call
 that the game refused, or that never reached it, does not start one (`cooldown` says how many seconds
-remain).
+remain). While a call runs it holds the cooldown, so a second call of that tool at the same moment gets
+`cooldown` too. If a gateway stops in the middle of a call, the hold ends by itself after 30 seconds.
 
 **Reserve and settle.** Caps are claimed before the call and released if the call certainly did not
 happen, so a refusal costs nothing and concurrent calls cannot go over a cap. A call that was cut off
