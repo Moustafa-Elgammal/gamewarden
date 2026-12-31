@@ -41,10 +41,16 @@ func LoadFile(path string) (*Manifest, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	if ext := strings.ToLower(filepath.Ext(path)); ext == ".yaml" || ext == ".yml" {
+	if IsYAML(path) {
 		return ParseYAML(f)
 	}
 	return Parse(f)
+}
+
+// IsYAML reports whether a file of this name is read as YAML.
+func IsYAML(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext == ".yaml" || ext == ".yml"
 }
 
 // maxManifest bounds what ParseYAML will read.
@@ -52,7 +58,9 @@ const maxManifest = 4 << 20
 
 // ParseYAML decodes and validates a YAML manifest. Unknown fields and duplicate
 // keys are rejected so typos fail loudly, the same as for JSON.
-func ParseYAML(r io.Reader) (*Manifest, error) {
+func ParseYAML(r io.Reader) (*Manifest, error) { return checked(readYAML(r)) }
+
+func readYAML(r io.Reader) (*Manifest, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxManifest+1))
 	if err != nil {
 		return nil, fmt.Errorf("manifest: read: %w", err)
@@ -64,14 +72,43 @@ func ParseYAML(r io.Reader) (*Manifest, error) {
 	if err := decodeYAML(data, &m); err != nil {
 		return nil, err
 	}
-	if err := m.Validate(); err != nil {
-		return nil, err
-	}
 	return &m, nil
 }
 
 // Parse decodes and validates a manifest. Unknown fields are rejected so typos fail loudly.
-func Parse(r io.Reader) (*Manifest, error) {
+func Parse(r io.Reader) (*Manifest, error) { return checked(readJSON(r)) }
+
+func checked(m *Manifest, err error) (*Manifest, error) {
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Validate(); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// ParseInUse reads a manifest that may have been accepted by an earlier version, such as the active one or
+// the file a gateway starts with. A new version must not stop a gateway that ran, so breaking only a rule
+// that came later is not an error. The caller logs what it breaks. The gateway keeps such a tool
+// safe on every call. Anything new goes through Parse or ParseYAML.
+func ParseInUse(r io.Reader, yaml bool) (m *Manifest, breaks []string, err error) {
+	if yaml {
+		m, err = readYAML(r)
+	} else {
+		m, err = readJSON(r)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	problems, later := m.problems()
+	if err := problems.err(); err != nil {
+		return nil, nil, err
+	}
+	return m, later.list(), nil
+}
+
+func readJSON(r io.Reader) (*Manifest, error) {
 	dec := json.NewDecoder(r)
 	dec.DisallowUnknownFields()
 	var m Manifest
@@ -80,9 +117,6 @@ func Parse(r io.Reader) (*Manifest, error) {
 	}
 	if dec.More() {
 		return nil, errors.New("manifest: trailing data after document")
-	}
-	if err := m.Validate(); err != nil {
-		return nil, err
 	}
 	return &m, nil
 }
@@ -93,15 +127,40 @@ const maxProblems = 50
 
 // Validate checks every rule and reports the problems at once.
 func (m *Manifest) Validate() error {
-	var problems []string
-	more := 0
-	add := func(format string, a ...any) {
-		if len(problems) == maxProblems {
-			more++
-			return
-		}
-		problems = append(problems, fmt.Sprintf(format, a...))
+	problems, later := m.problems()
+	return found{append(problems.texts, later.texts...), problems.n + later.n}.err()
+}
+
+// found is a list of problems, with the text of the first maxProblems of them.
+type found struct {
+	texts []string
+	n     int
+}
+
+func (f *found) add(format string, a ...any) {
+	if f.n++; f.n <= maxProblems {
+		f.texts = append(f.texts, fmt.Sprintf(format, a...))
 	}
+}
+
+// list has the first problems and the number of the others.
+func (f found) list() []string {
+	if f.n <= maxProblems {
+		return f.texts
+	}
+	return append(f.texts[:maxProblems:maxProblems], fmt.Sprintf("and %d more", f.n-maxProblems))
+}
+
+func (f found) err() error {
+	if f.n == 0 {
+		return nil
+	}
+	return fmt.Errorf("manifest invalid:\n  - %s", strings.Join(f.list(), "\n  - "))
+}
+
+// problems checks every rule. later has what breaks a rule that came after 0.5.1.
+func (m *Manifest) problems() (problems, later found) {
+	add, addLater := problems.add, later.add
 
 	if m.Version != 1 {
 		add("version must be 1, got %d", m.Version)
@@ -133,6 +192,9 @@ func (m *Manifest) Validate() error {
 			if !strings.HasPrefix(t.HTTP.URL, "/") {
 				add("%s: http.url must be a path starting with /", where)
 			}
+			if strings.ContainsAny(t.HTTP.URL, "?#") {
+				addLater("%s: http.url must not contain ? or #. Params that are not in the path become the query of a GET or DELETE", where)
+			}
 			for _, ph := range placeholder.FindAllStringSubmatch(t.HTTP.URL, -1) {
 				if _, ok := t.Params[ph[1]]; !ok {
 					add("%s: url placeholder {%.80s} has no matching param", where, ph[1])
@@ -155,6 +217,8 @@ func (m *Manifest) Validate() error {
 			p, ok := t.Params[t.Caps.AmountParam]
 			if !ok || p.Type != "integer" {
 				add("%s: caps.per_day_amount needs caps.amount_param naming an integer param", where)
+			} else if p.Optional || p.Min == nil || *p.Min < 0 {
+				addLater("%s: param %.80q is counted by caps.per_day_amount, so it needs min of 0 or more and must not be optional", where, t.Caps.AmountParam)
 			}
 		}
 		if t.Caps.PerDayAmount < 0 || t.Caps.PerDayCalls < 0 || t.Caps.CooldownSeconds < 0 {
@@ -181,13 +245,7 @@ func (m *Manifest) Validate() error {
 			}
 		}
 	}
-	if more > 0 {
-		problems = append(problems, fmt.Sprintf("and %d more", more))
-	}
-	if len(problems) > 0 {
-		return fmt.Errorf("manifest invalid:\n  - %s", strings.Join(problems, "\n  - "))
-	}
-	return nil
+	return problems, later
 }
 
 // Marshal renders the manifest as indented JSON (used by tooling and tests).

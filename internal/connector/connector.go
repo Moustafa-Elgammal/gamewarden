@@ -136,19 +136,32 @@ func (c *HTTP) call(ctx context.Context, p core.Principal, t core.Tool, args map
 		rest[k] = v
 	}
 	var badSegment string
-	path := placeholder.ReplaceAllStringFunc(t.HTTP.URL, func(m string) string {
+	fill := func(m string, escape func(string) string) string {
 		name := m[1 : len(m)-1]
-		v := fmt.Sprint(rest[name])
-		delete(rest, name)
+		v := ""
+		if a, ok := rest[name]; ok { // an optional param may be missing
+			v = fmt.Sprint(a)
+		}
 		// PathEscape leaves "." and ".." alone, and an empty value makes an empty segment.
 		// Either would let an argument move the request to another path.
 		if v == "" || v == "." || v == ".." {
 			badSegment = name
 		}
-		return url.PathEscape(v)
-	})
+		return escape(v)
+	}
+	// The manifest rules refuse a query in the URL, but a manifest from 0.5.1 or earlier may still be in use. There
+	// an argument is one value: PathEscape would let it add parameters with & and =.
+	path, query, hasQuery := strings.Cut(t.HTTP.URL, "?")
+	path = placeholder.ReplaceAllStringFunc(path, func(m string) string { return fill(m, url.PathEscape) })
+	query = placeholder.ReplaceAllStringFunc(query, func(m string) string { return fill(m, url.QueryEscape) })
+	for _, m := range placeholder.FindAllStringSubmatch(t.HTTP.URL, -1) {
+		delete(rest, m[1])
+	}
+	if hasQuery {
+		path += "?" + query
+	}
 	if badSegment != "" {
-		return core.Denied("invalid_arguments", fmt.Sprintf("argument %q cannot be used in a path (empty, \".\" or \"..\")", badSegment)), 0, nil
+		return core.Denied("invalid_arguments", fmt.Sprintf("argument %q cannot be used in a path (missing, empty, \".\" or \"..\")", badSegment)), 0, nil
 	}
 
 	var body []byte
@@ -160,7 +173,11 @@ func (c *HTTP) call(ctx context.Context, p core.Principal, t core.Tool, args map
 			q.Set(k, fmt.Sprint(v))
 		}
 		if len(q) > 0 {
-			target += "?" + q.Encode() // Encode sorts keys, so the signed path is stable
+			sep := "?"
+			if hasQuery {
+				sep = "&"
+			}
+			target += sep + q.Encode() // Encode sorts keys, so the signed path is stable
 		}
 	default:
 		b, err := json.Marshal(rest)

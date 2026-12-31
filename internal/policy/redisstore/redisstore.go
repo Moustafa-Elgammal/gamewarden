@@ -258,6 +258,9 @@ func (s *Store) Admit(ctx context.Context, p core.Principal, t core.Tool) (polic
 
 // Reserve claims the cooldown and daily caps for a call whose arguments are valid.
 func (s *Store) Reserve(ctx context.Context, p core.Principal, t core.Tool, amount int64) (policy.Reservation, policy.Decision, error) {
+	if amount < 0 {
+		return policy.Reservation{}, policy.Decision{}, policy.ErrNegativeAmount
+	}
 	now := s.now()
 	day := now.UTC().Format("2006-01-02")
 	pk := "{" + principalKey(p) + "}"

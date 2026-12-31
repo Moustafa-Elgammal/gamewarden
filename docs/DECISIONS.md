@@ -1379,3 +1379,30 @@ failover can still lose the last write.
 other's switches at once, because both use the same set in Redis. A
 switch that a replica of 0.5.1 turns **off** comes back on, because the record still has it: turn switches
 off after the upgrade is done. The same holds after going back to 0.5.1 and upgrading again.
+
+## Manifest rules for counted amounts and URLs
+
+**Problem.** The validator accepted two manifests that do not do what they seem to. With a counted param
+without `min`, a call with a negative amount made room under the daily cap while it ran, and a missing
+optional amount counted as 0. With a placeholder after `?` in `http.url`, an argument could add
+parameters of its own to a signed request.
+
+**Decision.** The param named by `amount_param` needs a `min` of 0 or more and must not be `optional`.
+`http.url` must not contain `?` or `#`: params outside the path become the query of a `GET` or `DELETE`
+already, encoded one by one.
+
+**What is already in use keeps running.** An upgrade must not stop a gateway or take its tools away. So the
+new rules are errors for what is new (`gwctl validate`, `POST /v1/studio/manifest/validate`, uploads, and
+rollbacks, which validate again as before) and warnings for the stored active manifest and for the file a
+gateway starts with. Every older rule is an error everywhere, as before.
+
+**The gateway does not rely on the rules.** On every call, whatever the manifest says: a counted amount that
+is missing or negative is `invalid_arguments`, `Reserve` refuses a negative amount in every store and a
+large one cannot overflow, and a placeholder in a query is encoded as one value.
+
+**Considered.** Refuse such a manifest at start: a rolling update would stop at the first pod, but a
+gateway that restarts for another reason would not come back. Rewrite it: the studio, not the gateway,
+knows what the tool should do.
+
+**Compatibility.** A manifest that breaks a new rule cannot be uploaded or rolled back to until it is
+changed. Agents that left out an optional counted amount now get `invalid_arguments`.

@@ -114,3 +114,39 @@ func TestNaNNeverReachesTheBackend(t *testing.T) {
 		}
 	}
 }
+
+// What counts against a daily limit is there and is not negative, also when the manifest does not ask for it,
+// as one of 0.5.1 or earlier may not.
+func TestCountedAmount(t *testing.T) {
+	param := map[string]core.Param{"qty": {Type: "integer", Optional: true}}
+	counted := core.Tool{Name: "t", Params: param, Caps: core.Caps{PerDayAmount: 100, AmountParam: "qty"}}
+	free := core.Tool{Name: "t", Params: param, Caps: core.Caps{AmountParam: "qty"}}
+	tests := []struct {
+		name string
+		tool core.Tool
+		raw  string
+		want int64 // -1: refused
+	}{
+		{"given", counted, `{"qty":7}`, 7},
+		{"zero", counted, `{"qty":0}`, 0},
+		{"left out", counted, `{}`, -1},
+		{"null", counted, `{"qty":null}`, -1},
+		{"negative", counted, `{"qty":-5}`, -1},
+		{"no daily limit, left out", free, `{}`, 0},
+		{"no daily limit, negative", free, `{"qty":-5}`, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, got, err := Validate(tt.tool, json.RawMessage(tt.raw))
+			if tt.want < 0 {
+				if err == nil {
+					t.Fatalf("accepted, amount %d", got)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("amount = %d, %v; want %d", got, err, tt.want)
+			}
+		})
+	}
+}

@@ -63,13 +63,24 @@ like `"Overview: coins and food"`). A typo in a key is reported with its line an
 | `tools[].description` | Required. The agent reads it, so write it for the agent |
 | `tools[].tier` | `read`, `safe`, `medium` or `sensitive` (sensitive is disabled in v1) |
 | `tools[].backend` | Optional. `http` (default) sends a signed REST call. `relay` sends the call over the player's game client WebSocket (see PROTOCOL.md, Relay) and takes no `http` binding |
-| `tools[].http` | `method` GET, POST, PUT, PATCH or DELETE. `url` is a path starting with `/`; `{name}` placeholders take values from params |
+| `tools[].http` | `method` GET, POST, PUT, PATCH or DELETE. `url` is a path starting with `/`, without `?` or `#`; `{name}` placeholders take values from params |
 | `tools[].params` | `type` is `string`, `integer`, `number` or `boolean`. Optional: `enum` (strings), `min`/`max` (numbers), `optional` |
 | `tools[].confirm` | Optional boolean. `true` makes every call wait for the player's approval (see DECISIONS.md, Confirmations). Not allowed on `read` tools |
 | `tools[].caps` | `per_day_calls`, `per_day_amount` + `amount_param`, `cooldown_seconds`. Read tools take no daily caps |
 
 Unknown fields are rejected so typos fail loudly. `gwctl validate` reports every problem
 at once.
+
+## Rules added after 0.5.1
+
+- `http.url` has no `?` and no `#`. A param that is not in the path is sent as the query of a `GET` or
+  `DELETE` anyway. For a fixed value such as `?owner=self`, let the backend set it from the signed player.
+- The param named by `amount_param` has a `min` of 0 or more and is not `optional`.
+
+They hold for everything new: `gwctl validate`, uploads and rollbacks. A manifest that already runs, the
+stored active one or the file a gateway starts with, goes on being served, with a warning in the log
+that names each tool to change. On such a tool a call without the amount, or with a negative one, is
+`invalid_arguments`, and an argument in a query is always one value.
 
 ## Size limits
 

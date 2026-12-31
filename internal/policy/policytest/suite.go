@@ -5,6 +5,7 @@ package policytest
 
 import (
 	"context"
+	"math"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -66,6 +67,7 @@ func Run(t *testing.T, f Factory) {
 		{"ReadsAndActionsHaveSeparateBuckets", separateBuckets},
 		{"SensitiveIsDisabled", sensitiveDisabled},
 		{"DailyAmountReserveSettle", dailyAmount},
+		{"AmountsCannotMakeRoom", amountsMakeNoRoom},
 		{"DailyCallCap", dailyCalls},
 		{"CapsAreScopedByPlayerAndTool", capScopes},
 		{"CooldownStartsOnlyAfterSuccess", cooldown},
@@ -428,5 +430,31 @@ func concurrentRate(t *testing.T, f Factory) {
 	wg.Wait()
 	if allowed.Load() != 25 {
 		t.Fatalf("allowed %d, want exactly 25", allowed.Load())
+	}
+}
+
+// Whatever amount a caller claims, a cap never holds more afterwards than it did before.
+func amountsMakeNoRoom(t *testing.T, f Factory) {
+	tests := []struct {
+		name   string
+		amount int64
+	}{
+		{"minus one", -1},
+		{"the smallest integer", math.MinInt64},
+		{"the largest integer", math.MaxInt64},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := f(t, policy.DefaultLimits, newClock().now)
+			if _, d, err := s.Reserve(ctx, player, sellTool, 100); err != nil || !d.Allowed { // the whole cap
+				t.Fatalf("claim = %+v, %v", d, err)
+			}
+			if _, d, err := s.Reserve(ctx, player, sellTool, tc.amount); err == nil && d.Allowed {
+				t.Fatalf("an amount of %d was allowed", tc.amount)
+			}
+			if _, d, err := s.Reserve(ctx, player, sellTool, 1); err != nil || d.Allowed || d.Code != "daily_amount_cap" {
+				t.Fatalf("the cap was full, but the next claim got %+v, %v", d, err)
+			}
+		})
 	}
 }

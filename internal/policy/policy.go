@@ -9,6 +9,7 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"time"
@@ -41,6 +42,9 @@ type Policy interface {
 	Reserve(ctx context.Context, p core.Principal, t core.Tool, amount int64) (Reservation, Decision, error)
 	Settle(ctx context.Context, r Reservation, ok bool) error
 }
+
+// ErrNegativeAmount is the answer of Reserve to an amount below 0, which would make room under a cap.
+var ErrNegativeAmount = errors.New("policy: an amount must not be negative")
 
 // Limits are the gateway-wide rate limits per principal.
 type Limits struct {
@@ -130,6 +134,9 @@ func (m *Memory) dayKey(p core.Principal, t core.Tool, now time.Time) (string, s
 
 // Reserve claims the cooldown and daily caps for a call whose arguments are valid.
 func (m *Memory) Reserve(_ context.Context, p core.Principal, t core.Tool, amount int64) (Reservation, Decision, error) {
+	if amount < 0 {
+		return Reservation{}, Decision{}, ErrNegativeAmount
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.killed(p, t) { // switched off between Admit and Reserve
@@ -151,7 +158,7 @@ func (m *Memory) Reserve(_ context.Context, p core.Principal, t core.Tool, amoun
 	if t.Caps.PerDayCalls > 0 && u.calls+1 > t.Caps.PerDayCalls {
 		return Reservation{}, DailyCallCap(t.Name, t.Caps.PerDayCalls), nil
 	}
-	if t.Caps.PerDayAmount > 0 && u.amount+amount > t.Caps.PerDayAmount {
+	if t.Caps.PerDayAmount > 0 && amount > t.Caps.PerDayAmount-u.amount { // u.amount+amount can overflow
 		return Reservation{}, DailyAmountCap(t.Name, amount, t.Caps.PerDayAmount-u.amount), nil
 	}
 	u.calls++

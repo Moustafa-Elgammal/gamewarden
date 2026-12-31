@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -14,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -370,7 +370,16 @@ func main() {
 		log.Error("usage: redis", "err", err)
 		os.Exit(2)
 	}
-	m, err := manifest.LoadFile(*manifestPath)
+	seedFmt := manifeststore.JSON
+	if manifest.IsYAML(*manifestPath) {
+		seedFmt = manifeststore.YAML
+	}
+	seed, err := os.ReadFile(*manifestPath)
+	if err != nil {
+		log.Error("manifest", "err", err)
+		os.Exit(1)
+	}
+	m, _, err := manifest.ParseInUse(bytes.NewReader(seed), seedFmt == manifeststore.YAML) // Bootstrap logs what it breaks, when it is used
 	if err != nil {
 		log.Error("manifest", "err", err)
 		os.Exit(1)
@@ -570,15 +579,6 @@ func main() {
 	}
 
 	mgr := manifeststore.NewManager(manifests, *tenant, svc)
-	seedFmt := manifeststore.JSON
-	if ext := strings.ToLower(filepath.Ext(*manifestPath)); ext == ".yaml" || ext == ".yml" {
-		seedFmt = manifeststore.YAML
-	}
-	seed, err := os.ReadFile(*manifestPath)
-	if err != nil {
-		log.Error("manifest", "err", err)
-		os.Exit(1)
-	}
 	bctx, bcancel := context.WithTimeout(context.Background(), 10*time.Second)
 	av, seeded, err := mgr.Bootstrap(bctx, "bootstrap", seed, seedFmt)
 	bcancel()

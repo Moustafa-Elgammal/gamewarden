@@ -63,6 +63,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   manifest. **Change dashboards and alerts that select `tool="unknown"`.**
 - The activity feeds also show what players decide: approvals, denials, links and their end, with the tier
   `player`. They are not counted as calls. During a rolling upgrade a replica of 0.5.1 does count them.
+- The manifest has two new rules: a param that counts against `per_day_amount` needs a `min` of 0 or more and
+  must not be `optional`, and `http.url` must not contain `?` or `#`. Uploads, rollbacks and
+  `gwctl validate` refuse a manifest that breaks them. One that is already in use keeps running and is
+  named in a warning at start: **look for `breaks newer rules` in the log after the upgrade.** See
+  [MANIFEST.md](docs/MANIFEST.md#rules-added-after-051).
 
 ### Security
 
