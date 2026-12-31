@@ -37,6 +37,13 @@ CREATE INDEX IF NOT EXISTS audit_events_time ON audit_events (time);
 // recordTimeout bounds one INSERT so a slow database cannot hold up the call path.
 const recordTimeout = 2 * time.Second
 
+// pruneBatch is how many rows Prune deletes at a time, and pruneRest its shortest pause between two
+// portions. An hour at 100 calls per second is 36 portions, about 3 seconds.
+const (
+	pruneBatch = 10_000
+	pruneRest  = 50 * time.Millisecond
+)
+
 // Store implements audit.Store on Postgres.
 type Store struct {
 	db *pgxpool.Pool
@@ -181,11 +188,38 @@ func (s *Store) Usage(ctx context.Context, tenant string, since time.Time) ([]au
 	return out, nil
 }
 
-// Prune implements audit.Store.
+// Prune implements audit.Store. It deletes the oldest rows first, in portions of pruneBatch, each
+// in its own transaction, and rests after each for as long as it took (at least pruneRest). One
+// DELETE for days of rows kept the disk so busy that inserts ran into recordTimeout and their
+// events were lost (docs/design/audit-partitioning.md). Replicas that prune at the same moment skip
+// each other's rows. When it fails or ctx ends, the count holds what was deleted until then, and
+// the next prune goes on from there.
 func (s *Store) Prune(ctx context.Context, before time.Time) (int64, error) {
-	tag, err := s.db.Exec(ctx, `DELETE FROM audit_events WHERE time < $1`, before.UTC())
-	if err != nil {
-		return 0, fmt.Errorf("audit pgstore: prune: %w", err)
+	// Each portion starts at the newest time of the one before. Starting from the oldest again would
+	// read past every index entry deleted so far, because only vacuum removes those.
+	var from *time.Time
+	for total := int64(0); ; {
+		began := time.Now()
+		var n int64
+		var last *time.Time
+		err := s.db.QueryRow(ctx, `WITH gone AS (
+			DELETE FROM audit_events WHERE ctid = ANY (ARRAY(
+				SELECT ctid FROM audit_events WHERE time < $1 AND time >= coalesce($2::timestamptz, '-infinity')
+				ORDER BY time LIMIT $3 FOR UPDATE SKIP LOCKED))
+			RETURNING time)
+			SELECT count(*), max(time) FROM gone`, before.UTC(), from, pruneBatch).Scan(&n, &last)
+		if err != nil {
+			return total, fmt.Errorf("audit pgstore: prune: %w", err)
+		}
+		total += n
+		if n < pruneBatch {
+			return total, nil
+		}
+		from = last
+		select {
+		case <-ctx.Done():
+			return total, fmt.Errorf("audit pgstore: prune: %w", ctx.Err())
+		case <-time.After(max(time.Since(began), pruneRest)):
+		}
 	}
-	return tag.RowsAffected(), nil
 }

@@ -66,7 +66,7 @@ func auditPruneLoop(ctx context.Context, log *slog.Logger, s audit.Store, retent
 		case <-t.C:
 			n, err := s.Prune(ctx, time.Now().Add(-retention))
 			if err != nil {
-				log.Error("prune audit store", "err", err)
+				log.Error("prune audit store", "err", err, "rows", n)
 				continue
 			}
 			log.Info("pruned audit store", "rows", n)

@@ -1,15 +1,14 @@
 # Design note: audit table partitioning and retention
 
-Status: not needed yet. The baseline soak (see "Baseline result") showed the plain table and its
-indexes level off once the retention window is full, and autovacuum clears each prune's dead rows
-within 45 seconds. Nothing here is built. Repeat the measurement with the `soak-audit` workflow
-before reopening this note.
+Status: not needed yet, confirmed on a full 30 day table (see "Result at 30 days"). The gateway
+prunes in portions instead. Nothing else here is built. Repeat the measurement with the
+`audit-volume` or `soak-audit` workflow before reopening this note.
 Scope: how the `audit_events` table is kept small on a long-running pilot.
 
 ## The problem
 
-Every call writes one row (`internal/audit/pgstore`). Retention is a loop that runs
-`DELETE FROM audit_events WHERE time < $1` once an hour (`auditPruneLoop`, default 30 days).
+Every call writes one row (`internal/audit/pgstore`). Retention is a loop that
+deletes older rows once an hour (`auditPruneLoop`, default 30 days).
 
 At the soak rate of 100 calls per second that is 8.6 million rows a day and about 260 million rows
 in the 30 day window. A plain `DELETE` of one hour of rows (360,000) has these costs:
@@ -79,6 +78,43 @@ and a quiet machine. The hourly `DELETE` itself is the same size at any retentio
 rows), so the result carries over except for cache effects. Reopen this note if the `soak-audit`
 workflow, or a pilot's own metrics, show the table or its indexes growing past the retention
 window, dead rows that outlive the next vacuum, or `DELETE` times over a few seconds.
+
+## Result at 30 days
+
+Two runs on a GitHub hosted runner on 2026-12-31 with the `audit-volume` workflow: rows bulk loaded
+at 100 per second from 2,000 players, then 100 inserts per second while the gateway's own code pruned
+and Postgres vacuumed. Insert times are the slowest seen. The gateway gives up an insert, and loses
+its event, after 2 seconds.
+
+**A full window**, 260 million rows, 38 GiB of heap and 31 GiB of indexes, with one `DELETE` for each
+prune as it was then:
+
+| Prune | Rows | `DELETE` | Slowest insert | Vacuum | Slowest insert |
+|---|---|---|---|---|---|
+| Hourly (3 runs) | 360,000 | 0.26 s | 7 ms | 0.2 to 0.6 s | 5 ms |
+| Backlog of 6 days | 51.8 million | 68 s | 2.0 s | 686 s | 2.0 s |
+
+The hourly prune costs nothing noticeable at full size, and the activity feed answered in 65 ms or
+less. The run lost 253 of 81,621 events. Not all of that is the backlog: inserts also reached 2
+seconds in the minute before the first prune, right after the bulk load.
+
+**Pruning in portions.** Because of that run the gateway now deletes 10,000 rows at a time and rests
+after each portion for as long as it took. The second run compares both ways on one machine, with 27
+million rows (7 GiB) and Postgres limited to 2 GiB of memory:
+
+| Backlog of 10 million rows | `DELETE` | Slowest insert | Vacuum | Slowest insert |
+|---|---|---|---|---|
+| In portions | 96 s | 0.38 s | 147 s | 0.74 s |
+| One `DELETE` | 23 s | 1.4 s | 167 s | 1.0 s |
+
+An hourly prune in portions took about 3 seconds, with no insert over 103 ms. No event was lost in
+this run, either way. So it shows that portions keep the longest wait well under the limit where one
+`DELETE` came close to it. It does not show that an event can never be lost: the vacuum after a large
+backlog is not changed by this, and a slower disk or a larger backlog can still reach 2 seconds.
+
+Decision: **partitioning is still not needed.** The normal hourly prune is cheap at 30 days. A large
+backlog appears only after days without a prune or when the retention is made much shorter; do the
+latter at a quiet hour. Reopen this note when a pilot's own metrics show inserts lost during a prune.
 
 ## Proposal
 
