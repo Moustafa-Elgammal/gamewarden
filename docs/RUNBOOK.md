@@ -522,7 +522,7 @@ A rollback is also the quickest way to take a tool away from agents without a re
   and the audit feed. Back it up with your usual `pg_dump` or snapshots. The tables are
   `manifest_versions`, `manifest_active`, `audit_events` and the confirmation and auth tables.
 - Redis holds limits, cooldowns and switches only. It is safe to lose; counters start fresh.
-- `--audit-retention` (default 30 days) prunes `audit_events` hourly; the log line
+- `--audit-retention` (default 30 days) prunes `audit_events` hourly, 10,000 rows at a time; the log line
   `pruned audit store` shows the row count. Keep a longer copy in your log pipeline if you need
   it, since the gateway also writes every audit event to stdout as JSON.
 - The hourly auth prune (log line `pruned auth store`) deletes expired tickets, codes and tokens,
@@ -693,3 +693,12 @@ removed every dead row within 36 seconds.
 
 `SOAK_PROJECT` (default `gamewarden-soak`), `GAMEWARDEN_HTTP_PORT` and `GAMEWARDEN_OPS_PORT` run a
 soak beside another stack, and `SOAK_COMPOSE_FILES` adds compose override files.
+
+### Audit prune on a large table
+
+`scripts/audit-volume.sh` loads three days of audit rows (27 million, about 15 GB of disk) into a
+throwaway Postgres with 2 GB of memory and measures the prune while inserts keep arriving: two hourly
+prunes, then a large backlog in portions and with one `DELETE` for comparison. It takes 10 to 15
+minutes and fails when an insert is lost during the gateway's own prunes. `HOURS=720` loads 30 days
+(about 95 GB and over an hour). The `audit-volume` workflow runs it on a hosted runner. Results are in
+`docs/design/audit-partitioning.md`.

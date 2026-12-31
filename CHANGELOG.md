@@ -35,6 +35,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 ### Fixed
 
 - The `examples/relayclient` sample crashed right after it connected.
+- The hourly audit prune deletes 10,000 rows at a time and rests in between. A backlog of several days
+  used to go in one `DELETE`, which could slow other writes past their 2 second limit, so some audit
+  events were lost. Several gateway replicas can prune at the same time.
 - The accessibility audit and the Unity WebGL test run again: their Playwright images move to
   1.66.1, the version of the npm package. The package had been bumped without the image, so the
   browser was missing. A test now fails when the two differ. Tooling only, nothing in the gateway.
