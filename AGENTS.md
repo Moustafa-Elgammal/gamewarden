@@ -31,7 +31,8 @@ The compose stack also serves HTTPS on `https://gamewarden.test` and `https://lo
 
 Binaries in `cmd/`: `gateway` (the server), `gwctl` (validate and list manifest tools), `gwbridge`
 (stdio MCP to the gateway's `/mcp` for stdio-only desktop clients; logic in `internal/bridge`, holds no
-policy), `docgen` (writes `docs/reference`). Non-unit tests live in `test/`: `conformance`, `docs`
+policy), `portal` (studio staff portal, logic in `internal/portal`; pages in `web/portal`, React;
+`examples/portal/check.sh [browser]` runs it end to end), `docgen` (writes `docs/reference`). Non-unit tests live in `test/`: `conformance`, `docs`
 (manifest fences and guide checks), `load`.
 
 Guides: `docs/guides/` (index, best practices, cookbook, troubleshooting, FAQ) and `docs/tutorials/NN-slug.md` with a matching `NN-slug.sh` holding the commands CI runs. `make guides-lint` checks the Markdown (tutorial pairs, a `Verified against` line, links, manifest blocks, one troubleshooting heading per result code in `core.Codes`). `make guides-check` runs every tutorial script against the compose stack (`docs/tutorials/run-all.sh`, `--only NN` for one). Change behavior, change the guide.
@@ -46,7 +47,7 @@ Shortcuts: `make docker-test`, `docker-vet`, `docker-fmt`, `docker-lint`, `docke
 `docker-shell`, `up`, `down` (these call the compose commands above).
 
 Images (see `Dockerfile`): `dev` (golang + gcc for -race + govulncheck + golangci-lint),
-`gateway`, `bridge` (gwbridge) and `city-backend` (distroless, non-root, static binaries), `k8s` (kind,
+`gateway`, `bridge` (gwbridge), `portal` and `city-backend` (distroless, non-root, static binaries), `k8s` (kind,
 kubectl, helm for the Kubernetes tutorials) and `demo` (backend, gateway and gwbridge in one container,
 MCP over stdio, for directory listings via `glama.json`; dev only). Source is mounted into
 `dev`; module and build caches live in named volumes. Published ports bind to 127.0.0.1 only.
@@ -108,7 +109,7 @@ repository cannot provide (a provider tenant, Unity build modules and a device).
 Standing rules from earlier milestones:
 
 - New policy, confirmation or relay bus stores must pass their contract suite: `policytest.Run`,
-  `confirmtest.Run`, `bustest`.
+  `confirmtest.Run`, `bustest`. Portal stores: `portaltest.Run`.
 - Redis and Postgres tests read `GAMEWARDEN_TEST_REDIS_ADDR` and `GAMEWARDEN_TEST_POSTGRES_URL`
   (set by the `dev` service) and skip without them. CI runs them with service containers.
 - `cmd/gateway` uses OAuth unless `--dev-auth` is set; compose keeps `--dev-auth` for the demo.

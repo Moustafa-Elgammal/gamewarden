@@ -1042,3 +1042,43 @@ Three store interfaces grow, and their contract suites cover the new methods: `a
 (`AllGrants`), `audit.Store` (`ActivePlayers`, `Usage`) and `relay.Bus` (`Keys`). Postgres gets one
 index on `oauth_grants` through the existing idempotent migration. While replicas of two versions run
 together, game clients connected to an old one are missing from the client list until it is replaced.
+
+## Portal sign-in: provider accounts, invites and sealed keys
+
+**Problem.** The portal can stop a live game's tools and holds every game's admin key. It must know
+who a person is without trusting anything they can choose themselves.
+
+**Decision.**
+
+- A person is the issuer and subject of a verified ID token. The email is shown, never matched: it can
+  change, be reassigned, or be unverified. The sign-in reuses the gateway's OIDC flow
+  (`internal/auth/oidc`).
+- Nobody gets in by having an account at the provider. An admin creates an invite link that works once
+  and for 72 hours, and access comes with the invite. The first admin uses
+  `GAMEWARDEN_PORTAL_SETUP_CODE`, which stops working once there is any staff.
+- Roles are given per game or for all games. Managing staff, games and the log counts only for all
+  games, so the admin of one game cannot widen their own access. The last admin cannot be removed.
+- Sessions live in the database as hashes, end after 12 hours or an hour without use, and read the
+  person's access on every request, so a change or a block works at once. Requests started by another
+  site are refused.
+- Admin keys are encrypted with AES-256-GCM, bound to the game, under a secret that is only in the
+  environment. A stolen database alone gives no key.
+
+**Compatibility.** A new service. Nothing changes in the gateway. No new Go dependency.
+
+## Portal pages: React, and nothing else in the browser
+
+**Problem.** The portal needs forms, dialogs and later a tool editor. Until now no npm package
+shipped to anybody.
+
+**Decision.** A React app in `web/portal`, written in TypeScript and built by Vite.
+
+- Shipped to staff browsers: `react`, `react-dom` and its `scheduler` (MIT), about 72 KB compressed.
+  Their notices are in the image as `/web/licenses.md`.
+- Only for the build: `vite`, `@vitejs/plugin-react`, `typescript` and the two React type packages.
+  They are pinned with a lock file and run only inside the image build.
+- No component kit, router or state library. The browser has dialogs and form checks of its own.
+- The policy header allows files from the portal only: no inline script, no other site.
+- The pages decide what to show, never what is allowed. The server checks every call.
+- `examples/portal/check.sh browser` clicks through every screen in Chromium and checks accessibility,
+  light and dark, on desktop and phone sizes. It reuses the site audit's Playwright and axe.

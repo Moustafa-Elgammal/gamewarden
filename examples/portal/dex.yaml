@@ -1,0 +1,14 @@
+# Stand-in identity provider for the portal demo. Dev only. Both passwords are "password".
+issuer: http://127.0.0.1:15557/dex
+storage: { type: memory }
+web: { http: 0.0.0.0:15557 }
+oauth2: { skipApprovalScreen: true }
+enablePasswordDB: true
+staticClients:
+  - id: portal
+    name: Studio portal
+    secret: demo-portal-client-secret
+    redirectURIs: ["http://127.0.0.1:18090/login/callback"]
+staticPasswords:
+  - { email: ada@example.com, username: ada, userID: "ada-0001", hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W" }
+  - { email: lee@example.com, username: lee, userID: "lee-0002", hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W" }

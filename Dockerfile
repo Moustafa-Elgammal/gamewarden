@@ -54,6 +54,22 @@ COPY --from=build /out/gwbridge /gwbridge
 USER nonroot
 ENTRYPOINT ["/gwbridge"]
 
+# ---- the portal's web pages ----
+FROM --platform=$BUILDPLATFORM node:22-slim AS portal-web
+WORKDIR /web
+COPY web/portal/package.json web/portal/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/portal/ ./
+RUN npm run build
+
+# ---- studio portal (staff sign-in, holds the games' admin keys: private network only) ----
+FROM gcr.io/distroless/static-debian12:nonroot AS portal
+COPY --from=build /out/portal /portal
+COPY --from=portal-web /web/dist /web
+USER nonroot
+EXPOSE 8090
+ENTRYPOINT ["/portal", "--web-dir=/web"]
+
 # ---- example fake backend runtime ----
 FROM gcr.io/distroless/static-debian12:nonroot AS city-backend
 COPY --from=build /out/backend /backend

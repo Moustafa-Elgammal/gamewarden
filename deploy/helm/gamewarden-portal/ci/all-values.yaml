@@ -1,0 +1,13 @@
+image: { repository: registry.example.com/gamewarden-portal, tag: "0.5.1" }
+imagePullSecrets: [{ name: registry }]
+existingSecret: portal-secrets
+publicURL: https://portal.example.com
+oidc: { issuer: https://login.example.com, clientId: portal, publicClient: true }
+allowHTTPGateways: true
+extraArgs: ["--startup-wait=60s"]
+ingress: { enabled: true, className: nginx, annotations: { example.com/internal: "true" }, host: portal.example.com, tlsSecret: portal-tls }
+networkPolicy:
+  ingressFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+podAnnotations: { a: b }
+nodeSelector: { disk: ssd }
+tolerations: [{ key: k, operator: Exists }]

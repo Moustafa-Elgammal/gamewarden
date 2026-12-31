@@ -1,0 +1,60 @@
+# The portal holds the admin key of every game. Keep it on a private network (VPN or an internal
+# load balancer) and set networkPolicy.ingressFrom.
+
+image:
+  # Not published yet. Build it with: docker build --target portal -t REGISTRY/gamewarden-portal:TAG .
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 2
+
+# Name of a Secret you create, with these keys:
+#   postgres-url         the portal's own database
+#   portal-secret        at least 32 random bytes (openssl rand -base64 48). Keep a copy: it encrypts
+#                        the games' admin keys
+#   oidc-client-secret   not needed with oidc.publicClient
+#   setup-code           optional, at least 24 characters. The first person to open
+#                        PUBLIC_URL/login?invite=CODE becomes the admin. Remove it afterwards
+existingSecret: ""
+
+# The address staff open. https, because the session cookie needs it.
+publicURL: ""
+
+oidc:
+  issuer: ""
+  clientId: ""
+  publicClient: false
+  loginClaim: email
+  scopes: "openid email"
+  algs: "RS256,ES256"
+
+# Allow http:// gateway addresses, for gateways reached inside the cluster.
+allowHTTPGateways: false
+extraArgs: []
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tlsSecret: ""
+
+networkPolicy:
+  enabled: true
+  # Who may reach the portal, for example the ingress controller's namespace. Empty means everybody.
+  ingressFrom: []
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

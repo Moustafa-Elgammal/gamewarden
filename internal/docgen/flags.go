@@ -25,15 +25,19 @@ var flagTypes = map[string]string{
 }
 
 var envText = map[string]string{ //nolint:gosec // names of secrets, not secrets
-	"GAMEWARDEN_SIGNING_SECRET":         "Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`).",
-	"GAMEWARDEN_ADMIN_SECRET":           "Secret of the admin key (`--admin-key-id`) that signs manifest and admin activity calls. Without it, and without `--admin-keys-file`, those endpoints are not mounted. Must differ from the signing secret.",
-	"GAMEWARDEN_RELAY_SECRET":           "Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`.",
-	"GAMEWARDEN_POSTGRES_URL":           "Default of `--postgres-url`.",
-	"GAMEWARDEN_REDIS_ADDR":             "Default of `--redis-addr`.",
-	"GAMEWARDEN_REDIS_PASSWORD":         "Password for Redis. Needs `--redis-addr`; for an ACL user also set `--redis-username`.",
-	"GAMEWARDEN_MAX_SCOPE":              "Default of `--max-scope`.",
-	"GAMEWARDEN_RELAY_ALLOWED_ORIGINS":  "Default of `--relay-allowed-origins`.",
-	"GAMEWARDEN_OTEL_TRUST_TRACEPARENT": "`true` turns on `--otel-trust-traceparent`. Only for trusted callers.",
+	"GAMEWARDEN_SIGNING_SECRET":            "Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`).",
+	"GAMEWARDEN_ADMIN_SECRET":              "Secret of the admin key (`--admin-key-id`) that signs manifest and admin activity calls. Without it, and without `--admin-keys-file`, those endpoints are not mounted. Must differ from the signing secret.",
+	"GAMEWARDEN_RELAY_SECRET":              "Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`.",
+	"GAMEWARDEN_POSTGRES_URL":              "Default of `--postgres-url`.",
+	"GAMEWARDEN_REDIS_ADDR":                "Default of `--redis-addr`.",
+	"GAMEWARDEN_REDIS_PASSWORD":            "Password for Redis. Needs `--redis-addr`; for an ACL user also set `--redis-username`.",
+	"GAMEWARDEN_MAX_SCOPE":                 "Default of `--max-scope`.",
+	"GAMEWARDEN_RELAY_ALLOWED_ORIGINS":     "Default of `--relay-allowed-origins`.",
+	"GAMEWARDEN_PORTAL_POSTGRES_URL":       "Required. The portal's own database.",
+	"GAMEWARDEN_PORTAL_SECRET":             "Required, at least 32 random bytes. Encrypts the games' admin keys in the database and the sign-in cookie. Keep a copy: without it every game's key must be entered again.",
+	"GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET": "Client secret registered at the identity provider. Leave it out only with `--oidc-public-client`.",
+	"GAMEWARDEN_PORTAL_SETUP_CODE":         "Makes the first person who opens `/login?invite=CODE` and signs in an admin. Works only while there is no staff. At least 24 characters. Remove it afterwards.",
+	"GAMEWARDEN_OTEL_TRUST_TRACEPARENT":    "`true` turns on `--otel-trust-traceparent`. Only for trusted callers.",
 }
 
 var ctlText = map[string]string{
@@ -51,6 +55,7 @@ func flagsDoc(root string) (string, error) {
 	for _, c := range []struct{ title, path, intro string }{
 		{"gateway", "cmd/gateway/main.go", "The gateway server."},
 		{"gwbridge", "cmd/gwbridge/main.go", "The stdio to streamable HTTP bridge for desktop MCP clients. It has no environment variables."},
+		{"portal", "cmd/portal/main.go", "The studio portal. It has its own Postgres database."},
 	} {
 		fl, envs, _, err := parseCommand(filepath.Join(root, c.path))
 		if err != nil {

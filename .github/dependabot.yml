@@ -15,8 +15,14 @@ updates:
     schedule: { interval: weekly }
     groups:
       actions: { patterns: ["*"] }
-  # npm is used only by tooling: the docs site, its accessibility audit and the Unity WebGL test
-  # driver. None of it ships in the gateway images.
+  # The portal's web pages. React ships to the browsers of studio staff, the rest only builds.
+  - package-ecosystem: npm
+    directory: /web/portal
+    schedule: { interval: weekly }
+    groups:
+      portal-web: { patterns: ["*"] }
+  # The other npm packages are tooling: the docs site, its accessibility audit and the Unity WebGL
+  # test driver. None of it ships in an image.
   - package-ecosystem: npm
     directories:
       - /site

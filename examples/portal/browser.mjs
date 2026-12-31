@@ -1,0 +1,129 @@
+// Clicks through the portal as two people and checks every screen: axe WCAG 2 A and AA, no
+// sideways scrolling, no console errors, light and dark, desktop and phone. Started by check.sh.
+import AxeBuilder from '@axe-core/playwright';
+import { chromium } from 'playwright';
+
+const P = 'http://127.0.0.1:18090';
+const problems = [];
+const browser = await chromium.launch();
+
+async function person(name) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.on('console', (m) => {
+    // The browser reports these two answers as errors, and both are meant: 401 when the start page
+    // asks who is signed in, and 409 for the taken id below.
+    if (m.type() === 'error' && !/status of (401|409)/.test(m.text())) problems.push(`${name}: console: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
+  return {
+    page,
+    async signIn(url) {
+      await page.goto(url);
+      await page.fill('input[name=login]', `${name}@example.com`);
+      await page.fill('input[name=password]', 'password');
+      await page.click('button[type=submit]');
+      await page.waitForURL(P + '/**');
+    },
+    async check(screen) {
+      for (const scheme of ['light', 'dark']) {
+        for (const [width, height] of [[1280, 800], [390, 844]]) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await page.setViewportSize({ width, height });
+          const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+          for (const v of violations) problems.push(`${screen} ${scheme} ${width}: ${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`);
+          if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`${screen} ${width}: scrolls sideways`);
+          await page.screenshot({ path: `/out/${screen}-${scheme}-${width}.png` });
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+      console.log('checked:', screen);
+    },
+  };
+}
+
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+async function addGame(page, id, name) {
+  await button(page, 'Add game').first().click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Name', { exact: true }).fill(name);
+  await form.getByLabel('Id', { exact: true }).fill(id);
+  await form.getByLabel('Gateway address').fill(`http://gateway-${id}:8080`);
+  await form.getByLabel('Admin key', { exact: true }).fill(`demo-admin-key-${id}`);
+  return form;
+}
+
+try {
+  const ada = await person('ada');
+  const lee = await person('lee');
+
+  await lee.page.goto(P);
+  await lee.page.getByRole('link', { name: 'Sign in with your studio account' }).waitFor();
+  await lee.check('sign-in');
+  await lee.signIn(P + '/login');
+  await lee.page.getByRole('alert').filter({ hasText: 'no access' }).waitFor();
+
+  await ada.signIn(P + '/login?invite=demo-setup-code-0123456789');
+  await ada.page.getByText('No games yet').waitFor();
+  const form = await addGame(ada.page, 'city', 'Tiny City');
+  await ada.check('add-game');
+  await button(form, 'Add game').click();
+  await button(await addGame(ada.page, 'arena', 'Star Arena'), 'Add game').click();
+  for (let i = 0; i < 20 && (await ada.page.getByText('Connected').count()) < 2; i++) {
+    await ada.page.waitForTimeout(500);
+    if (i % 4 === 3) await ada.page.reload(); // a gateway may still be starting
+  }
+  if ((await ada.page.getByText('Connected').count()) !== 2) problems.push('both games should be connected');
+  await ada.check('games-admin');
+
+  // The id is taken: the form stays open and says so.
+  const again = await addGame(ada.page, 'city', 'Copy');
+  await button(again, 'Add game').click();
+  await again.getByRole('alert').filter({ hasText: 'taken' }).waitFor();
+  await ada.page.keyboard.press('Escape');
+  await again.waitFor({ state: 'detached' });
+
+  await ada.page.getByRole('link', { name: 'Staff' }).click();
+  await button(ada.page, 'Invite').click();
+  await ada.page.getByLabel('Tiny City').selectOption('team_lead');
+  await ada.check('invite');
+  await button(ada.page, 'Create link').click();
+  const link = await ada.page.getByLabel('Invite link').inputValue();
+  await button(ada.page, 'Done').click();
+
+  await lee.signIn(link);
+  await lee.page.getByRole('heading', { name: 'Tiny City' }).waitFor();
+  await lee.page.getByText('Connected').waitFor();
+  if (await lee.page.getByText('Star Arena').count()) problems.push('lee sees the other game');
+  for (const name of ['Staff', 'Log']) if (await lee.page.getByRole('link', { name }).count()) problems.push(`lee sees ${name}`);
+  if (await button(lee.page, 'Add game').count()) problems.push('lee can add games');
+  await lee.check('games-team-lead');
+
+  await ada.page.reload();
+  await ada.page.getByRole('row').filter({ hasText: 'lee@example.com' }).waitFor();
+  await ada.check('staff');
+  await ada.page.setViewportSize({ width: 390, height: 844 });
+  const edit = await button(ada.page, 'Edit lee@example.com').boundingBox();
+  if (!edit || edit.x + edit.width > 390) problems.push('on a phone the Edit button is off the screen');
+  await ada.page.setViewportSize({ width: 1280, height: 800 });
+  await button(ada.page, 'Edit lee@example.com').click();
+  await ada.page.getByLabel('Block this person').check();
+  await button(ada.page, 'Save').click();
+  await ada.page.getByText('Blocked', { exact: true }).waitFor();
+  await lee.page.reload();
+  await lee.page.getByRole('link', { name: 'Sign in with your studio account' }).waitFor();
+
+  await ada.page.getByRole('link', { name: 'Log' }).click();
+  await ada.page.getByText('Invited a person').waitFor();
+  await ada.check('log');
+  await button(ada.page, 'Sign out').click();
+  await ada.page.getByRole('link', { name: 'Sign in with your studio account' }).waitFor();
+} catch (e) {
+  problems.push(String(e));
+  for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: `/out/failure-${i}.png` });
+}
+await browser.close();
+for (const p of problems) console.error('PROBLEM', p);
+process.exit(problems.length ? 1 : 0);

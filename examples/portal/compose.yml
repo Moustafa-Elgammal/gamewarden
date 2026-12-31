@@ -1,0 +1,100 @@
+# The studio portal with a stand-in identity provider (Dex) and two games. Dev only: every
+# password, key and secret here is a public placeholder.
+#
+#   docker compose -f examples/portal/compose.yml up -d --build --wait portal
+#   open http://127.0.0.1:18090/login?invite=demo-setup-code-0123456789
+#   sign in as ada@example.com, password "password": the first person becomes the admin
+#
+# The browser and the portal must see the identity provider at the same address, so the portal
+# shares Dex's network namespace and Dex publishes the portal's port. A real setup needs neither.
+name: gamewarden-portal
+
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    volumes:
+      - ./dex.yaml:/etc/dex/config.yaml:ro
+    ports:
+      - "127.0.0.1:18090:18090"   # the portal
+      - "127.0.0.1:15557:15557"   # Dex
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:15557/dex/healthz"]
+      interval: 1s
+      retries: 30
+
+  portal:
+    build: { context: ../.., target: portal }
+    network_mode: "service:dex"
+    command:
+      - --addr=0.0.0.0:18090
+      - --public-url=http://127.0.0.1:18090
+      - --oidc-issuer=http://127.0.0.1:15557/dex
+      - --oidc-client-id=portal
+      - --oidc-allow-insecure-http
+      - --allow-http-gateways
+    environment:
+      GAMEWARDEN_PORTAL_POSTGRES_URL: postgres://demo:demo@postgres:5432/portal?sslmode=disable
+      GAMEWARDEN_PORTAL_SECRET: demo-only-portal-secret-0123456789abcdef
+      GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET: demo-portal-client-secret
+      GAMEWARDEN_PORTAL_SETUP_CODE: demo-setup-code-0123456789
+    depends_on:
+      dex: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  # Clicks through the portal in a real browser (examples/portal/check.sh starts it).
+  browser:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    profiles: [check]
+    network_mode: "service:dex"
+    volumes:
+      - ../..:/repo:ro
+      - ./out:/out
+      - browser-deps:/deps
+    entrypoint: ["sh", "-c", "cp /repo/site/audit/package*.json /repo/examples/portal/browser.mjs /deps/ && cd /deps && npm ci --no-audit --no-fund --silent && exec node browser.mjs"]
+
+  # One gateway per game, each with its own admin key.
+  gateway-city: &gateway
+    build: { context: ../.., target: gateway }
+    command: &args
+      - --manifest=/etc/gamewarden/manifest.yaml
+      - --backend-url=http://city-backend:9090
+      - --backend-allow-private
+      - --addr=0.0.0.0:8080
+      - --public-url=http://127.0.0.1:8080
+      - --tenant=city
+    environment:
+      GAMEWARDEN_SIGNING_SECRET: demo-signing-secret-city
+      GAMEWARDEN_ADMIN_SECRET: demo-admin-key-city
+      GAMEWARDEN_POSTGRES_URL: postgres://demo:demo@postgres:5432/city?sslmode=disable
+    volumes:
+      - ../city:/etc/gamewarden:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gateway-arena:
+    <<: *gateway
+    environment:
+      GAMEWARDEN_SIGNING_SECRET: demo-signing-secret-arena
+      GAMEWARDEN_ADMIN_SECRET: demo-admin-key-arena
+      GAMEWARDEN_POSTGRES_URL: postgres://demo:demo@postgres:5432/arena?sslmode=disable
+
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: demo, POSTGRES_PASSWORD: demo, POSTGRES_DB: portal }
+    configs:
+      - { source: databases, target: /docker-entrypoint-initdb.d/databases.sql }
+    healthcheck:
+      # Over TCP: the server that runs the init script listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U demo -d arena"]
+      interval: 1s
+      retries: 40
+
+configs:
+  databases:
+    content: |
+      CREATE DATABASE city;
+      CREATE DATABASE arena;
+
+volumes:
+  browser-deps:
