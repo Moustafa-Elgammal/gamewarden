@@ -3,6 +3,9 @@ name: audit-volume
 # The audit prune on a full 30 day window (docs/design/audit-partitioning.md). Started by hand: it
 # loads about 260 million rows into a throwaway Postgres. The report is in the job summary.
 on:
+  push: # temporary, for the first run before this file is on main
+    branches: [m13/audit-prune-volume]
+    paths: [.github/workflows/audit-volume.yml]
   workflow_dispatch:
     inputs:
       hours:
