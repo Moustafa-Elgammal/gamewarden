@@ -124,6 +124,7 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   without Redis has to set `config.redisAddr`, or `replicaCount: 1`, before the upgrade.**
 - Release images and binaries are built from inputs with fixed versions: base images by digest, and
   GoReleaser and the Go tools by version. Dependabot raises them.
+- Images, binaries and CI are built with Go 1.27.5. Code that imports `pkg/agentsig` can still use Go 1.26.
 
 ### Fixed
 
