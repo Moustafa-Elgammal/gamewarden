@@ -482,8 +482,8 @@ func oidcLinkNeedsGrant(t *testing.T, f Factory) {
 	g, _ := s.UpsertGrant(ctx, grant("alice", "c1", "r", auth.ScopeCoach))
 	_ = s.RevokeGrant(ctx, "t", "alice", g.ID)
 	mustNotFound(t, s.LinkOIDC(ctx, g.ID, link), "link of a revoked grant")
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || n != 0 {
-		t.Fatalf("revoke = %d, %v; nothing was linked", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || len(n) != 0 {
+		t.Fatalf("revoke = %d, %v; nothing was linked", len(n), err)
 	}
 	if _, err := s.RevokeOIDC(ctx, "t", idp, "", ""); !errors.Is(err, auth.ErrNoIdentity) {
 		t.Fatalf("no subject and no session: want ErrNoIdentity, got %v", err)
@@ -527,15 +527,15 @@ func revokeOIDC(t *testing.T, f Factory) {
 	otherTenant := mk("t2", "alice", "c1", &auth.OIDCLink{Issuer: idp, Subject: "sub-a", Session: "sid-1"})
 
 	// A session only logout ends the grants made in that session.
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || n != 1 {
-		t.Fatalf("revoke by session = %d, %v; want 1", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || len(n) != 1 {
+		t.Fatalf("revoke by session = %d, %v; want 1", len(n), err)
 	}
 	if active(t, s, aliceS2) || !active(t, s, aliceS1) || !active(t, s, aliceNoSid) {
 		t.Fatal("a session logout must end that session's grant and only that one")
 	}
 	// A subject logout ends every grant of the subject, whatever session made it.
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", "sid-unrelated"); err != nil || n != 2 {
-		t.Fatalf("revoke by subject = %d, %v; want 2", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", "sid-unrelated"); err != nil || len(n) != 2 {
+		t.Fatalf("revoke by subject = %d, %v; want 2", len(n), err)
 	}
 	if active(t, s, aliceS1) || active(t, s, aliceNoSid) {
 		t.Fatal("the subject's grants must be revoked")
@@ -548,12 +548,12 @@ func revokeOIDC(t *testing.T, f Factory) {
 	if list, _ := s.Grants(ctx, "t", "alice"); len(list) != 2 {
 		t.Fatalf("alice keeps her link code grant and the other issuer's: %+v", list)
 	}
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || n != 0 {
-		t.Fatalf("revoking again = %d, %v; want 0", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || len(n) != 0 {
+		t.Fatalf("revoking again = %d, %v; want 0", len(n), err)
 	}
 	// Consenting again after a logout makes a fresh grant that has no link until one is made.
 	fresh := mk("t", "alice", "c1", nil)
-	if n, _ := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); n != 0 || !active(t, s, fresh) {
+	if n, _ := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); len(n) != 0 || !active(t, s, fresh) {
 		t.Fatal("a new grant after a logout must not inherit the old link")
 	}
 }
@@ -567,11 +567,11 @@ func revokeOIDCRelink(t *testing.T, f Factory) {
 	if err := s.LinkOIDC(ctx, g.ID, auth.OIDCLink{Issuer: idp, Subject: "sub-a", Session: "sid-2"}); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := s.RevokeOIDC(ctx, "t", idp, "", "sid-1"); n != 0 {
+	if n, _ := s.RevokeOIDC(ctx, "t", idp, "", "sid-1"); len(n) != 0 {
 		t.Fatal("the earlier session no longer owns the grant")
 	}
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || n != 1 {
-		t.Fatalf("revoke by the latest session = %d, %v; want 1", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || len(n) != 1 || n[0] != g {
+		t.Fatalf("revoke by the latest session = %d, %v; want 1", len(n), err)
 	}
 }
 

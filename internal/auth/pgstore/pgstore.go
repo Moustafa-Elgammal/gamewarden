@@ -426,19 +426,20 @@ func (s *Store) LinkOIDC(ctx context.Context, grantID string, l auth.OIDCLink) e
 
 // RevokeOIDC implements auth.Store. One UPDATE, so the grants of one identity are revoked
 // together and a concurrent token lookup sees all of them revoked or none.
-func (s *Store) RevokeOIDC(ctx context.Context, tenant, issuer, subject, session string) (int, error) {
+func (s *Store) RevokeOIDC(ctx context.Context, tenant, issuer, subject, session string) ([]auth.Grant, error) {
 	if subject == "" && session == "" {
-		return 0, auth.ErrNoIdentity
+		return nil, auth.ErrNoIdentity
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE oauth_grants g SET revoked_at = $5
+	rows, err := s.db.Query(ctx, `UPDATE oauth_grants g SET revoked_at = $5
 		FROM oauth_grant_oidc l
 		WHERE l.grant_id = g.id AND g.tenant = $1 AND g.revoked_at IS NULL AND l.issuer = $2
-		  AND (($3 <> '' AND l.subject = $3) OR ($3 = '' AND l.session = $4))`,
+		  AND (($3 <> '' AND l.subject = $3) OR ($3 = '' AND l.session = $4))
+		RETURNING g.id, g.tenant, g.player, g.client_id, g.resource, g.scope, g.created_at`,
 		tenant, issuer, subject, session, s.now())
 	if err != nil {
-		return 0, fmt.Errorf("auth pgstore: revoke oidc: %w", err)
+		return nil, fmt.Errorf("auth pgstore: revoke oidc: %w", err)
 	}
-	return int(tag.RowsAffected()), nil
+	return collectGrants(rows)
 }
 
 // PutAccess implements auth.Store.
@@ -519,7 +520,7 @@ func (s *Store) RotateRefresh(ctx context.Context, oldHash, newHash string, newE
 		if err := tx.Commit(ctx); err != nil {
 			return auth.Grant{}, fmt.Errorf("auth pgstore: rotate: %w", err)
 		}
-		return auth.Grant{}, auth.ErrReuse
+		return g, auth.ErrReuse
 	}
 	if !now.Before(expires) {
 		return auth.Grant{}, auth.ErrNotFound

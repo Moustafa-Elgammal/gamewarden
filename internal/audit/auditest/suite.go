@@ -50,7 +50,12 @@ func Run(t *testing.T, mk Factory) {
 		seed(t, s)
 		admin := ev("t1", "ops-alice", "admin.switch.on", "ok", 5*time.Minute)
 		admin.Tier = audit.AdminTier
-		s.Record(ctx, admin) // an admin is not a player and a switch is not a tool
+		s.Record(ctx, admin)                                // an admin is not a player and a switch is not a tool
+		for i, player := range []string{"alice", "carol"} { // a decision is not a call, and carol has no agent that calls
+			decision := ev("t1", player, "player.approve.build", "ok", time.Duration(6+i)*time.Minute)
+			decision.Tier = audit.PlayerTier
+			s.Record(ctx, decision)
+		}
 
 		players, err := s.ActivePlayers(ctx, "t1", base.Add(time.Minute), 10)
 		if err != nil {
@@ -100,6 +105,23 @@ func Run(t *testing.T, mk Factory) {
 		if last.Tenant != e.Tenant || last.Player != e.Player || last.Tool != e.Tool || last.Tier != e.Tier ||
 			last.Outcome != e.Outcome || last.Code != e.Code || last.ArgsSHA != e.ArgsSHA || !last.Time.Equal(e.Time) {
 			t.Errorf("round trip lost data: %+v", last)
+		}
+	})
+
+	t.Run("a player's decisions are in the feed", func(t *testing.T) {
+		s := mk(t)
+		seed(t, s)
+		decision := ev("t1", "alice", "player.deny.build", "ok", 5*time.Minute)
+		decision.Tier = audit.PlayerTier
+		s.Record(ctx, decision)
+		for who, want := range map[string]int{"alice": 4, "bob": 1, "": 5} {
+			if got, err := s.Query(ctx, audit.Query{Tenant: "t1", Player: who}); err != nil || len(got) != want {
+				t.Errorf("player %q sees %d events (%v), want %d", who, len(got), err, want)
+			}
+		}
+		got, err := s.Query(ctx, audit.Query{Tenant: "t1", Tool: "player.deny.build"})
+		if err != nil || len(got) != 1 || got[0].Tier != audit.PlayerTier {
+			t.Errorf("filter by the event's name = %+v, %v", got, err)
 		}
 	})
 

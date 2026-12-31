@@ -301,6 +301,28 @@ func TestMaxScopeHidesActionToolsEvenForOperatorGrants(t *testing.T) {
 	}
 }
 
+// A tool that is not listed is unknown to the agent, and the attempt is counted and recorded.
+func TestUnlistedToolsAreCountedAndRecorded(t *testing.T) {
+	for tool, stored := range map[string]string{"no_such_tool": core.UnknownTool, "gift": "gift"} {
+		t.Run(tool, func(t *testing.T) {
+			e := setup(t, policy.Limits{ReadsPerMinute: 2, ActionsPerMinute: 2})
+			cs := connect(t, e.url, "p1")
+			for i := 1; i <= 4; i++ {
+				res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool})
+				if i <= 2 && (err == nil || !strings.Contains(err.Error(), "unknown tool")) {
+					t.Fatalf("attempt %d: %+v, %v; want the protocol's unknown tool error", i, res, err)
+				}
+				if i > 2 && (err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "rate_limited")) {
+					t.Fatalf("attempt %d: %+v, %v; want rate_limited", i, res, err)
+				}
+				if ev := e.audit.Events(); len(ev) != i || ev[i-1].Tool != stored || ev[i-1].Player != "p1" {
+					t.Fatalf("audit after %d attempts = %+v", i, ev)
+				}
+			}
+		})
+	}
+}
+
 func TestInitializeReportsTheVersion(t *testing.T) {
 	old := Version
 	Version = "1.2.3"

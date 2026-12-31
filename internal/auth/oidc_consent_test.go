@@ -307,8 +307,8 @@ func TestOIDCSignInYieldsAWorkingGrant(t *testing.T) {
 		t.Fatalf("grants = %+v", gs)
 	}
 	// The grant carries the identity provider account, so a logout of that account finds it.
-	if n, err := e.store.RevokeOIDC(context.Background(), "t1", "https://idp.example", "", "sid-1"); err != nil || n != 1 {
-		t.Fatalf("revoke by the sign-in's session = %d, %v; the link was not recorded", n, err)
+	if n, err := e.store.RevokeOIDC(context.Background(), "t1", "https://idp.example", "", "sid-1"); err != nil || len(n) != 1 {
+		t.Fatalf("revoke by the sign-in's session = %d, %v; the link was not recorded", len(n), err)
 	}
 }
 

@@ -134,10 +134,17 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 // provider account for an OIDC sign-in (nil for a link code); it is recorded before the code is
 // minted, so a back-channel logout can find every grant an agent could hold a token for.
 func (s *Server) grantAndCode(ctx context.Context, req *authzRequest, tenant, player string, scope Scope, link *OIDCLink) (string, error) {
+	ctx, cancel := finish(ctx)
+	defer cancel()
 	g, err := s.cfg.Store.UpsertGrant(ctx, Grant{Tenant: tenant, Player: player, ClientID: req.client.ID, Resource: req.resource, Scope: scope})
 	if err != nil {
 		return "", err
 	}
+	what := AuditGrantCoach
+	if scope == ScopeOperator {
+		what = AuditGrantOperator
+	}
+	s.record(ctx, what, g)
 	if link != nil {
 		if err := s.cfg.Store.LinkOIDC(ctx, g.ID, *link); err != nil {
 			return "", err

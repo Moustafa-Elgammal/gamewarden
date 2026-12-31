@@ -371,7 +371,7 @@ Hardening for a Unity client. All additive: a v1 client works unchanged.
   counters, gauges and fixed-bucket histograms. The client library would add a dependency tree for
   a few hundred lines of code. Revisit if OpenTelemetry metrics are needed.
 - **Cardinality is capped.** One metric keeps at most 1000 label sets; more fold into a series
-  whose label values are all `other`. The `tool` label uses the manifest name or `unknown`, so an
+  whose label values are all `other`. The `tool` label uses the manifest name or `(unknown)`, so an
   agent cannot mint series by inventing tool names. HTTP metrics use the mux pattern (the route
   table), never the raw path; no match is `unmatched`.
 - **Metrics.** `gateway_calls_total{tool,outcome}` (outcome is `ok` or the denial code, so a failed
@@ -792,7 +792,7 @@ own logs. ARCHITECTURE.md listed tracing as planned.
   signed bytes do not change and backends verify as before. Incoming `tracestate` and baggage
   are dropped too: they are opaque values chosen by the caller.
 
-**Privacy rules for spans.** A span may carry the tool name (`unknown` for a name not in the
+**Privacy rules for spans.** A span may carry the tool name (`(unknown)` for a name not in the
 manifest, as in metrics), tier, tenant, the outcome and result code, the hex SHA-256 of the
 arguments (the audit `args_sha256`), the player id (the audit log already stores it, so this is
 parity, not more), the HTTP method, the manifest URL template (never the filled path or query)
@@ -1322,3 +1322,28 @@ running an irreversible action twice.
 **Compatibility.** No format changes. Agents see `outcome_unknown` where they saw `backend_unavailable`
 for `5xx`, redirects, cut answers and lost relay sockets on action tools. While old and new replicas run
 side by side, each applies its own rule to the calls it serves.
+
+## Every attempt counts, and a player's decisions are audited
+
+**Problem.** A call to a tool that does not exist, or outside the grant, was free: it did not count against
+the rate limit. Over MCP the SDK answered it before the gateway saw it, so it was not in the audit log
+either. The log also said what agents did, but not who approved a call or linked an agent.
+
+**Decision.**
+
+- Admit is the first step for every attempt. A name that is not in the manifest counts as a read, a
+  sensitive tool and a tool outside the grant count as an action. The answers do not change:
+  over MCP a tool that is not listed is still the protocol's unknown tool error, until the budget is used
+  up and the answer is `rate_limited`.
+- A call stopped by a kill switch still costs no budget. The game stopped it, not the agent.
+- Events, metrics and spans use `(unknown)` for a name that is not in the manifest, never the name itself.
+  Before, metrics said `unknown`, which a manifest may use as the name of a real tool. It cannot use
+  parentheses.
+- Approvals, denials, links and their end are audit events with the tier `player`. They sit next to `admin`:
+  `audit.NotCalls` lists the tiers that are not calls, and whoever counts calls or active players leaves
+  them out.
+- The change and its event both happen when the caller hangs up in between.
+
+**Compatibility.** No format changes. Dashboards and alerts that select `tool="unknown"` need
+`tool="(unknown)"`. While old and new replicas run side by side, an old one shows the new events correctly
+in the feeds, but counts them as calls in the usage and active player views. That ends with the upgrade.

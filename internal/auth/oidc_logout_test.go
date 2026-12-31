@@ -36,9 +36,9 @@ type failingRevoke struct {
 	calls int
 }
 
-func (f *failingRevoke) RevokeOIDC(context.Context, string, string, string, string) (int, error) {
+func (f *failingRevoke) RevokeOIDC(context.Context, string, string, string, string) ([]auth.Grant, error) {
 	f.calls++
-	return 0, errors.New("connection refused")
+	return nil, errors.New("connection refused")
 }
 
 func postLogout(h http.Handler) *httptest.ResponseRecorder {

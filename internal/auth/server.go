@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
 )
 
@@ -70,6 +71,9 @@ type ServerConfig struct {
 	// OIDCBackchannelLogoutPath: a verified logout token from the identity provider revokes the
 	// grants consented through OIDC sign-in by that account. Nil (the default) answers 404.
 	OIDCLogout OIDCLogout
+
+	// Audit receives an event for every link a player makes and every one that ends. Nil records none.
+	Audit audit.Auditor
 
 	// Log receives operator facing events, today the reason an OIDC sign-in failed (the agent
 	// only ever sees "sign-in failed"). Nil discards them. It never receives tokens, codes or

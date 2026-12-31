@@ -10,8 +10,8 @@ Implemented in `internal/gateway`. The order is deliberate.
 
 | Step | What happens | Why this position |
 |---|---|---|
-| 1. Lookup | Find the tool in the manifest | Unknown tools are audited as `unknown_tool` |
-| 2. Admit | Tier switch and per-minute rate limit | Counts the attempt before validation, so bad requests cannot dodge the limit |
+| 1. Lookup | Find the tool in the manifest | An unknown name goes on to step 2 as a read, so it is counted and audited too |
+| 2. Admit | Kill switch, per-minute rate limit, then the tier and the scope of the grant | Counts every attempt, also one for an unknown, sensitive or not granted tool, so bad requests cannot dodge the limit |
 | 3. Validate | Check arguments against the manifest params | Errors name the field and the fix so the agent can self-correct |
 | 4. Reserve | Cooldown and daily caps, claimed atomically | Concurrent calls cannot both pass a cap that has room for one, or a cooldown |
 | 5. Call | Signed request to the backend | Transport errors are Go errors, so the caller fails closed. One from before sending is marked `connector.ErrNotSent` |

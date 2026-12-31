@@ -3,7 +3,8 @@
 // Order of a call, and why:
 //
 //  1. look up the tool
-//  2. Admit    (rate limit, tier switch)  - counts the attempt even if invalid
+//  2. Admit    (rate limit, tier switch)  - counts the attempt even if the tool is unknown or the call invalid,
+//     then the scope of the grant
 //  3. validate arguments against the manifest
 //  4. Confirm  (tools marked confirm need the player's approval; claims it)
 //  5. Reserve  (cooldown, daily caps)
@@ -63,7 +64,7 @@ func WithTracerProvider(tp trace.TracerProvider) Option {
 }
 
 // Observer is told about every finished call. It must not block. tool is the manifest name,
-// or "unknown" when the name is not in the manifest (so it is safe as a metric label).
+// or core.UnknownTool when the name is not in the manifest (so it is safe as a metric label).
 // outcome is "ok" or one of core.Codes. A code that only the game client knows is "client_error".
 type Observer interface {
 	ObserveCall(tool, outcome string, d time.Duration)
@@ -138,7 +139,7 @@ func (s *Service) Call(ctx context.Context, p core.Principal, name string, raw j
 	res := s.call(ctx, p, name, raw)
 	tool := name
 	if _, ok := (*s.tools.Load())[name]; !ok {
-		tool = "unknown"
+		tool = core.UnknownTool
 	}
 	s.obs.ObserveCall(tool, outcomeLabel(res), time.Since(start))
 	return res
@@ -159,7 +160,7 @@ func outcomeLabel(r core.Result) string {
 func (s *Service) call(ctx context.Context, p core.Principal, name string, raw json.RawMessage) core.Result {
 	argsHash := audit.HashArgs(raw)
 	span := trace.SpanFromContext(ctx)
-	span.SetAttributes(tracing.AttrArgsSHA.String(argsHash), tracing.AttrTool.String("unknown"))
+	span.SetAttributes(tracing.AttrArgsSHA.String(argsHash), tracing.AttrTool.String(core.UnknownTool))
 	// Bookkeeping must survive the caller going away: a cancelled request still has to release
 	// its reservation and leave its audit event. It keeps the values of ctx but not its
 	// cancellation, and has its own deadline so a stuck store cannot hang the call forever.
@@ -179,29 +180,34 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 			span.SetAttributes(tracing.AttrDenied.Bool(true))
 		}
 		actx, as := s.tracer.Start(bg, "gamewarden.audit")
+		tool := t.Name
+		if tool == "" { // never the text the agent sent
+			tool = core.UnknownTool
+		}
 		s.audit.Record(actx, audit.Event{
-			Time: nowUTC(), Tenant: p.TenantID, Player: p.PlayerID, Tool: name,
+			Time: nowUTC(), Tenant: p.TenantID, Player: p.PlayerID, Tool: tool,
 			Tier: string(t.Tier), Outcome: outcome, Code: code, ArgsSHA: argsHash,
 		})
 		as.End()
 	}
 
 	t, ok := (*s.tools.Load())[name]
+	// Every attempt counts against the rate limit, also one that has no chance: a name that is not in
+	// the manifest (as a read), a sensitive tool (as an action) and a tool outside the grant.
+	counted := t
 	if !ok {
-		record(core.Tool{}, "denied", "unknown_tool")
-		return core.Denied("unknown_tool", fmt.Sprintf("no tool named %q. List tools first.", name))
+		counted = core.Tool{Name: core.UnknownTool, Tier: core.TierRead}
+	} else {
+		span.SetAttributes(tracing.AttrTool.String(t.Name), tracing.AttrTier.String(string(t.Tier)))
 	}
-	span.SetAttributes(tracing.AttrTool.String(t.Name), tracing.AttrTier.String(string(t.Tier)))
-
-	// A coach grant cannot call action tools, whatever the agent was shown. Checked
-	// before Admit: it is a cheap, permanent answer, not a budgeted attempt.
-	if !p.Scope.Allows(t.Tier) {
-		record(t, "denied", "scope_insufficient")
-		return core.Denied("scope_insufficient", fmt.Sprintf("%s changes the game, but the player only allowed read-only coaching. Ask the player to grant operator access.", name))
+	if t.Tier == core.TierSensitive {
+		counted.Tier = core.TierMedium
 	}
-
 	sctx, st := s.tracer.Start(ctx, "gamewarden.admit")
-	d, err := s.policy.Admit(sctx, p, t)
+	d, err := s.policy.Admit(sctx, p, counted)
+	if err == nil && d.Allowed && t.Tier == core.TierSensitive {
+		d = policy.TierDisabled(t.Name)
+	}
 	endStage(st, err, d.Allowed, d.Code)
 	if err != nil { // policy store down: fail closed for actions, and for reads too in M0
 		record(t, "error", "policy_unavailable")
@@ -210,6 +216,15 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 	if !d.Allowed {
 		record(t, "denied", d.Code)
 		return core.Denied(d.Code, d.Message)
+	}
+	if !ok {
+		record(t, "denied", "unknown_tool")
+		return core.Denied("unknown_tool", fmt.Sprintf("no tool named %.64q. List tools first.", name))
+	}
+	// A coach grant cannot call action tools, whatever the agent was shown.
+	if !p.Scope.Allows(t.Tier) {
+		record(t, "denied", "scope_insufficient")
+		return core.Denied("scope_insufficient", fmt.Sprintf("%s changes the game, but the player only allowed read-only coaching. Ask the player to grant operator access.", name))
 	}
 
 	_, st = s.tracer.Start(ctx, "gamewarden.validate")

@@ -390,7 +390,9 @@ Events come newest first. When more remain, the response carries `next_before`: 
 An admin row also has `"player":"alice"`. `outcome` and `code` are the audit event's: `ok`,
 `denied` (with the denial code) or `error` (for example `backend_unavailable`). Rows carry the
 SHA-256 of the arguments, never the arguments, so match an entry to a game action by the
-timestamp and tool, or by the hash if you can compute it. Gateways keep events for
+timestamp and tool, or by the hash if you can compute it. Rows with the tier `player` are the player's own
+decisions, for example `player.approve.sell_resource` or `player.grant.revoke`. They are not calls. The
+names are listed in [audit events](reference/audit-events.md). Gateways keep events for
 `--audit-retention` (default 30 days; `0` keeps them forever).
 
 ## Rotating studio keys

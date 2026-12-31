@@ -66,9 +66,12 @@ func (s *Server) codeGrant(w http.ResponseWriter, r *http.Request) {
 func (s *Server) refreshGrant(w http.ResponseWriter, r *http.Request) {
 	f := r.PostForm
 	newRefresh, newHash := NewToken()
-	g, err := s.cfg.Store.RotateRefresh(r.Context(), HashToken(f.Get("refresh_token")), newHash, s.cfg.Now().Add(RefreshTTL))
+	ctx, cancel := finish(r.Context())
+	defer cancel()
+	g, err := s.cfg.Store.RotateRefresh(ctx, HashToken(f.Get("refresh_token")), newHash, s.cfg.Now().Add(RefreshTTL))
 	switch {
 	case errors.Is(err, ErrReuse):
+		s.record(ctx, AuditGrantReuse, g)
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "this refresh token was already used, so the grant was revoked. The player must link again")
 		return
 	case errors.Is(err, ErrNotFound):

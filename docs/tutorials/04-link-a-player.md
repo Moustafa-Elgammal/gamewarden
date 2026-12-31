@@ -162,7 +162,8 @@ mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sell_resour
 {"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"unknown tool \"sell_resource\""}}
 ```
 
-The backend never saw the call. The scope check happens in the gateway, before anything else.
+The backend never saw the call. The scope check happens in the gateway. The attempt still counts against the rate
+limit and is in the audit log as `scope_insufficient`.
 
 ## 7. Link again as an operator
 

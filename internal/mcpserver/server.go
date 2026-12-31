@@ -80,11 +80,21 @@ var Version = "dev"
 // this server speaks (see DECISIONS.md), so the tool handler joins the two itself.
 func newServer(svc *gateway.Service, p core.Principal, reqCtx context.Context) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "gamewarden", Version: Version}, nil)
+	call := func(ctx context.Context, name string, args json.RawMessage) core.Result {
+		ctx, stop := joinCancel(ctx, reqCtx)
+		defer stop()
+		// The HTTP request's span (with tracing on) is the parent of the call's spans,
+		// whatever context the SDK hands the tool handler.
+		ctx = trace.ContextWithSpan(ctx, trace.SpanFromContext(reqCtx))
+		return svc.Call(ctx, p, name, args)
+	}
+	listed := map[string]bool{}
 	for _, t := range svc.Tools() {
 		if t.Tier == core.TierSensitive || !p.Scope.Allows(t.Tier) {
 			continue
 		}
 		name := t.Name
+		listed[name] = true
 		s.AddTool(&mcp.Tool{
 			Name:         name,
 			Description:  t.Description,
@@ -92,14 +102,23 @@ func newServer(svc *gateway.Service, p core.Principal, reqCtx context.Context) *
 			OutputSchema: outputSchema,
 			Annotations:  &mcp.ToolAnnotations{ReadOnlyHint: !t.Tier.IsAction()},
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			ctx, stop := joinCancel(ctx, reqCtx)
-			defer stop()
-			// The HTTP request's span (with tracing on) is the parent of the call's spans,
-			// whatever context the SDK hands the tool handler.
-			ctx = trace.ContextWithSpan(ctx, trace.SpanFromContext(reqCtx))
-			return toResult(svc.Call(ctx, p, name, req.Params.Arguments)), nil
+			return toResult(call(ctx, name, req.Params.Arguments)), nil
 		})
 	}
+	// The SDK itself refuses a tool that is not listed. Such a call goes through the pipeline first, so
+	// that it is counted and recorded like any other. A tool that is hidden stays simply unknown.
+	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if c, ok := req.(*mcp.CallToolRequest); ok && c.Params != nil && !listed[c.Params.Name] {
+				switch r := call(ctx, c.Params.Name, c.Params.Arguments); r.Code {
+				case "unknown_tool", "tier_disabled", "scope_insufficient":
+				default: // for example rate_limited
+					return toResult(r), nil
+				}
+			}
+			return next(ctx, method, req)
+		}
+	})
 	return s
 }
 

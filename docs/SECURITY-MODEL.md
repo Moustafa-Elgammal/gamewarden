@@ -118,6 +118,12 @@ header-trusting dev API is not mounted.
   key, so a leaked studio key cannot read other players' activity.
 - Rows hold the argument hash, never the arguments, and no tenant. Replays are refused and
   responses are `no-store`.
+- The log holds who allowed what, not only what agents did: each approval and denial, each new link and
+  each end of one is an event with the tier `player` (`TestDecisionsAreRecorded`, `TestLinksAreRecorded`).
+  They hold no link code, token or argument.
+- Every attempt is counted and recorded, also for a tool that does not exist, is disabled or is outside
+  the grant (`TestEveryAttemptIsCountedAndRecorded`). The name an agent makes up is not stored: events and
+  metrics say `(unknown)`, which no manifest can use as a name.
 - Events are deleted after `--audit-retention`. The in memory store holds only the newest 10000.
 
 ## Staff endpoints (M14)

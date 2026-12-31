@@ -15,7 +15,7 @@ The studio can also cap every grant with `--max-scope coach`, which makes the wh
 only. That is how a first pilot starts. The consent page then offers only Coach and an existing
 operator grant is treated as coach until the cap is raised (see the runbook, "Pilot rollout").
 
-The scope is checked before the rate limit and cannot be talked around. Under `--dev-auth` no
+The gateway checks the scope of every call, and an attempt outside it counts against the rate limit. Under `--dev-auth` no
 scope applies, which is one more reason the demo mode is for local use only.
 
 ## Linking an agent

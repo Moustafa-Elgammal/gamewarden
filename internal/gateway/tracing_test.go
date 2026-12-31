@@ -19,6 +19,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
@@ -262,8 +263,8 @@ func TestUnknownToolNameStaysOutOfSpans(t *testing.T) {
 		t.Fatal(res)
 	}
 	root, _, _ := e.lastCall(t)
-	if got := attrs(root)["gamewarden.tool"].AsString(); got != "unknown" {
-		t.Fatalf("tool = %q, want unknown", got)
+	if got := attrs(root)["gamewarden.tool"].AsString(); got != core.UnknownTool {
+		t.Fatalf("tool = %q, want (unknown)", got)
 	}
 	assertNoSecrets(t, e.rec.Ended(), secretValue)
 }

@@ -58,6 +58,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   [DECISIONS.md](docs/DECISIONS.md#manifests-in-yaml-have-limits).
 - Request headers can have 32 KiB, and eight requests at a time may send more than 64 KiB of body. The
   others wait, and get `503` after 5 seconds. See the [runbook](docs/RUNBOOK.md#request-limits).
+- Every attempt counts against the rate limit, also one for a tool that does not exist, is disabled or is
+  outside the grant. Metrics, audit events and traces show `(unknown)` for a tool that is not in the
+  manifest. **Change dashboards and alerts that select `tool="unknown"`.**
+- The activity feeds also show what players decide: approvals, denials, links and their end, with the tier
+  `player`. They are not counted as calls. During a rolling upgrade a replica of 0.5.1 does count them.
 
 ### Security
 

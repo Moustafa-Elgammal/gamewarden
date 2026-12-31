@@ -13,14 +13,14 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Symptom:** Agent says the tool does not exist.
 - **Likely cause:** The name is not in the active manifest: a typo, a tool removed by a newer version, or a rollback.
 - **Check:** `GET /v1/studio/manifest` shows the active version. Compare with the tool name the agent used.
-- **Fix:** Have the agent list tools again. If the tool should exist, upload a manifest that has it. It is not charged to the rate limit.
+- **Fix:** Have the agent list tools again. If the tool should exist, upload a manifest that has it. Each attempt counts as a read against the rate limit. Audit events and metrics show `(unknown)`, never the name the agent sent.
 
 ### `scope_insufficient`
 
 - **Symptom:** An action tool is refused for one player but works for others.
 - **Likely cause:** The player linked the agent as coach (read only).
 - **Check:** The player's grants: `GET /v1/studio/grants` shows the scope.
-- **Fix:** The player links again as operator. Do not retry. The scope check is not charged to the rate limit.
+- **Fix:** The player links again as operator. Do not retry: each attempt counts against the rate limit.
 
 ### `switched_off`
 

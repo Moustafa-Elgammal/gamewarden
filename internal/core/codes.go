@@ -1,5 +1,10 @@
 package core
 
+// UnknownTool stands for a tool name that is not in the manifest, in audit events, metrics and traces.
+// The name itself is text the agent chose. No manifest can have a tool of this name, because tool names
+// have no parentheses.
+const UnknownTool = "(unknown)"
+
 // CodeInfo documents one machine-readable result code. The reference page
 // docs/reference/errors.md is generated from Codes, and a test fails when the source emits
 // a code that is not listed here.

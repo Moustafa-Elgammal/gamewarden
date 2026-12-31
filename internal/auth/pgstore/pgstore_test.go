@@ -190,8 +190,8 @@ func TestPruneTakesTheOIDCLinkWithTheGrant(t *testing.T) {
 	if err := s.LinkOIDC(ctx, g.ID, auth.OIDCLink{Issuer: "https://idp.example", Subject: "sub-a"}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.RevokeOIDC(ctx, "t", "https://idp.example", "sub-a", ""); err != nil || n != 1 {
-		t.Fatalf("revoke = %d, %v", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", "https://idp.example", "sub-a", ""); err != nil || len(n) != 1 {
+		t.Fatalf("revoke = %d, %v", len(n), err)
 	}
 	clock = start.Add(RevokedRetention + time.Hour)
 	if _, err := s.Prune(ctx); err != nil {
@@ -320,8 +320,8 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 	real("LinkOIDC", s.LinkOIDC(ctx, "g", auth.OIDCLink{Issuer: "i", Subject: "s"}))
 	n, err := s.RevokeOIDC(ctx, "t", "i", "s", "")
 	real("RevokeOIDC", err)
-	if n != 0 {
-		t.Errorf("RevokeOIDC reported %d revoked", n)
+	if len(n) != 0 {
+		t.Errorf("RevokeOIDC reported %d revoked", len(n))
 	}
 	real("PutCode", s.PutCode(ctx, auth.Code{Hash: "h", Expires: exp}))
 	code, err := s.TakeCode(ctx, "h")

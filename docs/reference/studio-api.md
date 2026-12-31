@@ -862,7 +862,7 @@ Request body (`application/x-www-form-urlencoded`):
 | `time` | string (date-time) | yes |  |
 | `player` | string | no | Admin feed only. |
 | `tool` | string | yes |  |
-| `tier` | string | yes |  |
+| `tier` | string | yes | The tool's tier. `player` for a player's own decisions (approvals and links), `admin` for changes by staff, absent or empty for an unknown tool. |
 | `outcome` | string: `ok`, `denied`, `error` | yes |  |
 | `code` | string | no | The result code of a denial or error. |
 | `args_sha256` | string | yes | Hex SHA-256 of the validated arguments. The arguments are never stored. |

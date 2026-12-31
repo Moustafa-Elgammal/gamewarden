@@ -51,8 +51,6 @@ const (
 	// CodeClientBusy is the result code for a call refused because the socket already has
 	// its limit of calls in flight, or because the client said it is busy.
 	CodeClientBusy = "client_busy"
-	// codeClientError stands for a missing or unusable code.
-	codeClientError = "client_error"
 
 	// Limits on what a client may put in the optional frames, so they cannot grow logs or
 	// messages without bound.
@@ -148,10 +146,10 @@ func checked(r core.Result) core.Result {
 	}
 	switch r.Code {
 	case "backend_unavailable", "outcome_unknown", "policy_unavailable", "confirmation_unavailable":
-		r.Code = codeClientError
+		r.Code = "client_error"
 	}
 	if !codeRe.MatchString(r.Code) {
-		r.Code = codeClientError
+		r.Code = "client_error"
 	}
 	r.Message = strings.Map(func(c rune) rune {
 		if unicode.IsControl(c) && c != '\n' && c != '\t' {

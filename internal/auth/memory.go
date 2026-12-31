@@ -280,13 +280,13 @@ func (m *Memory) LinkOIDC(_ context.Context, grantID string, l OIDCLink) error {
 }
 
 // RevokeOIDC implements Store.
-func (m *Memory) RevokeOIDC(_ context.Context, tenant, issuer, subject, session string) (int, error) {
+func (m *Memory) RevokeOIDC(_ context.Context, tenant, issuer, subject, session string) ([]Grant, error) {
 	if subject == "" && session == "" {
-		return 0, ErrNoIdentity
+		return nil, ErrNoIdentity
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n := 0
+	var out []Grant
 	for id, l := range m.links {
 		switch {
 		case l.Issuer != issuer:
@@ -301,9 +301,9 @@ func (m *Memory) RevokeOIDC(_ context.Context, tenant, issuer, subject, session 
 			continue
 		}
 		e.revoked, e.revokedAt = true, m.now()
-		n++
+		out = append(out, e.Grant)
 	}
-	return n, nil
+	return out, nil
 }
 
 // PutAccess implements Store.
@@ -360,7 +360,7 @@ func (m *Memory) RotateRefresh(_ context.Context, oldHash, newHash string, newEx
 	if r.rotated {
 		e := m.grants[r.grantID] // a stolen token was replayed: kill the grant
 		e.revoked, e.revokedAt = true, m.now()
-		return Grant{}, ErrReuse
+		return g, ErrReuse
 	}
 	if !m.now().Before(r.expires) {
 		return Grant{}, ErrNotFound

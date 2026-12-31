@@ -222,7 +222,7 @@ To keep the links the confirmation store holds two `traceparent` values (Postgre
 `ask_trace` and `decision_trace`), set only when the span was recorded and never returned by the
 confirmation APIs. A sampled-out ask leaves nothing to link to.
 
-**In spans:** tool name (`unknown` for a name not in the manifest), tier, tenant, player id (the
+**In spans:** tool name (`(unknown)` for a name not in the manifest), tier, tenant, player id (the
 audit log stores it too), outcome and result code, `gamewarden.args_sha256` (the audit hash, so
 a trace can be matched with its audit event), HTTP method, route pattern, the manifest URL
 template and status code. **Never in spans:** arguments, results, backend bodies, result

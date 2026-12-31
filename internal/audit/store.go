@@ -61,17 +61,28 @@ type Store interface {
 	// Query returns matching events, newest first, at most q.Clamp() of them.
 	Query(ctx context.Context, q Query) ([]Stored, error)
 	// ActivePlayers returns the players whose agents called a tool at or after since, the most
-	// recent first, at most limit of them. Admin events (AdminTier) are not calls.
+	// recent first, at most limit of them. Events that are not calls (see IsCall) are left out.
 	ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]PlayerActivity, error)
 	// Usage counts the calls of each tool at or after since, the most used first, then by name.
-	// Admin events are not calls.
+	// Events that are not calls are left out.
 	Usage(ctx context.Context, tenant string, since time.Time) ([]ToolUsage, error)
 	// Prune deletes events older than before and returns how many were removed.
 	Prune(ctx context.Context, before time.Time) (int64, error)
 }
 
-// AdminTier marks events that record an admin's action. Their Player is the admin.
-const AdminTier = "admin"
+// Tiers of events that are not calls of a tool.
+const (
+	// AdminTier marks what a member of staff did. Player is that person.
+	AdminTier = "admin"
+	// PlayerTier marks what a player decided about their agents: approvals, links and their end.
+	PlayerTier = "player"
+)
+
+// NotCalls lists the tiers of events that are not calls. Whoever counts calls leaves them out.
+var NotCalls = []string{AdminTier, PlayerTier}
+
+// IsCall reports whether an event of this tier is a call of a tool.
+func IsCall(tier string) bool { return !slices.Contains(NotCalls, tier) }
 
 // Counts are calls by outcome.
 type Counts struct {
@@ -151,7 +162,7 @@ func (r *Ring) ActivePlayers(_ context.Context, tenant string, since time.Time, 
 	defer r.mu.Unlock()
 	by := map[string]*PlayerActivity{}
 	for _, e := range r.events {
-		if e.Tenant != tenant || e.Tier == AdminTier || e.Time.Before(since) {
+		if e.Tenant != tenant || !IsCall(e.Tier) || e.Time.Before(since) {
 			continue
 		}
 		p := by[e.Player]
@@ -187,7 +198,7 @@ func (r *Ring) Usage(_ context.Context, tenant string, since time.Time) ([]ToolU
 	defer r.mu.Unlock()
 	by, seen := map[string]*ToolUsage{}, map[[2]string]bool{}
 	for _, e := range r.events {
-		if e.Tenant != tenant || e.Tier == AdminTier || e.Time.Before(since) {
+		if e.Tenant != tenant || !IsCall(e.Tier) || e.Time.Before(since) {
 			continue
 		}
 		u := by[e.Tool]

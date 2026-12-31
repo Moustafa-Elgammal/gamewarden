@@ -33,7 +33,7 @@ const Name = "github.com/Moustafa-Elgammal/gamewarden"
 // Span attributes. These, plus the HTTP ones set here and in the connector, are the only
 // attributes the gateway puts on spans.
 const (
-	AttrTool    = attribute.Key("gamewarden.tool")        // manifest name, or "unknown"
+	AttrTool    = attribute.Key("gamewarden.tool")        // manifest name, or core.UnknownTool
 	AttrTier    = attribute.Key("gamewarden.tier")        // tool tier
 	AttrTenant  = attribute.Key("gamewarden.tenant")      // tenant id
 	AttrPlayer  = attribute.Key("gamewarden.player")      // player id, as the audit log stores it

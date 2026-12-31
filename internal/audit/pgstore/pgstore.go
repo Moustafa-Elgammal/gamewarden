@@ -167,8 +167,8 @@ const outcomeCounts = `count(*) FILTER (WHERE outcome = 'ok'), count(*) FILTER (
 // ActivePlayers implements audit.Store.
 func (s *Store) ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]audit.PlayerActivity, error) {
 	rows, err := s.db.Query(ctx, `SELECT player, max(time), `+outcomeCounts+`, array_agg(DISTINCT tool)
-		FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> $3
-		GROUP BY player ORDER BY max(time) DESC, player LIMIT $4`, tenant, since.UTC(), audit.AdminTier, limit)
+		FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> ALL($3)
+		GROUP BY player ORDER BY max(time) DESC, player LIMIT $4`, tenant, since.UTC(), audit.NotCalls, limit)
 	if err != nil {
 		return nil, fmt.Errorf("audit pgstore: active players: %w", err)
 	}
@@ -190,9 +190,9 @@ func (s *Store) ActivePlayers(ctx context.Context, tenant string, since time.Tim
 func (s *Store) Usage(ctx context.Context, tenant string, since time.Time) ([]audit.ToolUsage, error) {
 	rows, err := s.db.Query(ctx, `SELECT tool, sum(ok)::bigint, sum(denied)::bigint, sum(error)::bigint, count(*)
 		FROM (SELECT tool, count(*), `+outcomeCounts+`
-			FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> $3
+			FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> ALL($3)
 			GROUP BY tool, player) AS per_player (tool, calls, ok, denied, error)
-		GROUP BY tool ORDER BY sum(calls) DESC, tool`, tenant, since.UTC(), audit.AdminTier)
+		GROUP BY tool ORDER BY sum(calls) DESC, tool`, tenant, since.UTC(), audit.NotCalls)
 	if err != nil {
 		return nil, fmt.Errorf("audit pgstore: usage: %w", err)
 	}

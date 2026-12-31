@@ -6,13 +6,15 @@ Only transport problems are Go errors, so a caller fails closed.
 
 ```mermaid
 flowchart TD
-  A[Agent calls a tool] --> B{Tool in the manifest?}
+  A[Agent calls a tool] --> D[Admit: kill switch, rate limit]
+  D -- refused --> X3[switched_off, rate_limited]
+  D -- allowed --> B{Tool in the manifest?}
   B -- no --> X1[unknown_tool]
-  B -- yes --> C{Grant scope allows the tier?}
+  B -- yes --> T{Sensitive tier?}
+  T -- yes --> X9[tier_disabled]
+  T -- no --> C{Grant scope allows the tier?}
   C -- no --> X2[scope_insufficient]
-  C -- yes --> D[Admit: tier, kill switch, rate limit]
-  D -- refused --> X3[tier_disabled, switched_off, rate_limited]
-  D -- allowed --> E{Arguments valid?}
+  C -- yes --> E{Arguments valid?}
   E -- no --> X4[invalid_arguments]
   E -- yes --> F{Tool needs confirmation?}
   F -- yes, not approved --> X5[confirmation_required or confirmation_denied]
@@ -33,16 +35,18 @@ flowchart TD
   X6 --> L
   X7 --> L
   X8 --> L
+  X9 --> L
   Z --> L
 ```
 
 ## The steps
 
-1. **Lookup.** The tool must exist in the active manifest. Otherwise `unknown_tool`.
-2. **Scope.** A coach grant cannot call action tools, even if the agent guesses a name. This is a
-   cheap, permanent answer, so it is not charged to the rate limit.
-3. **Admit.** Checks the tier (sensitive tools are disabled), kill switches, and the per-minute
-   rate limit. Every attempt that gets here is counted.
+1. **Admit.** Checks the kill switches and the per-minute rate limit. Every attempt is counted, whatever
+   comes of it. A call that a kill switch stops is the one exception.
+2. **Lookup.** The tool must exist in the active manifest. Otherwise `unknown_tool`, counted as a read.
+   A sensitive tool is `tier_disabled`, counted as an action.
+3. **Scope.** A coach grant cannot call action tools, even if the agent guesses a name. The attempt
+   counts as an action.
 4. **Validate.** Types, ranges, enums, required arguments, string length, no trailing data.
 5. **Confirmation gate.** Only for tools with `confirm: true`. Without the player's approval the
    call stops here.

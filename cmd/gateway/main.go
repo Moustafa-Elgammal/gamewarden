@@ -539,10 +539,12 @@ func main() {
 	if *backendKey != "" && !reloadBackendKey(log, backendConn, *backendKey, keyReloads, &reloaders) {
 		os.Exit(1)
 	}
+	events := audit.Multi{audit.Slog{L: log}, auditStore}
+	confirmations = confirm.Audited(confirmations, events)
 	svc := gateway.New(m,
 		pol,
 		connector.Mux{HTTP: backendConn, Relay: relay.NewConnector(relayHub)},
-		audit.Multi{audit.Slog{L: log}, auditStore},
+		events,
 		gateway.WithConfirmations(confirmations),
 		gateway.WithObserver(metrics),
 		gateway.WithMaxScope(scopeCap),
@@ -613,7 +615,7 @@ func main() {
 		}
 		as := auth.NewServer(auth.ServerConfig{
 			OIDC: oidcLogin, OIDCLogout: oidcLogout,
-			Log:   log,
+			Log: log, Audit: events,
 			Store: authStore, Issuer: issuer, Resource: rs.Resource, Tenant: *tenant, MaxScope: scopeCap,
 			StudioKeyID: *studioKeyID, StudioSecret: []byte(secret), Verifier: sv,
 			RegisterPerHour: *registerHour, MaxClients: *maxClients, ClientIPHeader: *clientIPHdr,
@@ -644,8 +646,7 @@ func main() {
 			if !reloadKeys(log, av, "admin", *adminKeyID, []byte(adminSecret), *adminKeys, *adminOnly, keyReloads, &reloaders) {
 				os.Exit(1)
 			}
-			adminAudit := audit.Multi{audit.Slog{L: log}, auditStore}
-			mh := manifeststore.Handler(mgr, av, adminAudit)
+			mh := manifeststore.Handler(mgr, av, events)
 			mux.Handle("/v1/studio/manifest", mh)
 			mux.Handle("/v1/studio/manifest/", mh)
 			// 20 seconds, so that a slow query gives a clean 503 before the server's write timeout.
@@ -656,8 +657,8 @@ func main() {
 				clients = relayHub
 			}
 			mux.Handle("/v1/studio/admin/", adminapi.Handler(adminapi.Config{Tenant: *tenant, Verifier: av,
-				Grants: authStore, Activity: forStaff, Relay: clients, Audit: adminAudit}))
-			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, adminAudit))
+				Grants: authStore, Activity: forStaff, Relay: clients, Audit: events}))
+			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, events))
 		} else {
 			log.Info("manifest endpoints not mounted", "reason", "neither GAMEWARDEN_ADMIN_SECRET nor --admin-keys-file is set")
 		}

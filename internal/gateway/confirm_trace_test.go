@@ -158,7 +158,7 @@ func TestDecisionSpanOutcomes(t *testing.T) {
 		}
 		a := attrs(s)
 		outcomes = append(outcomes, a["gamewarden.outcome"].AsString())
-		if a["gamewarden.tool"].AsString() != "unknown" || len(s.Links()) != 0 {
+		if a["gamewarden.tool"].AsString() != core.UnknownTool || len(s.Links()) != 0 {
 			t.Errorf("a refused decision must not name the tool or link: %v %+v", a, s.Links())
 		}
 	}
