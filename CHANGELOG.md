@@ -7,6 +7,12 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Added
+
+- A one page [go-live checklist](docs/guides/go-live-checklist.md) with every production setting, a
+  sample production values file for the Helm chart, and `make golive-check VALUES=my-values.yaml`,
+  which checks a values file against it.
+
 ### Fixed
 
 - The accessibility audit and the Unity WebGL test run again: their Playwright images move to

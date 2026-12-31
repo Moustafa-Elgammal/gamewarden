@@ -78,7 +78,7 @@ const ORDER = [
   'guides/10-connect-a-unity-game-through-the-relay',
   'guides/11-run-it-on-docker-desktop-kubernetes',
   'guides/12-connect-claude-desktop-as-a-player',
-  'guides/add-your-manifest', 'guides/local-https', 'guides/best-practices', 'guides/cookbook', 'guides/troubleshooting', 'guides/faq',
+  'guides/add-your-manifest', 'guides/local-https', 'guides/go-live-checklist', 'guides/best-practices', 'guides/cookbook', 'guides/troubleshooting', 'guides/faq',
   'get-started/overview', 'get-started/quickstart', 'get-started/connect-an-agent', 'get-started/claude-desktop', 'get-started/glossary',
   'concepts/pipeline', 'concepts/tiers-and-policy', 'concepts/players-grants-confirmations',
   'concepts/architecture', 'concepts/security-model', 'concepts/features',

@@ -540,6 +540,8 @@ installing anything:
 make helm-check
 ```
 
+Before players arrive, go through the [go-live checklist](../guides/go-live-checklist.md).
+
 ## What you learned
 
 - Postgres and Redis make state survive restarts and be shared, and the gateway fails closed when

@@ -1,0 +1,48 @@
+# A production starting point for docs/guides/go-live-checklist.md: two replicas on a shared Redis
+# and Postgres, sign-in through your identity provider, read-only agents. Replace the names and
+# addresses, then run: make golive-check VALUES=my-values.yaml
+replicaCount: 2
+existingSecret: gamewarden-credentials   # signing-secret, admin-secret, postgres-url, oidc-client-secret, oidc-session-secret
+keyFilesSecret: gamewarden-keys          # studio-keys.json, admin-keys.json
+existingManifestConfigMap: my-game-manifest   # holds manifest.yaml, the tools of the first start
+
+config:
+  tenant: my-game
+  publicURL: https://gamewarden.example.com
+  backendURL: http://my-game.games.svc:8080
+  backendAllowPrivate: true              # the backend is inside the cluster
+  redisAddr: redis-master.cache.svc:6379
+  clientIPHeader: X-Real-IP              # the Ingress controller must overwrite it
+  maxScope: coach                        # read only for the first pilot
+
+oidc:
+  issuer: https://login.example.com
+  clientId: gamewarden
+  playerClaim: sub                       # must equal your player id
+  backchannelLogout: true
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: gamewarden.example.com
+      paths: [{path: /, pathType: Prefix}]
+  tls:
+    - {secretName: gamewarden-tls, hosts: [gamewarden.example.com]}
+
+networkPolicy:
+  enabled: true
+  ingressFrom: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}}]
+  opsFrom: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}]
+  egressTo:                              # backend, Redis, Postgres, collector, DNS, identity provider
+    - {namespaceSelector: {}}
+    - {ipBlock: {cidr: 0.0.0.0/0, except: [169.254.0.0/16]}}
+
+serviceMonitor:
+  enabled: true
+  labels: {release: kube-prometheus-stack}
+
+otel:
+  endpoint: http://otel-collector.observability.svc:4318
+  sampler: traceidratio
+  samplerArg: "0.05"
