@@ -100,8 +100,8 @@ transport is stateless on purpose: identity is resolved per request, never carri
 ## Current focus: M13 (pilot readiness) and M14 to M19 (studio portal)
 
 Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.5.1. M12
-is done: audit partitioning is closed as not needed yet (baseline in
-`docs/design/audit-partitioning.md`; rerun it with the hand-started `soak-audit` workflow). M13: OIDC
+is done: audit partitioning is closed as not needed yet (measured at 30 days in
+`docs/design/audit-partitioning.md`; rerun it with the hand-started `audit-volume` workflow). M13: OIDC
 against one hosted identity provider, the Unity relay client in Windows and Android players, the
 audit prune at a 30-day volume, and a one page go-live checklist. The first two need access this
 repository cannot provide (a provider tenant, Unity build modules and a device).

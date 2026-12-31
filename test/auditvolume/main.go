@@ -3,11 +3,10 @@
 // code (pgstore Migrate, Record, Prune and Query) against them while inserts keep arriving:
 //
 //  1. hourly prunes, each followed by a vacuum with autovacuum's default throttling;
-//  2. a backlog prune, as many dead rows as Postgres lets build up before autovacuum starts
-//     (autovacuum_vacuum_scale_factor, 20% of the table by default), and the vacuum after it;
-//  3. the same backlog with one DELETE, as the gateway did it before. It is the comparison: when it
-//     loses inserts and the backlog prune does not, the machine was slow enough for the test to mean
-//     something.
+//  2. a backlog prune of 40% of the table, as after a long time without one or a shorter retention,
+//     and the vacuum after it;
+//  3. the same backlog with one DELETE, as the gateway did it before. It is the comparison: how
+//     much longer inserts wait shows what the portions are worth on this machine.
 //
 // It fails when an insert is lost during 1 or 2.
 //
@@ -68,7 +67,7 @@ func main() {
 	flag.IntVar(&c.loadRate, "load-rate", 100, "inserts per second while measuring")
 	flag.IntVar(&c.players, "players", 2000, "distinct players")
 	flag.IntVar(&c.prunes, "prunes", 2, "hourly prunes to measure")
-	flag.Float64Var(&c.backlog, "backlog", 0.2, "share of the table the backlog prune deletes (0 skips it)")
+	flag.Float64Var(&c.backlog, "backlog", 0.4, "share of the table each of the two backlog prunes deletes (0 skips them)")
 	flag.DurationVar(&c.quiet, "quiet", 30*time.Second, "how long to load with no maintenance running")
 	flag.StringVar(&c.maintenance, "maintenance-work-mem", "256MB", "maintenance_work_mem while building the indexes")
 	flag.StringVar(&out, "out", "", "also write the report to this file")

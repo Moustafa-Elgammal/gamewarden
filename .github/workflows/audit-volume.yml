@@ -3,9 +3,6 @@ name: audit-volume
 # The audit prune on a table larger than Postgres's memory (docs/design/audit-partitioning.md). Started
 # by hand. The report is in the job summary. 720 hours is a full 30 day window and takes over an hour.
 on:
-  push: # temporary, for the first run before this file is on main
-    branches: [m13/audit-prune-volume]
-    paths: [.github/workflows/audit-volume.yml]
   workflow_dispatch:
     inputs:
       hours:
@@ -38,7 +35,7 @@ jobs:
         env:
           HOURS: ${{ inputs.hours }}
           RATE: ${{ inputs.rate }}
-        run: scripts/audit-volume.sh --backlog 0.4
+        run: scripts/audit-volume.sh
       - name: Report
         if: always()
         run: cat audit-volume-results/report.md >> "$GITHUB_STEP_SUMMARY" || echo "no report" >> "$GITHUB_STEP_SUMMARY"

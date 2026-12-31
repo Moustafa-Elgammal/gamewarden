@@ -2,7 +2,7 @@
 # Measure the hourly audit prune, and a backlog of old rows, in a throwaway Postgres with little
 # memory.
 #
-#   scripts/audit-volume.sh              # 3 days at 100 calls per second, about 15 GB of disk
+#   scripts/audit-volume.sh              # 3 days at 100 calls per second, about 15 GB of disk, 10 to 15 minutes
 #   HOURS=12 scripts/audit-volume.sh     # a quick check that the script works
 #   HOURS=720 scripts/audit-volume.sh    # 30 days, about 95 GB of disk and an hour or more
 #
