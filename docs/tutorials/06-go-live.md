@@ -477,9 +477,11 @@ Terminate TLS at the proxy too, and set `--public-url` to its HTTPS address.
 
 ## 10. Redis goes away: the gateway fails closed
 
-Safety limits live in Redis. If the gateway cannot check them it does not guess. Stop Redis:
+Safety limits live in Redis. If the gateway cannot check them it does not guess. Switch one tool off, to
+see later what becomes of it, and stop Redis:
 
 ```bash
+admin --player ops-alice --expect 200 --body '{"tool":"collect_taxes","reason":"demo: outlives Redis"}' PUT /v1/studio/switches
 dc stop redis
 mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'
 curl -s -w '\nHTTP %{http_code}\n' http://127.0.0.1:9091/readyz
@@ -500,6 +502,18 @@ dc start redis
 mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'
 ```
 
+The Redis of this stack keeps nothing on disk, so it came back empty. The limits of the day start fresh.
+The tool you switched off is still off, because Postgres has the record of the kill switches:
+
+```bash
+mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"collect_taxes","arguments":{}}}'
+admin --player ops-alice --expect 200 --body '{"tool":"collect_taxes"}' DELETE /v1/studio/switches
+```
+
+```text
+... "code":"switched_off" ...
+```
+
 If Postgres goes away instead, calls to `confirm` tools and OAuth token checks fail closed, and
 studio endpoints answer `503 temporarily_unavailable`. The outage table is in the
 [runbook](../RUNBOOK.md#redis-and-postgres-outages).
@@ -511,6 +525,7 @@ curl -s http://127.0.0.1:9091/metrics | grep -E '^gateway_calls_total'
 ```
 
 ```text
+gateway_calls_total{tool="collect_taxes",outcome="switched_off"} 1
 gateway_calls_total{tool="get_city_state",outcome="ok"} 2
 gateway_calls_total{tool="get_city_state",outcome="policy_unavailable"} 1
 gateway_calls_total{tool="sell_resource",outcome="invalid_arguments"} 1
