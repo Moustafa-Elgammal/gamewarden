@@ -4,170 +4,115 @@ description: An open-source gateway that lets a player's own AI agent act safely
 template: splash
 editUrl: false
 hero:
-  title: Let a player's AI agent play your game, safely.
-  tagline: gamewarden turns a manifest of game actions into MCP tools, applies your safety policy, calls your backend with a signed request, and records every attempt.
+  title: Let players bring their AI agent. Keep the rules yours.
+  tagline: gamewarden sits between a player's agent and your game. You list what an agent may do. The gateway checks every call against your limits before it reaches your backend.
   actions:
-    - text: Get started
-      link: /gamewarden/get-started/overview/
+    - text: Try the example game
+      link: /gamewarden/guides/01-play-the-example-game/
       icon: right-arrow
-    - text: View on GitHub
-      link: https://github.com/Moustafa-Elgammal/gamewarden
-      icon: external
-      variant: minimal
+    - text: Read the overview
+      link: /gamewarden/get-started/overview/
+      variant: secondary
 ---
 
-import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 import HowItWorks from '../../components/HowItWorks.astro';
-import Performance from '../../components/Performance.astro';
-import Overhead from '../../components/Overhead.astro';
+import PerfSummary from '../../components/PerfSummary.astro';
 
-<div class="gw-section">
+<section class="gw-section">
 
-## See it work
+## Start with your job
 
-<p class="gw-lede">
-  An agent reads a player's state, sells some food, and is stopped by a daily cap and a cooldown.
-  Every command is real. Run it yourself with `scripts/demo.sh`.
-</p>
-
-<img src="/gamewarden/demo.gif" alt="Terminal recording: an agent calls tools through gamewarden, a sale succeeds, then a daily cap and a cooldown refuse further calls" width="600" height="400" style="max-width:100%;height:auto;border-radius:8px" />
-
+<div class="gw-paths not-content">
+  <div>
+    <h3>I build the game's backend</h3>
+    <p>Describe your actions in a file, then verify a signature.</p>
+    <ul>
+      <li><a href="/gamewarden/guides/02-describe-your-actions/">Describe your actions</a></li>
+      <li><a href="/gamewarden/guides/03-accept-signed-calls/">Accept signed calls</a></li>
+      <li><a href="/gamewarden/reference/manifest/">Manifest reference</a></li>
+    </ul>
+  </div>
+  <div>
+    <h3>I run a live game</h3>
+    <p>Stop a tool, change a limit, and see who used what.</p>
+    <ul>
+      <li><a href="/gamewarden/guides/13-run-the-studio-portal/">Run the studio portal</a></li>
+      <li><a href="/gamewarden/guides/14-handle-an-incident-in-the-portal/">Handle an incident</a></li>
+      <li><a href="/gamewarden/guides/15-change-tools-in-the-portal/">Change tools</a></li>
+    </ul>
+  </div>
+  <div>
+    <h3>I deploy and operate it</h3>
+    <p>Postgres, Redis, Helm, keys, metrics and backups.</p>
+    <ul>
+      <li><a href="/gamewarden/guides/06-go-live/">Go live</a></li>
+      <li><a href="/gamewarden/guides/go-live-checklist/">Go-live checklist</a></li>
+      <li><a href="/gamewarden/operate/runbook/">Runbook</a></li>
+    </ul>
+  </div>
+  <div>
+    <h3>I play a game that uses it</h3>
+    <p>Link your own agent, and choose how much it may do.</p>
+    <ul>
+      <li><a href="/gamewarden/guides/12-connect-claude-desktop-as-a-player/">Connect Claude Desktop</a></li>
+      <li><a href="/gamewarden/concepts/players-grants-confirmations/">What an agent can see and do</a></li>
+    </ul>
+  </div>
 </div>
 
-<div class="gw-section">
+</section>
+
+<section class="gw-section">
 
 ## How it works
 
-<p class="gw-lede">
-  The agent never talks to your backend. It calls a tool on the gateway, and the gateway decides
-  whether that call may happen, in a fixed order, before anything reaches the game.
-</p>
+<div class="gw-lede">
+  The agent never talks to your backend. It calls a tool on the gateway, which checks the call in a
+  fixed order. A refused agent gets a reason that it can act on.
+</div>
 
 <HowItWorks />
 
+</section>
+
+<section class="gw-section gw-portal">
+
+<div>
+
+## Run it from the browser
+
+<div class="gw-lede">
+  The studio portal shows your staff what agents do in every game, and lets them act without a command line.
 </div>
 
-<div class="gw-section">
+- **Stop** a tool, a player or everything. It works from the next call on.
+- **Change** a limit in a draft, compare it with what is live, publish it, and roll back.
+- **See** who used a tool, and why a call was refused.
+- **Decide** who may do what, for each game.
 
-## How much does it add?
-
-<p class="gw-lede">
-  A one hour soak test at a steady rate, with real Redis and Postgres behind the gateway. Flat lines
-  mean the gateway does not leak memory, connections or policy state while it runs.
-</p>
-
-<Performance />
-
-</div>
-
-<div class="gw-section">
-
-## What does the gateway cost per call?
-
-<p class="gw-lede">
-  The same signed request, sent straight to the backend and then through the gateway, at the same load.
-  The difference is the gateway's own work.
-</p>
-
-<Overhead />
+[Run the studio portal](/gamewarden/guides/13-run-the-studio-portal/) in 20 minutes, with an example game.
+It ships with the next release and is on the main branch today.
 
 </div>
 
-<div class="gw-section">
+<figure class="gw-media not-content">
+  <video controls muted playsinline preload="none" width="1120" height="780" poster="/gamewarden/images/portal/tools.webp" src="/gamewarden/images/portal/tour.mp4" aria-label="Video, 29 seconds: add a game to the portal, then look at its overview, tools, activity and players"></video>
+  <figcaption>29 seconds, no sound: add a game, then look at its overview, tools, activity and players.</figcaption>
+</figure>
 
-## What you get
+</section>
 
-<CardGrid>
-  <Card title="Tools from a manifest" icon="document">
-    Describe actions once, in JSON or YAML. Strict validation reports every problem at once.
-  </Card>
-  <Card title="Policy per tier" icon="setting">
-    Read, safe, medium and sensitive tiers. Sensitive tools stay hidden from agents.
-  </Card>
-  <Card title="Caps and cooldowns" icon="seti:clock">
-    Daily call and amount caps, cooldowns and rate limits. Caps reserve first, so concurrent calls cannot overspend.
-  </Card>
-  <Card title="Signed backend calls" icon="approve-check">
-    HMAC-SHA256 with a timestamp and an idempotency key. Any language can verify it in a few lines.
-  </Card>
-  <Card title="Player confirmations" icon="pencil">
-    Mark a tool `confirm` and the player approves each call in your own UI before it runs.
-  </Card>
-  <Card title="OAuth linking" icon="puzzle">
-    An embedded OAuth 2.1 server links a player's agent with PKCE. Players list and revoke agents.
-  </Card>
-  <Card title="Kill switches" icon="warning">
-    Turn off a tool, a player or everything, and the next call is refused.
-  </Card>
-  <Card title="Audit with hashed arguments" icon="open-book">
-    Every attempt is recorded, allowed or denied. The log keeps hashes, not game data.
-  </Card>
-  <Card title="Live manifest and keys" icon="random">
-    Upload and roll back manifests, and rotate signing keys, without a restart.
-  </Card>
-  <Card title="MCP over streamable HTTP" icon="rocket">
-    Works with any MCP client. A stdio bridge covers desktop clients.
-  </Card>
-  <Card title="Many replicas, one budget" icon="list-format">
-    With Redis and Postgres, limits, caps, the replay cache and the client cap are shared, and store errors fail closed.
-  </Card>
-  <Card title="Tracing without leaks" icon="magnifier">
-    OpenTelemetry spans for every pipeline stage. No arguments or secrets, and agents cannot force their calls to be traced.
-  </Card>
-  <Card title="Logout revokes agents" icon="information">
-    With OIDC back-channel logout, ending a player's session at your identity provider revokes the agents they linked.
-  </Card>
-</CardGrid>
+<section class="gw-section">
 
+## What you write
+
+<div class="gw-lede">
+  A manifest, and a check of the signature. No library in your backend, and no change to the game's rules.
 </div>
-
-<div class="gw-section">
-
-## Safe by design
-
-<p class="gw-lede">Six rules the gateway is built around, in plain words.</p>
-
-<ol class="gw-rules">
-  <li><div><strong>The agent plays by the human's rules.</strong> No side door around game logic.</div></li>
-  <li><div><strong>Every attempt counts.</strong> A call that fails validation still uses up the rate limit.</div></li>
-  <li><div><strong>Limits are reserved before the call.</strong> Two calls at once cannot both spend the last of a cap.</div></li>
-  <li><div><strong>If policy is down, actions stop.</strong> The gateway refuses rather than guesses.</div></li>
-  <li><div><strong>Backend replies are data, not orders.</strong> Nothing a backend returns is treated as an instruction.</div></li>
-  <li><div><strong>The audit log keeps hashes, not game data.</strong> You can prove what happened without storing what it was.</div></li>
-</ol>
-
-</div>
-
-<div class="gw-section">
-
-## Three ways to connect your game
-
-<div class="gw-levels">
-  <div class="gw-level">
-    <span class="tag">Level 0</span>
-    <h3>Manifest only</h3>
-    <p>Map each tool onto a REST endpoint you already have. No backend code.</p>
-  </div>
-  <div class="gw-level">
-    <span class="tag">Level 1</span>
-    <h3>One signed endpoint</h3>
-    <p>Your backend verifies the signature and handles tool calls, in any language.</p>
-  </div>
-  <div class="gw-level">
-    <span class="tag">Built</span>
-    <h3>Relay</h3>
-    <p>For games whose logic runs in the client. The game opens a WebSocket and the gateway sends calls down it.</p>
-  </div>
-</div>
-
-</div>
-
-<div class="gw-section">
-
-## The three pieces you write
 
 <Tabs>
-  <TabItem label="Manifest">
+  <TabItem label="Your manifest">
 
 ```yaml manifest
 version: 1
@@ -183,7 +128,7 @@ tools:
 ```
 
   </TabItem>
-  <TabItem label="Signed request">
+  <TabItem label="What your backend gets">
 
 ```http
 POST /api/v1/market/sell
@@ -195,7 +140,7 @@ X-AG-Signature: 9b1e...hex HMAC-SHA256 of the request...
 ```
 
   </TabItem>
-  <TabItem label="Agent tool call">
+  <TabItem label="What the agent sends">
 
 ```json
 {
@@ -215,4 +160,88 @@ X-AG-Signature: 9b1e...hex HMAC-SHA256 of the request...
   </TabItem>
 </Tabs>
 
+
+There are three ways to connect your game:
+
+<div class="gw-levels not-content">
+  <div>
+    <h3>Manifest only</h3>
+    <p>Map each tool onto a REST endpoint that you already have.</p>
+  </div>
+  <div>
+    <h3>One signed endpoint</h3>
+    <p>Handle all tool calls in one place, in any language. There are examples in eleven.</p>
+  </div>
+  <div>
+    <h3>Relay</h3>
+    <p>For games whose logic runs in the client. The game opens a WebSocket and gets the calls there.</p>
+  </div>
 </div>
+
+</section>
+
+<section class="gw-section">
+
+## What is in the box
+
+<div class="gw-features not-content">
+  <div>
+    <h3>Limits that hold</h3>
+    <ul>
+      <li><strong>Four risk tiers.</strong> Sensitive tools stay hidden from agents.</li>
+      <li><strong>Caps and cooldowns.</strong> Reserved before the call, so parallel calls cannot overspend.</li>
+      <li><strong>Player confirmations.</strong> Big actions wait for a yes in your own game.</li>
+      <li><strong>Kill switches.</strong> For a tool, a player or the whole game.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Identity you control</h3>
+    <ul>
+      <li><strong>OAuth linking.</strong> Players link an agent, see it, and revoke it.</li>
+      <li><strong>Your own sign-in.</strong> OpenID Connect at consent, and logout ends the agents too.</li>
+      <li><strong>Signed calls.</strong> HMAC-SHA256 with a timestamp and an idempotency key.</li>
+      <li><strong>Read only for everybody.</strong> One flag for a careful pilot.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Ready to operate</h3>
+    <ul>
+      <li><strong>Change without a restart.</strong> Upload and roll back tools, rotate keys.</li>
+      <li><strong>Many replicas, one budget.</strong> Limits are shared through Redis and Postgres.</li>
+      <li><strong>An audit log without game data.</strong> It keeps a hash of the arguments.</li>
+      <li><strong>Metrics, tracing, Helm.</strong> With a runbook for each outage.</li>
+    </ul>
+  </div>
+</div>
+
+[Every feature, and where it lives in the code](/gamewarden/concepts/features/)
+
+</section>
+
+<section class="gw-section">
+
+## Measured, with real Redis and Postgres
+
+<PerfSummary />
+
+The backend in these tests is a fake one that answers at once, on one laptop. [See the charts, how it was
+measured, and how to repeat it](/gamewarden/project/performance/).
+
+</section>
+
+<section class="gw-section gw-last">
+
+## Try it in fifteen minutes
+
+<div class="gw-lede">
+You need Docker and nothing else. The example game, the gateway and its databases start with one command.
+</div>
+
+```bash
+git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden
+docker compose up --build
+```
+
+[Play the example game with an agent](/gamewarden/guides/01-play-the-example-game/)
+
+</section>

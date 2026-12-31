@@ -13,12 +13,14 @@ site/node_modules/
 site/dist/
 site/.astro/
 site/public/og.png
+site/public/images/
 site/src/content/docs/*
 !site/src/content/docs/index.mdx
 !site/src/content/docs/404.md
 !site/src/content/docs/project/
 site/src/content/docs/project/*
 !site/src/content/docs/project/soak-history.mdx
+!site/src/content/docs/project/performance.mdx
 /.tutorial-keys/
 .tutorial-tmp/
 /soak-results/

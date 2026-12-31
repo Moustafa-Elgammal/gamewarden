@@ -414,7 +414,8 @@ Hardening for a Unity client. All additive: a v1 client works unchanged.
   the site. The docs read the same on GitHub.
 - **Pages not written yet get a placeholder and a warning**, so a build never fails because a
   planned page is missing. The expected list is in the sync script.
-- **Only the landing page (`index.mdx`) and `404.md` are written by hand** under `site/`.
+- **Only the landing page (`index.mdx`), `404.md` and the two pages with charts** (`project/performance.mdx`,
+  `project/soak-history.mdx`) are written by hand under `site/`.
 - **Base path `/gamewarden/`**, site URL `https://moustafa-elgammal.github.io/gamewarden/`, default
   github.io for now (a custom domain later needs a `CNAME` and a new base).
 - **Gates.** `site check` fails on a build warning, a broken internal link
@@ -442,9 +443,13 @@ Hardening for a Unity client. All additive: a v1 client works unchanged.
 - **Guides are not generated.** The best practices, cookbook and FAQ are hand written and checked
   for broken links, dashes and invalid manifest snippets. Facts in them must match the code and the
   other docs.
-- **One sidebar section.** The site shows `docs/guides/` and `docs/tutorials/` together as
-  "Guides", the learning path first, then the tutorials in numeric order, then the reference guides.
-  The sources stay where they are and read the same on GitHub.
+- **Grouped by what the reader wants to do.** With seventeen tutorials, one list was too long. The sidebar
+  (`site/nav.mjs`) has tutorials for building, for running, and for the studio portal, then the how-to
+  guides. The addresses stay under `guides/`, so old links work. The build stops when a page is not listed.
+- **Pictures and videos are recorded, not drawn.** `examples/portal/media.sh` clicks through the real portal in
+  a container and writes `docs/images/portal`: pictures in light and dark (WebP), and videos under 30 seconds
+  (H.264, no sound, a caption for each step, loaded only when played). The text next to a video says the same,
+  so nobody needs it. Files are committed, about 4 MB in total. A test fails when one is not used.
 
 ## YAML is the default authoring format
 

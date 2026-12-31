@@ -1,0 +1,28 @@
+---
+title: Performance
+description: What the gateway adds to a call, and a one hour test with real Redis and Postgres, with charts and tables.
+sidebar:
+  order: 1.4
+---
+
+import Performance from '../../../components/Performance.astro';
+import Overhead from '../../../components/Overhead.astro';
+
+Two measurements, both on one laptop with real Redis and Postgres and a fake backend that answers at once.
+They show the gateway's own work, not what your game's backend costs.
+
+## What does the gateway add to a call?
+
+The same signed request, sent straight to the backend and then through the gateway, at the same load. The
+difference is the gateway's own work.
+
+<Overhead />
+
+## Does it stay level for an hour?
+
+A one hour test at a steady rate. Flat lines mean that the gateway does not leak memory, connections or
+policy state while it runs.
+
+<Performance />
+
+Other runs are in the [soak test history](/gamewarden/project/soak-history/).

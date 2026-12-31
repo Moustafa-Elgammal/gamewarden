@@ -1,11 +1,13 @@
 # Tutorial 13: Run the studio portal
 
-Verified against gamewarden main (commit 35f3457). About 20 minutes. The script
+Verified against gamewarden main (commit def508e). About 20 minutes. The script
 [`13-run-the-studio-portal.sh`](13-run-the-studio-portal.sh) does the same steps, and CI runs it.
 
 The studio portal is a website for your staff. They see what agents do in your games, stop a tool in an
 incident, and change tools without a command line. In this tutorial you run it for the example game, as
 two people: **you**, the admin, and **Lee**, a team lead.
+
+[![Video, 29 seconds: add a game, then look at its overview, tools, activity and players](../images/portal/overview.webp)](../images/portal/tour.mp4)
 
 ## What you need
 
@@ -31,6 +33,10 @@ Open <http://127.0.0.1:18091/#/join/demo-setup-code-0123456789>.
 4. Save the ten recovery codes, then click **I saved them**. Each one signs you in once when you do not
    have your phone.
 
+![The page Join the studio portal: email, password, a QR code for the authenticator app and the code from it](../images/portal/join.webp)
+
+![Ten recovery codes, with the buttons Copy and I saved them](../images/portal/recovery-codes.webp)
+
 The link with the setup code works only while the portal has no staff. Everybody else needs an invite.
 
 ## 3. Add the game
@@ -45,8 +51,12 @@ Click **Add game** and enter:
 | Admin key id | `admin-1` |
 | Admin key | `demo-admin-key-city` |
 
+![The form that adds a game, filled in for Tiny City](../images/portal/add-game.webp)
+
 The card says **Connected** when the portal reaches the gateway and the key is right. The portal keeps the
 key encrypted and never shows it again.
+
+![The list of games: Tiny City is connected, with tools version 1 and 4 tools](../images/portal/games.webp)
 
 ## 4. Invite a team lead
 
@@ -73,6 +83,10 @@ As Lee, open Tiny City:
 - **Overview:** the calls of the last hour, and what is stopped.
 - **Tools:** every tool with its limits. Click `sell_resource` to see who used it.
 - **Players:** linked agents, and players whose game is connected.
+
+![The Tools page: four tools with their state, risk, limits, and calls in the last hour](../images/portal/tools.webp)
+
+![The Players page: active players, connected game clients and linked agents](../images/portal/players.webp)
 
 Alice's agent sold something, and one of its calls was refused with `invalid_arguments`.
 
@@ -110,6 +124,8 @@ docker compose -f examples/portal/compose.yml exec portal-local /portal \
 
 ## 9. Clean up
 
+Keep it running if you go on with tutorials 14 to 16. They use this studio.
+
 ```bash
 docker compose -f examples/portal/compose.yml --profile demo --profile local down -v
 ```
@@ -129,3 +145,13 @@ docker compose -f examples/portal/compose.yml --profile demo --profile local dow
 - One portal shows every game. What a person sees and may do comes from their role for each game.
 - Stopping is quick and needs nobody else. Changing goes through a draft that everybody can compare.
 - Rolling back is one click, because every version is kept.
+
+## Next
+
+Each of these goes deeper into one job:
+
+- [Handle an incident](14-handle-an-incident-in-the-portal.md): which stop to use, and what agents see.
+- [Change tools](15-change-tools-in-the-portal.md): drafts, versions, files and a second person.
+- [Give staff the right access](16-give-staff-the-right-access.md): roles, invites, resets, people who leave.
+- [Connect the portal to your studio](17-connect-the-portal-to-your-studio.md): your identity provider, your
+  gateway, and the list for production.

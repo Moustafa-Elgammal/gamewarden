@@ -25,8 +25,11 @@ const PAGES = [
   ['home', '/'],
   ['pipeline', '/concepts/pipeline/'], // mermaid diagram
   ['concept', '/concepts/tiers-and-policy/'],
+  ['tutorials', '/guides/start-here/'],
   ['tutorial', '/guides/04-link-a-player/'],
+  ['portal tutorial', '/guides/14-handle-an-incident-in-the-portal/'], // pictures and a video
   ['reference', '/reference/manifest/'],
+  ['performance', '/project/performance/'], // charts
   ['soak history', '/project/soak-history/'], // charts and a wide table
 ];
 const SCHEMES = ['light', 'dark'];
@@ -36,7 +39,7 @@ const WIDTHS = [
 ];
 const known = JSON.parse(fs.readFileSync(new URL('./known-issues.json', import.meta.url), 'utf8')).axe;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain', '.woff2': 'font/woff2', '.xml': 'application/xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.json': 'application/json', '.txt': 'text/plain', '.woff2': 'font/woff2', '.xml': 'application/xml' };
 const server = http
   .createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]);
@@ -91,6 +94,19 @@ for (const [name, p] of PAGES) {
         }
       }
       await page.waitForTimeout(400);
+
+      // Pictures load when they come near. Scroll through the page, so that each one is checked and drawn.
+      const broken = await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += innerHeight) {
+          scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        scrollTo(0, 0);
+        const shown = [...document.images].filter((i) => i.offsetWidth);
+        await Promise.all(shown.map((i) => i.decode().catch(() => {})));
+        return shown.filter((i) => !i.naturalWidth).map((i) => i.getAttribute('src'));
+      });
+      if (broken.length) problems.push(`images that do not load: ${broken.join(', ')}`);
 
       const theme = await page.evaluate(() => document.documentElement.dataset.theme);
       if (theme && theme !== scheme) problems.push(`theme is ${theme}, expected ${scheme}`);

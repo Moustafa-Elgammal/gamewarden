@@ -1,5 +1,16 @@
 ---
-// Inline SVG, so it follows the light and dark theme and diffs as text.
+// Inline SVG, so it follows the light and dark theme and diffs as text. On a phone a list says the same,
+// because the drawing would be too small to read.
+const steps = [
+  ['Lookup', 'Is the tool in the manifest, and may this agent use it?'],
+  ['Rate limit', 'Every attempt counts, also a wrong one.'],
+  ['Validate', 'Types, ranges and allowed values.'],
+  ['Confirm', 'For big actions, the player approves in the game.'],
+  ['Reserve', 'Daily caps are held before the call, so two calls cannot share the last of one.'],
+  ['Signed call', 'Your backend gets a request that it can verify.'],
+  ['Settle', 'A failed call gives its cap back.'],
+  ['Audit', 'What happened is recorded, allowed or not.'],
+];
 ---
 <div class="gw-diagram" tabindex="0" role="region" aria-label="How a tool call flows through the gateway, scrolls sideways on a narrow screen">
   <svg viewBox="0 0 960 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="gw-d-title gw-d-desc">
@@ -46,6 +57,9 @@
     <path class="line" d="M178 166h38"/><path class="head" d="M222 166l-8 -5v10z"/>
     <path class="line" d="M740 166h36"/><path class="head" d="M782 166l-8 -5v10z"/>
     <text class="small" x="197" y="154" text-anchor="middle">MCP</text>
-    <text class="small" x="760" y="154" text-anchor="middle">signed call</text>
+    <text class="small" x="760" y="154" text-anchor="middle">signed</text>
   </svg>
 </div>
+<ol class="gw-steps not-content">
+  {steps.map(([name, what]) => <li><strong>{name}</strong> {what}</li>)}
+</ol>

@@ -1,0 +1,14 @@
+---
+// Links to the main sections, next to the GitHub icon. On a phone they are in the menu.
+import { Icon } from '@astrojs/starlight/components';
+
+const at = Astro.url.pathname;
+const links = [
+  { label: 'Tutorials', href: '/gamewarden/guides/start-here/' },
+  { label: 'Studio portal', href: '/gamewarden/guides/13-run-the-studio-portal/' },
+  { label: 'Reference', href: '/gamewarden/reference/manifest/' },
+];
+---
+
+{links.map(({ label, href }) => <a class="gw-nav" href={href} aria-current={at === href ? 'page' : undefined}>{label}</a>)}
+<a class="gw-nav-icon" href="https://github.com/Moustafa-Elgammal/gamewarden" rel="me"><span class="sr-only">GitHub</span><Icon name="github" /></a>

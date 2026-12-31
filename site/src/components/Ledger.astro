@@ -1,0 +1,28 @@
+---
+// What the gateway decides, call by call. The tools and limits are the example game's
+// (examples/city/manifest.yaml), and the codes are real (docs/reference/errors.md).
+type Call = { tool: string; args?: string; result: 'done' | 'asks' | 'refused'; why: string; code?: string };
+const calls: Call[] = [
+  { tool: 'get_city_state', result: 'done', why: 'Reading is allowed' },
+  { tool: 'sell_resource', args: 'food, 250', result: 'done', why: '250 of 300 used today' },
+  { tool: 'sell_resource', args: 'food, 100', result: 'refused', why: 'Only 50 left today', code: 'daily_amount_cap' },
+  { tool: 'build_structure', args: 'farm', result: 'asks', why: 'The player approves it in the game', code: 'confirmation_required' },
+  { tool: 'collect_taxes', result: 'done', why: 'Next one in 60 seconds' },
+  { tool: 'collect_taxes', result: 'refused', why: 'Too soon', code: 'cooldown' },
+];
+const words = { done: 'Allowed', asks: 'Asks first', refused: 'Refused' };
+---
+
+<figure class="gw-ledger">
+  <figcaption>One agent, six calls <span>Every call is checked and recorded</span></figcaption>
+  <ol>
+    {calls.map((c, i) => (
+      <li class={`gw-call gw-${c.result}`} style={`--i:${i}`}>
+        <code class="gw-call-name">{c.tool}{c.args && <span>({c.args})</span>}</code>
+        <strong class="gw-call-result">{words[c.result]}</strong>
+        <span class="gw-call-why">{c.why}</span>
+        {c.code && <code class="gw-call-code">{c.code}</code>}
+      </li>
+    ))}
+  </ol>
+</figure>

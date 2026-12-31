@@ -1,0 +1,16 @@
+---
+// The page title. A tutorial also says its number, how long it takes and which version it was checked with.
+const { data } = Astro.locals.starlightRoute.entry;
+const { tutorial } = data;
+---
+
+{
+  tutorial && (
+    <p class="gw-facts not-content">
+      <span class="gw-facts-number">Tutorial {tutorial.number}</span>
+      {tutorial.minutes && <span>About {tutorial.minutes} minutes</span>}
+      {tutorial.verified && <a href="#how-this-page-is-checked">Checked with {tutorial.verified === 'main' ? 'the main branch' : tutorial.verified}</a>}
+    </p>
+  )
+}
+<h1 id="_top" class:list={['gw-title', tutorial && 'gw-title-tutorial']}>{data.title}</h1>

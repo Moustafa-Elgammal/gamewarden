@@ -3,6 +3,7 @@ import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import { copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { sidebar } from './nav.mjs';
 
 const SITE = 'https://moustafa-elgammal.github.io';
 const BASE = '/gamewarden';
@@ -99,14 +100,12 @@ export default defineConfig({
         { tag: 'meta', attrs: { name: 'twitter:image', content: `${SITE}${BASE}/og.png` } },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#0f766e' } },
       ],
-      sidebar: [
-        { label: 'Get started', items: [{ autogenerate: { directory: 'get-started' } }] },
-        { label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
-        { label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },
-        { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
-        { label: 'Operate', items: [{ autogenerate: { directory: 'operate' } }] },
-        { label: 'Project', items: [{ autogenerate: { directory: 'project' } }] },
-      ],
+      sidebar,
+      components: {
+        Hero: './src/components/Hero.astro', // the home page
+        PageTitle: './src/components/PageTitle.astro', // facts about a tutorial above its title
+        SocialIcons: './src/components/HeaderLinks.astro', // section links next to the GitHub icon
+      },
       plugins: [
         starlightLinksValidator({
           // Links in the synced docs that point at GitHub files are absolute URLs and are

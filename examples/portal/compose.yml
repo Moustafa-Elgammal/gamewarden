@@ -74,6 +74,17 @@ services:
       - browser-deps:/deps
     entrypoint: ["sh", "-c", "cp /repo/site/audit/package*.json /repo/examples/portal/browser.mjs /deps/ && cd /deps && npm ci --no-audit --no-fund --silent && exec node browser.mjs"]
 
+  # Records the screenshots and videos in docs/images/portal (examples/portal/media.sh starts it).
+  media:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    profiles: [check]
+    network_mode: "service:dex"
+    volumes:
+      - ../..:/repo:ro
+      - ../../docs/images/portal:/media
+      - browser-deps:/deps
+    entrypoint: ["sh", "-c", "apt-get update -qq && apt-get install -yqq --no-install-recommends ffmpeg fonts-inter >/dev/null && cp /repo/site/audit/package*.json /repo/examples/portal/media.mjs /deps/ && cd /deps && npm ci --no-audit --no-fund --silent && exec node media.mjs"]
+
   # One gateway per game, each with its own admin key.
   gateway-city: &gateway
     build: { context: ../.., target: gateway }

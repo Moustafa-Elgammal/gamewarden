@@ -1,23 +1,143 @@
-/* Brand colors. Starlight derives the rest of the palette from these three. */
+/* The look of the site. Colors: a green ink on paper, and one color for each thing a gateway can say:
+   green for allowed, blue for "ask the player", amber for refused. */
 :root {
-  --sl-color-accent-low: #cdeeea;
-  --sl-color-accent: #0f766e;
-  --sl-color-accent-high: #0b4f4a;
-  --gw-card-border: var(--sl-color-gray-5);
+  /* dark */
+  --sl-color-white: #f2f8f6;
+  --sl-color-gray-1: #dbe6e2;
+  --sl-color-gray-2: #b7c6c1;
+  --sl-color-gray-3: #8ba09a;
+  --sl-color-gray-4: #52665f;
+  --sl-color-gray-5: #2b3b36;
+  --sl-color-gray-6: #17231f;
+  --sl-color-black: #0e1714;
+  --sl-color-accent-low: #0f3b34;
+  --sl-color-accent: #35c9ae;
+  --sl-color-accent-high: #93eedb;
+  --gw-allowed: #5fd6a8;
+  --gw-asks: #9dbcff;
+  --gw-refused: #ffb871;
+
   --gw-ink: var(--sl-color-white);
   --gw-muted: var(--sl-color-gray-2);
+  --gw-line: var(--sl-color-gray-5);
   --gw-surface: var(--sl-color-gray-6);
+  --gw-card-border: var(--gw-line);
+  --gw-radius: 0.5rem;
+  --sl-line-height: 1.7;
+  --sl-sidebar-width: 17.5rem;
 }
-:root[data-theme='dark'] {
-  --sl-color-accent-low: #0b3b37;
-  --sl-color-accent: #2dd4bf;
-  --sl-color-accent-high: #99f6e4;
+:root[data-theme='light'] {
+  --sl-color-white: #10201c;
+  --sl-color-gray-1: #1c2f2a;
+  --sl-color-gray-2: #33473f;
+  --sl-color-gray-3: #51655d;
+  --sl-color-gray-4: #83958e;
+  --sl-color-gray-5: #c6d1cc;
+  --sl-color-gray-6: #e8eeeb;
+  --sl-color-gray-7: #f3f7f5;
+  --sl-color-black: #fff;
+  --sl-color-accent-low: #d3efe8;
+  --sl-color-accent: #0b6b5e;
+  --sl-color-accent-high: #084a41;
+  --gw-allowed: #0b6b46;
+  --gw-asks: #2a4fb0;
+  --gw-refused: #974400;
+  --gw-surface: var(--sl-color-gray-7);
+}
+@media (min-width: 50em) {
+  :root { --sl-text-h1: 2.375rem; --sl-text-h2: 1.6875rem; --sl-text-h3: 1.3125rem; --sl-text-h4: 1.125rem; }
+}
+:root { --sl-text-h2: 1.5rem; --sl-text-h3: 1.25rem; --sl-text-h4: 1.0625rem; }
+
+/* Headings and reading */
+.sl-markdown-content :is(h1, h2, h3, h4) { letter-spacing: -0.012em; text-wrap: balance; }
+.sl-markdown-content > h2:not(:first-child) { margin-top: 2.75rem; }
+.sl-markdown-content > h3:not(:first-child) { margin-top: 2rem; }
+.gw-title { margin-top: 1rem; color: var(--sl-color-white); font-size: var(--sl-text-h1); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+.gw-title-tutorial { margin-top: 0.5rem; }
+.gw-facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 1rem 0 0; color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); }
+.gw-facts-number { color: var(--sl-color-text-accent); font-weight: 650; }
+.gw-facts a { color: inherit; }
+.sl-markdown-content table { font-size: var(--sl-text-sm); }
+.sl-markdown-content :is(th, td) { line-height: 1.5; }
+
+/* Header links */
+.gw-nav { padding: 0.35rem 0.1rem; color: var(--sl-color-gray-2); font-size: var(--sl-text-sm); font-weight: 550; text-decoration: none; }
+.gw-nav:hover, .gw-nav[aria-current] { color: var(--sl-color-white); }
+.gw-nav[aria-current] { box-shadow: inset 0 -2px var(--sl-color-accent); }
+.gw-nav-icon { display: flex; padding: 0.5rem; margin: -0.5rem; color: var(--sl-color-text-accent); }
+.gw-nav-icon:hover { color: var(--sl-color-white); }
+@media (min-width: 50rem) and (max-width: 68rem) { .right-group .gw-nav { display: none; } }
+
+/* Pictures and videos: a thin frame, in the theme of the reader. */
+.gw-media { margin: 1.5rem 0; }
+.gw-media :is(img, video) { display: block; width: 100%; height: auto; border: 1px solid var(--gw-line); border-radius: var(--gw-radius); background: var(--gw-surface); }
+.gw-media figcaption { margin-top: 0.6rem; color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); line-height: 1.5; }
+.gw-media a { display: block; border-radius: var(--gw-radius); cursor: zoom-in; }
+:root[data-theme='light'] .gw-dark, :root:not([data-theme='light']) .gw-light { display: none; }
+
+/* Home page: top */
+[data-has-hero] { --sl-content-width: 72rem; }
+.gw-hero { display: grid; gap: 2.5rem; padding-block: clamp(2rem, 6vw, 4.5rem) 1rem; align-items: center; }
+.gw-hero h1 { margin: 0; color: var(--sl-color-white); font-size: clamp(2.25rem, 1.2rem + 3.6vw, 3.75rem); font-weight: 750; line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
+.gw-hero-tagline { max-width: 34rem; margin: 1.25rem 0 0; color: var(--gw-muted); font-size: clamp(1.0625rem, 1rem + 0.4vw, 1.25rem); line-height: 1.55; }
+.gw-hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.75rem; }
+.gw-hero-actions .sl-link-button { margin: 0; border-radius: var(--gw-radius); }
+.gw-hero-note { margin: 1.25rem 0 0; color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); }
+@media (min-width: 60rem) { .gw-hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 4rem; } }
+
+/* The ledger: what the gateway says to each call. The bar on the left repeats the word on the right. */
+.gw-ledger { margin: 0; border: 1px solid var(--gw-line); border-radius: var(--gw-radius); background: var(--gw-surface); overflow: hidden; }
+.gw-ledger figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--gw-line); color: var(--gw-ink); font-size: var(--sl-text-sm); font-weight: 650; }
+.gw-ledger figcaption span { color: var(--sl-color-gray-3); font-weight: 400; }
+.gw-ledger ol { margin: 0; padding: 0; list-style: none; }
+.gw-call { --say: var(--gw-allowed); display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 1rem; padding: 0.65rem 1rem; border-inline-start: 3px solid var(--say); }
+.gw-call + .gw-call { border-top: 1px solid var(--gw-line); }
+.gw-asks { --say: var(--gw-asks); }
+.gw-refused { --say: var(--gw-refused); }
+.gw-call code { font-family: var(--__sl-font-mono); font-size: 0.8125rem; }
+.gw-call-name { color: var(--gw-ink); font-weight: 600; overflow-wrap: anywhere; }
+.gw-call-name span { display: inline-block; color: var(--gw-muted); font-weight: 400; }
+.gw-call-result { color: var(--say); font-size: var(--sl-text-sm); text-align: end; }
+.gw-call-why { color: var(--gw-muted); font-size: var(--sl-text-sm); }
+.gw-call-code { color: var(--say); text-align: end; }
+@media (max-width: 30rem) { .gw-call-code { grid-column: 1 / -1; text-align: start; } }
+@media (prefers-reduced-motion: no-preference) {
+  .gw-call { animation: gw-in 0.35s ease-out backwards; animation-delay: calc(var(--i) * 0.06s); }
+  @keyframes gw-in { from { transform: translateX(-0.75rem); } }
 }
 
-/* Landing page sections */
-.gw-section { margin-block: 3.5rem; }
-.gw-section > h2 { margin-bottom: 0.5rem; }
-.gw-lede { color: var(--gw-muted); max-width: 46rem; }
+/* Home page: sections */
+.gw-section { margin-block: clamp(3rem, 7vw, 5.5rem) 0; }
+.gw-section h2 { margin: 0 0 0.75rem; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.125rem); font-weight: 720; letter-spacing: -0.025em; }
+.gw-lede { max-width: 44rem; color: var(--gw-muted); font-size: 1.0625rem; }
+.gw-paths, .gw-features, .gw-levels { display: grid; gap: 0 2.5rem; margin-top: 1.5rem; }
+.gw-paths { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
+.gw-features, .gw-levels { grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); }
+.gw-paths > div, .gw-features > div, .gw-levels > div { padding-block: 1.1rem 1.5rem; border-top: 2px solid var(--gw-ink); }
+.gw-section :is(.gw-paths, .gw-features, .gw-levels) h3 { margin: 0; color: var(--gw-ink); font-size: 1.0625rem; font-weight: 680; line-height: 1.35; letter-spacing: -0.01em; }
+:is(.gw-paths, .gw-levels) p { margin: 0.4rem 0 0; color: var(--gw-muted); font-size: 0.9375rem; line-height: 1.55; }
+.gw-paths ul { margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.gw-paths li a { display: inline-block; padding-block: 0.3rem; color: var(--sl-color-text-accent); font-size: 0.9375rem; font-weight: 550; }
+.gw-features ul { display: grid; gap: 0.75rem; margin: 0.85rem 0 0; padding: 0; list-style: none; }
+.gw-features li { color: var(--gw-muted); font-size: 0.9375rem; line-height: 1.5; }
+.gw-features strong { display: block; color: var(--gw-ink); font-weight: 600; }
+@media (min-width: 60rem) { .gw-portal { display: grid; grid-template-columns: 5fr 7fr; gap: 3.5rem; align-items: center; } }
+.gw-portal .gw-media { margin: 1.5rem 0 0; }
+.gw-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 1.5rem 2.5rem; margin: 1.5rem 0; }
+.gw-numbers div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.gw-numbers dt { color: var(--gw-muted); font-size: 0.9375rem; }
+.gw-numbers dd { margin: 0; color: var(--gw-ink); font-size: 2.125rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.gw-numbers small { color: var(--gw-muted); font-size: 1rem; font-weight: 500; letter-spacing: 0; }
+.gw-last { padding-bottom: 3rem; }
+
+/* How it works: a drawing, and a list on a phone */
+.gw-steps { display: none; margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+.gw-steps li { counter-increment: step; position: relative; padding: 0 0 1rem 2.5rem; color: var(--gw-muted); line-height: 1.5; }
+.gw-steps li::before { content: counter(step); position: absolute; inset: 0 auto auto 0; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); font-size: var(--sl-text-xs); font-weight: 700; z-index: 1; }
+.gw-steps li:not(:last-child)::after { content: ''; position: absolute; inset: 0.4rem auto -0.4rem 0.75rem; border-inline-start: 2px solid var(--gw-line); }
+.gw-steps strong { display: block; color: var(--gw-ink); font-weight: 650; }
+@media (max-width: 50rem) { .gw-diagram { display: none; } .gw-steps { display: block; } }
 
 .gw-diagram { margin-block: 1.5rem; overflow-x: auto; }
 .gw-diagram svg { display: block; width: 100%; min-width: 640px; height: auto; }
@@ -30,39 +150,8 @@
 .gw-diagram .line { stroke: var(--gw-muted); stroke-width: 1.6; fill: none; }
 .gw-diagram .head { fill: var(--gw-muted); }
 
-.gw-rules { counter-reset: rule; display: grid; gap: 0.75rem; padding: 0; list-style: none; }
-.gw-rules li {
-  counter-increment: rule; display: grid; grid-template-columns: 2.25rem 1fr; gap: 0.75rem;
-  align-items: start; padding: 0.9rem 1rem; border: 1px solid var(--gw-card-border);
-  border-radius: 0.5rem; background: var(--gw-surface);
-}
-.gw-rules li::before {
-  content: counter(rule); display: grid; place-items: center; width: 2rem; height: 2rem;
-  border-radius: 50%; background: var(--sl-color-accent); color: var(--sl-color-black); font-weight: 700;
-}
-.gw-rules strong { display: block; }
-
-.gw-levels { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
-.gw-level { border: 1px solid var(--gw-card-border); border-radius: 0.5rem; padding: 1rem; background: var(--gw-surface); }
-.gw-level h3 { margin: 0 0 0.35rem; font-size: var(--sl-text-lg); }
-.gw-level .tag {
-  display: inline-block; margin-bottom: 0.5rem; padding: 0 0.5rem; border-radius: 1rem;
-  background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); font-size: var(--sl-text-xs); font-weight: 600;
-}
-.gw-level p { margin: 0; color: var(--gw-muted); font-size: var(--sl-text-sm); }
-
-.gw-demo {
-  border: 1px dashed var(--gw-card-border); border-radius: 0.5rem; padding: 1.25rem;
-  color: var(--gw-muted); text-align: center; font-size: var(--sl-text-sm);
-}
-
-@media (max-width: 50rem) {
-  .gw-section { margin-block: 2.5rem; }
-}
-
 /* Performance charts. One hue (the site accent), thin marks, recessive grid. */
 .gw-perf { --pf-line: var(--sl-color-accent); --pf-grid: var(--sl-color-gray-5); margin-top: 1rem; }
-:root[data-theme='dark'] .gw-perf { --pf-line: var(--sl-color-accent); }
 .gw-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; }
 .gw-tile { border: 1px solid var(--gw-card-border); border-radius: 0.5rem; padding: 0.9rem 1rem; background: var(--gw-surface); display: flex; flex-direction: column; gap: 0.2rem; }
 .gw-tile .v { font-size: var(--sl-text-3xl, 2rem); font-weight: 700; line-height: 1.1; color: var(--gw-ink); font-variant-numeric: tabular-nums; }

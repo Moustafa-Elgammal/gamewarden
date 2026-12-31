@@ -21,6 +21,7 @@ those parts so you can keep your backend as it is.
 | Who | What they do |
 |---|---|
 | **Studio** (you) | Writes the manifest, runs the gateway, keeps the game backend, holds the signing keys |
+| **Staff** (in the studio portal) | See what agents do, stop a tool in an incident, change limits, decide who may do what |
 | **Player** | Links their own agent to their account, picks how much it may do, can revoke it any time |
 | **Agent** | Reads the tool list, calls tools, reads the results and error codes, corrects itself |
 
@@ -32,6 +33,8 @@ those parts so you can keep your backend as it is.
 - Calls your backend with a signed request, so your backend knows the call is real.
 - Records an audit event for every attempt, with a hash of the arguments and not the arguments.
 - Lets you switch tools off, roll back a manifest, and rotate keys without a restart.
+- Comes with a [studio portal](../tutorials/13-run-the-studio-portal.md), a website where your staff do that
+  without a command line. It is a separate service, and optional.
 
 ## What it does not do
 
@@ -74,3 +77,4 @@ New words? The [glossary](glossary.md) explains each one in a sentence.
 3. [How a call flows](../concepts/pipeline.md).
 4. [The manifest format](../MANIFEST.md).
 5. [Add your manifest to the gateway](../guides/add-your-manifest.md).
+6. [All tutorials](../guides/index.md), for the backend, for operations and for your staff.
