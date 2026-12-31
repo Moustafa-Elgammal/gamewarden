@@ -208,6 +208,17 @@ they are untrusted. What the gateway does:
 
 Not covered here: a circuit breaker per backend.
 
+## Preflight (`gwctl preflight`)
+
+- It sends `GET` for one read tool, reads public metadata, posts an empty object to `/mcp` without a token,
+  and sends `PING` and `INFO` to Redis after signing in. It never calls a tool that acts.
+- It follows no redirect and uses no proxy. It calls private backend addresses only when told to, and reads at
+  most 1 MiB of an answer.
+- Its output holds no secret, response body, address or path of the read tool, and what libraries log by
+  themselves is dropped. Secrets come only from the environment.
+
+Tests: `internal/preflight/preflight_test.go`, `cmd/gwctl/preflight_test.go`.
+
 ## Planned
 
 Tenant isolation with row-level security, envelope encryption for signing secrets, circuit

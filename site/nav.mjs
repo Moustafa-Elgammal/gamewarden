@@ -31,6 +31,7 @@ const howTo = [
   ['cookbook', 'Cookbook'],
   ['best-practices', 'Best practices'],
   ['go-live-checklist', 'Go-live checklist'],
+  ['first-pilot', 'Your first pilot'],
   ['local-https', 'Local HTTPS'],
   ['troubleshooting', 'Troubleshooting'],
   ['faq', 'FAQ'],

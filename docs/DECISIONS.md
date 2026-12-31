@@ -1412,3 +1412,16 @@ knows what the tool should do.
 
 **Compatibility.** A manifest that breaks a new rule cannot be uploaded or rolled back to until it is
 changed. Agents that left out an optional counted amount now get `invalid_arguments`.
+
+## Preflight says what it did not check
+
+**Problem.** A check of a whole setup is only useful if a good result means that something was checked.
+
+**Decision.** `gwctl preflight` never reports a check that did not run as `pass`. It is `review`, or `fix`
+when its address was given.
+
+- It reports a provider that does not announce S256 as `review`, because the gateway accepts such providers.
+- It never sends an action, so a repeated idempotency key must be tested by hand.
+- The backend checks are the same code as in `test/conformance`.
+
+**Compatibility.** Additive. The gateway does not change.

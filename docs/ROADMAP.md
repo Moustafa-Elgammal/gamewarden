@@ -49,6 +49,10 @@ players, and for weeks. These four items close the gaps that only real infrastru
 - **A one page go-live checklist.** Done: [guides/go-live-checklist.md](guides/go-live-checklist.md),
   linked from the chart's README, with a sample production values file and
   `make golive-check VALUES=...`, which checks a values file against it.
+- **A check of the running setup, and a guide for the first pilot.** Done: `gwctl preflight` checks
+  a setup from outside, and [guides/first-pilot.md](guides/first-pilot.md) starts read only. They do not
+  replace the two open items above: preflight checks the identity provider's discovery and keys, but
+  cannot sign anybody in.
 
 **Not in M13.** A hosted offering: whether to run gamewarden for studios is a product decision,
 not an engineering milestone.

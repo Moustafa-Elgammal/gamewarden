@@ -1,4 +1,4 @@
-// Command gwctl is the developer CLI: validate and inspect manifests.
+// Command gwctl is the developer CLI: validate and inspect manifests, and check a running setup.
 package main
 
 import (
@@ -43,6 +43,8 @@ func main() {
 		for _, t := range m.Tools {
 			fmt.Printf("%-10s %s\n", t.Tier, t.Name)
 		}
+	case "preflight":
+		os.Exit(runPreflight(os.Args[2:], os.Stdout, os.Stderr))
 	default:
 		usage()
 		os.Exit(2)
@@ -50,5 +52,5 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: gwctl version | validate <manifest.yaml|manifest.json> | tools <manifest.yaml|manifest.json>")
+	fmt.Fprintln(os.Stderr, "usage: gwctl version | validate <manifest.yaml|manifest.json> | tools <manifest.yaml|manifest.json> | preflight [flags] <manifest.yaml|manifest.json>")
 }

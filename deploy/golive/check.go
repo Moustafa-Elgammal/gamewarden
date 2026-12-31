@@ -172,13 +172,16 @@ func rules(v values) []finding {
 		fix(ok && !match, "ingress.hosts", "does not include the host of config.publicURL")
 	}
 	fix(v.Ingress.Enabled && c.ClientIPHeader == "", "config.clientIPHeader", "is empty behind an Ingress, so every player shares one address and one registration limit. Name a header the proxy overwrites")
+	review(!v.Ingress.Enabled && c.ClientIPHeader == "", "config.clientIPHeader", "is empty and the chart's Ingress is off. If another proxy is in front, name a header that it overwrites, or every player shares one address and one registration limit")
 
 	// State
 	replicas := v.ReplicaCount
 	if v.Autoscaling.Enabled {
 		replicas = v.Autoscaling.MinReplicas
 	}
-	fix(c.RedisAddr == "", "config.redisAddr", "is empty, so limits, caps, kill switches and the replay check live in each pod and are lost on restart")
+	several := replicas > 1 || v.Autoscaling.Enabled
+	fix(c.RedisAddr == "" && several, "config.redisAddr", "is empty with more than one replica, so each pod counts limits, caps and stops alone: a player gets every cap once per pod, and a stop reaches one pod only")
+	fix(c.RedisAddr == "" && !several, "config.redisAddr", "is empty, so limits, caps, kill switches and the replay check live in each pod and are lost on restart")
 	review(c.RedisAddr != "" && !c.RedisTLS, "config.redisTLS", "is off, so the Redis password and every player's limits cross the network unencrypted")
 	review(replicas < 2, "replicaCount", "is below 2: a node failure or an upgrade problem takes the gateway down")
 

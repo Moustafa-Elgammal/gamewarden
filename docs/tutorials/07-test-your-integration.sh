@@ -15,7 +15,7 @@ expect() { # expect "text" "needle" : the text must contain the needle
 export TUTORIAL_PORT=18107 TUTORIAL_OPS_PORT=19107  # keeps the script off the ports of a demo you already run
 PORT=$TUTORIAL_PORT OPS=$TUTORIAL_OPS_PORT
 dc() { docker compose --progress quiet -p gamewarden-t07 -f docker-compose.yml -f examples/tutorials/compose.ports.yml "$@"; }
-trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+trap 'dc down -v --remove-orphans >/dev/null 2>&1 || true; docker rmi gamewarden-gwctl-t07 >/dev/null 2>&1 || true' EXIT
 
 step "1. Start the demo gateway (dev auth) and the demo backend"
 dc down -v --remove-orphans >/dev/null 2>&1 || true
@@ -61,10 +61,25 @@ fi
 echo "$OUT"
 expect "$OUT" 'unexpected tool'
 
-step "6. The gateway's own suite, for anyone changing the gateway"
+step "6. gwctl preflight passes the backend and finds dev auth"
+docker build --quiet --target gwctl -t gamewarden-gwctl-t07 .
+if OUT=$(docker run --rm --network gamewarden-t07_default -v "$PWD/examples/city:/work:ro" \
+  -e GAMEWARDEN_SIGNING_SECRET=dev-secret \
+  gamewarden-gwctl-t07 preflight \
+  --backend-url=http://city-backend:9090 --backend-allow-private \
+  --public-url=http://gateway:8080 --redis-addr=redis:6379 --replicas=2 \
+  /work/manifest.yaml 2>&1); then
+  fail "preflight must not accept the demo: it runs with --dev-auth"
+fi
+echo "$OUT"
+[ "$(grep -c '^pass    backend ' <<<"$OUT")" = 9 ] || fail "not every backend check passed"
+expect "$OUT" 'fix     gateway   /mcp with only X-Dev-Player answers 401'
+expect "$OUT" '15 pass, 3 fix, 8 review. 7 of 26 checks did not run'
+
+step "7. The gateway's own suite, for anyone changing the gateway"
 dc run --rm -T dev go test -race -count=1 ./test/conformance | tail -n 3
 
-step "7. A 15 second load smoke test"
+step "8. A 15 second load smoke test"
 dc run --rm -T load --url http://gateway:8080 --duration 15s --rate 100 \
   --max-error-rate 0.01 --max-p99 500ms | tee /dev/stderr | grep p99 >/dev/null || fail "the load run printed no latency"
 

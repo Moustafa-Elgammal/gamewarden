@@ -29,7 +29,7 @@ docker compose run --rm dev make docs-gen   # regenerate docs/reference from cod
 The compose stack also serves HTTPS on `https://gamewarden.test` and `https://localhost` (nginx
 `https` service, self-signed cert from `tls-cert`; needs `127.0.0.1 gamewarden.test` in `/etc/hosts`).
 
-Binaries in `cmd/`: `gateway` (the server), `gwctl` (validate and list manifest tools), `gwbridge`
+Binaries in `cmd/`: `gateway` (the server), `gwctl` (validate and list manifest tools, `preflight`), `gwbridge`
 (stdio MCP to the gateway's `/mcp` for stdio-only desktop clients; logic in `internal/bridge`, holds no
 policy), `portal` (studio staff portal, logic in `internal/portal`; pages in `web/portal`, React;
 `examples/portal/check.sh [browser]` runs it end to end, `scripts/portal-load.sh` loads it), `docgen` (writes `docs/reference`). Non-unit tests live in `test/`: `conformance`, `docs`
@@ -73,7 +73,8 @@ rate limits: `redislimit`), `studiosig` (studio and admin signatures, replay cac
 `activity` (player and admin feeds read from audit), `adminapi` (staff view
 across players, admin key), `obs` (dependency-free Prometheus metrics),
 `bodylimit` (what is taken in before anybody is known), `turns` (how many do something costly at a time),
-`pkg/agentsig` (public signing library).
+`preflight` (checks of a running setup from outside, used by `gwctl preflight` and `test/conformance`),
+`redisconf` (the `--redis-*` settings, shared by the gateway and gwctl), `pkg/agentsig` (public signing library).
 Details: `docs/ARCHITECTURE.md`, protocol: `docs/PROTOCOL.md`, security: `docs/SECURITY-MODEL.md`.
 
 `make fmt` only checks (fails if `gofmt -l` lists files); it does not rewrite. Fix with

@@ -251,7 +251,8 @@ To try it locally with Jaeger, see `examples/tracing/README.md`.
 
 ## Pilot rollout: coach first
 
-Start a pilot read only, then raise the cap when it has been quiet.
+Start a pilot read only, then raise the cap when it has been quiet. [Your first pilot](guides/first-pilot.md)
+has the whole plan: the checks before it, the daily look and how to stop.
 
 1. Run with `--max-scope=coach` (or `GAMEWARDEN_MAX_SCOPE=coach`; Helm: `config.maxScope: coach`).
    Every agent is read only, whatever the player chose or an older grant says. The consent page
