@@ -106,7 +106,8 @@ func newServer(svc *gateway.Service, p core.Principal, reqCtx context.Context) *
 		})
 	}
 	// The SDK itself refuses a tool that is not listed. Such a call goes through the pipeline first, so
-	// that it is counted and recorded like any other. A tool that is hidden stays simply unknown.
+	// that it is counted and recorded like any other. The answer is the same for a tool that is hidden and
+	// for one that does not exist. The audit event says which it was.
 	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			if c, ok := req.(*mcp.CallToolRequest); ok && c.Params != nil && !listed[c.Params.Name] {

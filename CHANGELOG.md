@@ -59,7 +59,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - Request headers can have 32 KiB, and eight requests at a time may send more than 64 KiB of body. The
   others wait, and get `503` after 5 seconds. See the [runbook](docs/RUNBOOK.md#request-limits).
 - Every attempt counts against the rate limit, also one for a tool that does not exist, is disabled or is
-  outside the grant. Metrics, audit events and traces show `(unknown)` for a tool that is not in the
+  outside the grant. All three count as a read, and over MCP get the same answers.
+  Metrics, audit events and traces show `(unknown)` for a tool that is not in the
   manifest. **Change dashboards and alerts that select `tool="unknown"`.**
 - The activity feeds also show what players decide: approvals, denials, links and their end, with the tier
   `player`. They are not counted as calls. During a rolling upgrade a replica of 0.5.1 does count them.
@@ -120,6 +121,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - The docs site is built with `domutils` 4.1.2, which fixes six advisories. Nothing of it is in a release.
 - Diagrams on the docs site have an accessible name again, taken from the heading above them.
   Mermaid 13 draws them as images without one.
+- When a game took more than 5 seconds to answer, the cooldown did not start, a refusal did not give the daily
+  cap back, and an approved call stayed `confirmation_in_use`. The time for this work now starts when
+  the call is over. A store that fails then is logged as `a call was not settled`.
 
 ## [0.5.1] - 2026-12-16
 

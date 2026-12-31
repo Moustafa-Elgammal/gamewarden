@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -50,6 +51,8 @@ type Service struct {
 	maxScope core.Scope    // caps every principal's scope; empty means no cap
 	tp       trace.TracerProvider
 	tracer   trace.Tracer
+
+	bookkeeping time.Duration // bookkeepingTimeout, shorter in tests
 }
 
 // WithTracerProvider traces every call: one gamewarden.call span with a child span per stage.
@@ -94,7 +97,7 @@ func WithConfirmations(c confirm.Store) Option { return func(s *Service) { s.con
 
 // New builds a Service from a validated manifest.
 func New(m *manifest.Manifest, p policy.Policy, c connector.Connector, a audit.Auditor, opts ...Option) *Service {
-	s := &Service{policy: p, conn: c, audit: a, tp: noop.NewTracerProvider()}
+	s := &Service{policy: p, conn: c, audit: a, tp: noop.NewTracerProvider(), bookkeeping: bookkeepingTimeout}
 	s.SetManifest(m)
 	for _, o := range opts {
 		o(s)
@@ -161,11 +164,6 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 	argsHash := audit.HashArgs(raw)
 	span := trace.SpanFromContext(ctx)
 	span.SetAttributes(tracing.AttrArgsSHA.String(argsHash), tracing.AttrTool.String(core.UnknownTool))
-	// Bookkeeping must survive the caller going away: a cancelled request still has to release
-	// its reservation and leave its audit event. It keeps the values of ctx but not its
-	// cancellation, and has its own deadline so a stuck store cannot hang the call forever.
-	bg, stop := context.WithTimeout(context.WithoutCancel(ctx), bookkeepingTimeout)
-	defer stop()
 	// record writes the one audit event of the call and puts the same outcome on the call span.
 	// Only an infrastructure failure (outcome error) is a span error; a denial is expected.
 	record := func(t core.Tool, outcome, code string) {
@@ -179,7 +177,9 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		case "denied":
 			span.SetAttributes(tracing.AttrDenied.Bool(true))
 		}
-		actx, as := s.tracer.Start(bg, "gamewarden.audit")
+		actx, as := s.tracer.Start(ctx, "gamewarden.audit")
+		actx, stop := s.detached(actx)
+		defer stop()
 		tool := t.Name
 		if tool == "" { // never the text the agent sent
 			tool = core.UnknownTool
@@ -192,16 +192,15 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 	}
 
 	t, ok := (*s.tools.Load())[name]
-	// Every attempt counts against the rate limit, also one that has no chance: a name that is not in
-	// the manifest (as a read), a sensitive tool (as an action) and a tool outside the grant.
-	counted := t
-	if !ok {
-		counted = core.Tool{Name: core.UnknownTool, Tier: core.TierRead}
-	} else {
+	if ok {
 		span.SetAttributes(tracing.AttrTool.String(t.Name), tracing.AttrTier.String(string(t.Tier)))
 	}
-	if t.Tier == core.TierSensitive {
-		counted.Tier = core.TierMedium
+	// Every attempt counts against the rate limit, also one that has no chance: a name that is not in
+	// the manifest, a sensitive tool and a tool outside the grant. All three count the same way, as a read
+	// of an unknown tool. Otherwise the limit or a kill switch would tell an agent which hidden tools exist.
+	counted := t
+	if !ok || t.Tier == core.TierSensitive || !p.Scope.Allows(t.Tier) {
+		counted = core.Tool{Name: core.UnknownTool, Tier: core.TierRead}
 	}
 	sctx, st := s.tracer.Start(ctx, "gamewarden.admit")
 	d, err := s.policy.Admit(sctx, p, counted)
@@ -256,15 +255,22 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		if res == nil && claim == "" {
 			return
 		}
-		sctx, st := s.tracer.Start(bg, "gamewarden.settle", trace.WithAttributes(tracing.AttrKept.Bool(keep)))
+		sctx, st := s.tracer.Start(ctx, "gamewarden.settle", trace.WithAttributes(tracing.AttrKept.Bool(keep)))
 		defer st.End()
-		if res != nil {
-			if err := s.policy.Settle(sctx, *res, keep); err != nil {
-				st.SetStatus(codes.Error, "policy_unavailable")
+		// Each store has its own time, so that one that hangs does not take it from the other.
+		finish := func(store, code string, do func(context.Context) error) {
+			fctx, stop := s.detached(sctx)
+			defer stop()
+			if err := do(fctx); err != nil {
+				st.SetStatus(codes.Error, code)
+				slog.Error("a call was not settled", "store", store, "tool", t.Name, "keep", keep, "err", err)
 			}
 		}
-		if claim != "" {
-			_ = s.confirm.Settle(sctx, claim, keep) // released: the player's approval is good for another try
+		if res != nil {
+			finish("policy", "policy_unavailable", func(ctx context.Context) error { return s.policy.Settle(ctx, *res, keep) })
+		}
+		if claim != "" { // released: the player's approval is good for another try
+			finish("confirmations", "confirmation_unavailable", func(ctx context.Context) error { return s.confirm.Settle(ctx, claim, keep) })
 		}
 	}
 
@@ -337,8 +343,16 @@ func stopCode(r *core.Result) string {
 	return r.Code
 }
 
-// bookkeepingTimeout bounds release, settle and audit work done after the call itself.
+// bookkeepingTimeout bounds each release, settle and audit event.
 const bookkeepingTimeout = 5 * time.Second
+
+// detached is a context for bookkeeping, which must survive the caller going away: a cancelled request
+// still has to release its reservation and leave its audit event. It keeps the values of ctx but not its
+// cancellation, and has its own deadline so a stuck store cannot hang the call forever. Make it right before
+// the work: the call to the game may take longer than the deadline.
+func (s *Service) detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), s.bookkeeping)
+}
 
 // mayHaveActed reports whether the game may have applied a call that ended in a connector error.
 // Only an error from before sending is certain (connector.ErrNotSent). A read changes nothing,

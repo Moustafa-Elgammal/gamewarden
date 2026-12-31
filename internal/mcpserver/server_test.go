@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -318,6 +319,69 @@ func TestUnlistedToolsAreCountedAndRecorded(t *testing.T) {
 				if ev := e.audit.Events(); len(ev) != i || ev[i-1].Tool != stored || ev[i-1].Player != "p1" {
 					t.Fatalf("audit after %d attempts = %+v", i, ev)
 				}
+			}
+		})
+	}
+}
+
+// An agent gets the same answers, in the same order, for a tool it may not see and for one that does not exist,
+// whatever is switched off. The audit tells them apart.
+func TestAHiddenToolLooksLikeNoTool(t *testing.T) {
+	m, err := manifest.Parse(strings.NewReader(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	coach := func(*http.Request) (core.Principal, error) {
+		return core.Principal{TenantID: "t", PlayerID: "p1", Scope: core.ScopeCoach}, nil
+	}
+	tests := []struct {
+		name     string
+		tool     string
+		auth     Authenticator
+		switches []policy.Switch
+		code     string // in the audit, while the limit lasts
+	}{
+		{"sensitive", "gift", DevAuth("t"), nil, "tier_disabled"},
+		{"sensitive and switched off", "gift", DevAuth("t"), []policy.Switch{{Tenant: "t", Tool: "gift"}}, "tier_disabled"},
+		{"outside the grant", "sell_resource", coach, nil, "scope_insufficient"},
+		{"outside the grant and switched off", "sell_resource", coach, []policy.Switch{{Tenant: "t", Tool: "sell_resource"}}, "scope_insufficient"},
+		{"the whole game switched off", "gift", DevAuth("t"), []policy.Switch{{Tenant: "t"}}, "switched_off"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			answers := func(tool, code string) string {
+				pol := policy.NewMemory(policy.Limits{ReadsPerMinute: 3, ActionsPerMinute: 1}, nil)
+				for _, sw := range tt.switches {
+					_ = pol.SetSwitch(context.Background(), sw, true)
+				}
+				aud := &audit.Memory{}
+				ts := httptest.NewServer(Handler(gateway.New(m, pol, &fakeConn{}, aud), tt.auth))
+				defer ts.Close()
+				cs := connect(t, ts.URL, "p1")
+				var out strings.Builder
+				for range 5 {
+					res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool})
+					if err != nil {
+						fmt.Fprintln(&out, err)
+						continue
+					}
+					fmt.Fprintln(&out, res.Content[0].(*mcp.TextContent).Text)
+				}
+				stored := tool
+				if code == "unknown_tool" {
+					stored = core.UnknownTool
+				}
+				if tt.code == "switched_off" {
+					code = tt.code
+				}
+				if ev := aud.Events(); len(ev) != 5 || ev[0].Tool != stored || ev[0].Code != code {
+					t.Errorf("audit for %s = %+v, want 5 events, the first %s", tool, ev, code)
+				}
+				return strings.ReplaceAll(out.String(), tool, "TOOL")
+			}
+			hidden, missing := answers(tt.tool, tt.code), answers("no_such_tool", "unknown_tool")
+			if hidden != missing {
+				t.Errorf("hidden:\n%s\nmissing:\n%s", hidden, missing)
 			}
 		})
 	}

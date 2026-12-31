@@ -136,8 +136,8 @@ its context with the HTTP request context (`joinCancel`). Stateless mode has one
 so the request context ends exactly when the client disconnects or gives up.
 
 Bookkeeping after a cancel: the release of the reservation, the confirmation claim settle and
-the audit event use a context detached from cancellation (values kept) with a 5 second
-deadline. Otherwise a networked store (Redis, Postgres) would refuse the release on a cancelled
+the audit event use a context detached from cancellation (values kept). Each step has its own
+5 second deadline that starts with the step, because the call itself may take 10 seconds. Otherwise a networked store (Redis, Postgres) would refuse the release on a cancelled
 context and leak the cap, and the audit event would be lost. A failed or cancelled call never
 starts a cooldown (reversed for calls that may have happened, see "A call that may have happened
 counts"). Exactly one audit event is written per call.
@@ -1331,15 +1331,17 @@ either. The log also said what agents did, but not who approved a call or linked
 
 **Decision.**
 
-- Admit is the first step for every attempt. A name that is not in the manifest counts as a read, a
-  sensitive tool and a tool outside the grant count as an action. The answers do not change:
-  over MCP a tool that is not listed is still the protocol's unknown tool error, until the budget is used
-  up and the answer is `rate_limited`.
+- Admit is the first step for every attempt. A name that is not in the manifest, a sensitive tool and a
+  tool outside the grant all count as a read of an unknown tool. So over MCP a hidden tool and one that
+  does not exist get the same answers: the protocol's unknown tool error, and `rate_limited` once the
+  budget is used up. A kill switch for a hidden tool shows in no answer either. The audit event has the
+  real name and the reason (`tier_disabled` or `scope_insufficient`).
 - A call stopped by a kill switch still costs no budget. The game stopped it, not the agent.
 - Events, metrics and spans use `(unknown)` for a name that is not in the manifest, never the name itself.
   Before, metrics said `unknown`, which a manifest may use as the name of a real tool. It cannot use
   parentheses.
-- Approvals, denials, links and their end are audit events with the tier `player`. They sit next to `admin`:
+- Approvals, denials, links and their end are audit events with the tier `player`. A repeat of the same
+  decision changes nothing and is not another event. They sit next to `admin`:
   `audit.NotCalls` lists the tiers that are not calls, and whoever counts calls or active players leaves
   them out.
 - The change and its event both happen when the caller hangs up in between.
@@ -1360,18 +1362,23 @@ without persistence silently started every tool that staff had stopped in an inc
   Postgres that all replicas share, or it fails with `503`.
 - The set in Redis has a mark that says it is complete. The same script that checks the switches checks the
   mark. When Redis lost the set, the mark is gone too, so the script refuses, and the gateway writes the
-  recorded switches back before it lets the call through. There is no moment in which a stopped tool runs.
-  If Postgres cannot be read then, the answer is `policy_unavailable`.
+  recorded switches back before it lets the call through. So a stopped tool does not run after Redis
+  lost its data. If Postgres cannot be read then, the answer is `policy_unavailable`.
 - Every 5 seconds and at start the two are compared. **A switch that is on in either place is on in both
   afterwards.** That takes over the switches of an earlier version, and repairs a Redis that came back with
-  an old copy. The price: a switch can come back on, never off, by itself.
+  an old copy (an old snapshot, or a failover to a replica that was behind). Until that comparison, up to
+  5 seconds, a tool that was stopped after the copy was made can run: the old copy has its mark.
+  The price: a switch can come back on, never off, by itself.
 - With the in-process policy store the record is right: it is read at start and every 5 seconds.
 - Without Postgres nothing changes, except a warning at start. Redis then needs persistence and
   `noeviction`. The gateway cannot tell a lost set from an empty one without a second place to look.
 - The dev API can set a switch without a tenant. It is not recorded.
 - The Helm chart refuses more than one replica without a Redis address.
 
-**Considered.** Check Postgres for every call. That adds a query to each call and makes Postgres a part of
+**Considered.** Close the 5 seconds with a version number in both places. A gateway would have to know the
+latest number without asking Postgres on each call, so a replica that has not heard of the last change
+would still trust the old copy. That is more machinery and still a gap.
+Check Postgres for every call. That adds a query to each call and makes Postgres a part of
 the hot path. Require persistence of Redis: the gateway cannot check it on managed services, and a
 failover can still lose the last write.
 

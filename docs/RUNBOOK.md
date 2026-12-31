@@ -621,6 +621,10 @@ A rollback is also the quickest way to take a tool away from agents without a re
   Kill switches keep working as they are, but cannot be changed (`503`).
 - **Both, one after the other:** when Redis comes back empty while Postgres is down, calls answer
   `policy_unavailable` until the kill switches can be read again.
+- **A store that fails while a call ends:** the log has `a call was not settled` with the store and the
+  tool. With `keep=false` the player's cap or approval was not given back, with `keep=true` the cooldown
+  may not have started or the approval stays `confirmation_in_use` until it expires. The call itself is in
+  the audit log.
 - **Backend down:** see the symptom table. A call that never reached the backend releases its
   reservation and starts no cooldown. One that may have reached it counts.
 
@@ -631,7 +635,9 @@ A rollback is also the quickest way to take a tool away from agents without a re
   `manifest_versions`, `manifest_active`, `audit_events`, `kill_switches` and the confirmation and auth
   tables.
 - **With Postgres**, Redis is safe to lose: rate limits, daily caps and cooldowns start fresh, and kill
-  switches come back from Postgres before the next call is allowed. A lost Redis does give every player
+  switches come back from Postgres before the next call is allowed. A Redis that comes back with an
+  old copy (an old snapshot, or a failover to a replica that was behind) is corrected within 5 seconds.
+  Until then a tool that was stopped after that copy was made can run. A lost Redis does give every player
   the caps of the day again, so give it persistence if your caps protect something of value.
 - **Without Postgres**, Redis is the only place that has the kill switches, and the gateway says so at
   start. Give it persistence (`appendonly yes`, on a volume) and `maxmemory-policy noeviction`. Without

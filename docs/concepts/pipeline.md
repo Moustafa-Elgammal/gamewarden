@@ -44,9 +44,9 @@ flowchart TD
 1. **Admit.** Checks the kill switches and the per-minute rate limit. Every attempt is counted, whatever
    comes of it. A call that a kill switch stops is the one exception.
 2. **Lookup.** The tool must exist in the active manifest. Otherwise `unknown_tool`, counted as a read.
-   A sensitive tool is `tier_disabled`, counted as an action.
+   A sensitive tool is `tier_disabled`, counted the same way.
 3. **Scope.** A coach grant cannot call action tools, even if the agent guesses a name. The attempt
-   counts as an action.
+   counts as a read, like one for a name that does not exist, so the limit gives no hint.
 4. **Validate.** Types, ranges, enums, required arguments, string length, no trailing data.
 5. **Confirmation gate.** Only for tools with `confirm: true`. Without the player's approval the
    call stops here.
@@ -73,7 +73,7 @@ flowchart TD
 - **The approval is one use.** It is bound to the exact tool and arguments. It is returned only if the
   call certainly did not happen.
 - **Audit always.** Bookkeeping (release, settle, audit) runs even if the agent disconnects, with
-  its own 5 second limit, so a cancelled request still leaves a record and is counted.
+  a 5 second limit of its own that starts when the call is over, so a cancelled request still leaves a record and is counted.
 
 ## Two answers worth knowing
 
