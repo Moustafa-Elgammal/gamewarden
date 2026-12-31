@@ -245,7 +245,7 @@ func (h *Hub) dispatch(ctx context.Context, msg []byte) {
 		case e.Error != "":
 			o.err = fmt.Errorf("%w: %s", ErrDisconnected, e.Error)
 		case e.Result != nil:
-			o.res = *e.Result
+			o.res = checked(*e.Result)
 		default:
 			return
 		}

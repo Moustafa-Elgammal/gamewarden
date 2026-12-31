@@ -64,7 +64,7 @@ func WithTracerProvider(tp trace.TracerProvider) Option {
 
 // Observer is told about every finished call. It must not block. tool is the manifest name,
 // or "unknown" when the name is not in the manifest (so it is safe as a metric label).
-// outcome is "ok" or the result's denial code.
+// outcome is "ok" or one of core.Codes. A code that only the game client knows is "client_error".
 type Observer interface {
 	ObserveCall(tool, outcome string, d time.Duration)
 }
@@ -140,12 +140,20 @@ func (s *Service) Call(ctx context.Context, p core.Principal, name string, raw j
 	if _, ok := (*s.tools.Load())[name]; !ok {
 		tool = "unknown"
 	}
-	outcome := "ok"
-	if !res.OK {
-		outcome = res.Code
-	}
-	s.obs.ObserveCall(tool, outcome, time.Since(start))
+	s.obs.ObserveCall(tool, outcomeLabel(res), time.Since(start))
 	return res
+}
+
+// outcomeLabel keeps the label to a fixed set. A game client chooses its own codes, and each new one
+// would be a new time series.
+func outcomeLabel(r core.Result) string {
+	if r.OK {
+		return "ok"
+	}
+	if _, known := core.LookupCode(r.Code); !known {
+		return "client_error"
+	}
+	return r.Code
 }
 
 func (s *Service) call(ctx context.Context, p core.Principal, name string, raw json.RawMessage) core.Result {

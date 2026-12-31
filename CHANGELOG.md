@@ -77,6 +77,12 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   now share a budget, as they do behind one IPv4 address. **If you use `--client-ip-header`, check that your
   proxy replaces the header.** The nginx example appended to it, and now sets it to the address of the
   connection.
+- What a game client answers through the relay is checked before it is stored or counted. A `code` is 1 to 64
+  letters, digits, `_`, `-` or `.`; anything else becomes `client_error`, and so do the codes that say the
+  gateway itself failed. In `gateway_calls_total` every code that only the game client knows counts as
+  `client_error`; the audit log keeps the code. **Change dashboards that select your client's own codes.**
+- One audit event that Postgres refuses no longer takes the rest of its batch with it (`--audit-queue`), and
+  text that Postgres cannot hold is cleaned instead of refused.
 
 ### Fixed
 

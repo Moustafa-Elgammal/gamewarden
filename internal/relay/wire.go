@@ -3,6 +3,9 @@ package relay
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strings"
+	"unicode"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 )
@@ -48,6 +51,8 @@ const (
 	// CodeClientBusy is the result code for a call refused because the socket already has
 	// its limit of calls in flight, or because the client said it is busy.
 	CodeClientBusy = "client_busy"
+	// codeClientError stands for a missing or unusable code.
+	codeClientError = "client_error"
 
 	// Limits on what a client may put in the optional frames, so they cannot grow logs or
 	// messages without bound.
@@ -110,9 +115,7 @@ type inFrame struct {
 
 func (f inFrame) result() core.Result {
 	r := core.Result{OK: f.OK, Code: f.Code, Message: f.Message, Data: f.Data}
-	if !r.OK && r.Code == "" {
-		r.Code = "client_error"
-	}
+	r = checked(r)
 	if !r.OK && f.RetryAfterMS > 0 {
 		ms := f.RetryAfterMS
 		if ms > maxRetryAfterMS {
@@ -124,6 +127,40 @@ func (f inFrame) result() core.Result {
 		} else {
 			r.Message += " (" + hint + ")"
 		}
+	}
+	return r
+}
+
+// codeRe is what a client may use as a result code. Codes end up in the audit log, in metrics and in
+// front of the agent.
+var codeRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+
+// maxMessage bounds the text of a client, like the text of an HTTP backend.
+const maxMessage = 500
+
+// checked makes the result of a game client safe to store and to count. A code that has another form
+// becomes client_error, and so does one that says the gateway itself failed: alerts watch those. It
+// also runs on results from other replicas, which may be of an earlier version.
+func checked(r core.Result) core.Result {
+	if r.OK {
+		r.Code = ""
+		return r
+	}
+	switch r.Code {
+	case "backend_unavailable", "outcome_unknown", "policy_unavailable", "confirmation_unavailable":
+		r.Code = codeClientError
+	}
+	if !codeRe.MatchString(r.Code) {
+		r.Code = codeClientError
+	}
+	r.Message = strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) && c != '\n' && c != '\t' {
+			return -1
+		}
+		return c
+	}, strings.ToValidUTF8(r.Message, ""))
+	if runes := []rune(r.Message); len(runes) > maxMessage {
+		r.Message = string(runes[:maxMessage]) + "..."
 	}
 	return r
 }

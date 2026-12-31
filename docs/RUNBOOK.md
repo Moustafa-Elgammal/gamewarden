@@ -151,7 +151,7 @@ On the ops port:
 
 | Metric | Labels | Meaning |
 |---|---|---|
-| `gateway_calls_total` | `tool`, `outcome` | calls; `outcome` is `ok` or the denial code |
+| `gateway_calls_total` | `tool`, `outcome` | calls; `outcome` is `ok` or the denial code. Codes that a game client makes up count as `client_error` |
 | `gateway_call_duration_seconds` | `tool` | histogram of whole-call latency |
 | `relay_connections` | none | sockets held by this replica |
 | `relay_calls_total` | `result` | `ok`, `denied`, `offline`, `busy`, `error` |

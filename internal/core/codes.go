@@ -33,7 +33,7 @@ var Codes = []CodeInfo{
 	{"outcome_unknown", "pipeline", "The call was cut off (cancelled, timed out or disconnected) after it may have reached the game, or the game answered 5xx. It may or may not have happened, so it counts: the daily cap is kept, the approval is used and the cooldown starts.", "Check the game state before repeating the call."},
 	{"client_offline", "relay", "A relay tool was called but the player's game client has no open socket.", "Ask the player to open the game, then retry."},
 	{"client_busy", "relay", "The player's game client already has its limit of calls in flight (see --relay-max-in-flight), or it answered that it is busy. The call was not sent or not run. The message may say when to retry.", "Wait a moment, then retry. Do not send many calls at once."},
-	{"client_error", "relay", "The game client answered a relay call with a failure and no code.", "Read the message. Retry only if it makes sense."},
+	{"client_error", "relay", "The game client answered a relay call with a failure and no code, or with a code that cannot be used.", "Read the message. Retry only if it makes sense."},
 	{"bad_backend_data", "MCP server", "The game answered with data the gateway could not read.", "Try again later. Report it to the studio if it persists."},
 	{"no_player", "dev API", "The dev HTTP API needs the X-Dev-Player header.", "Set the header. Dev only."},
 	{"too_large", "dev API", "The request body is too large.", "Send a smaller body."},

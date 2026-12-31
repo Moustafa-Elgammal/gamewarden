@@ -321,6 +321,9 @@ moment it sent the frame (a relative time, so client clocks do not matter). The 
 timeout is 10 s. After the deadline the gateway has given up, the agent sees `outcome_unknown`, and a late
 result is dropped, so a client may stop work it has not started. A result for an unknown or expired id is
 dropped. A failed `result` should carry a `code`; without one the agent sees `client_error`.
+A `code` is 1 to 64 letters, digits, `_`, `-` or `.`. Another form becomes `client_error`, and so do
+`backend_unavailable`, `outcome_unknown`, `policy_unavailable` and `confirmation_unavailable`, which say that
+the gateway itself failed. A `message` is cut after 500 characters.
 `retry_after_ms` (on a failed result only) says when a retry makes sense. The gateway clamps it to
 one hour and adds "retry after N ms" to the message the agent reads.
 

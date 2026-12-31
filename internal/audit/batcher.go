@@ -12,8 +12,13 @@ import (
 // BatchWriter is a store that can write many events in one operation. Postgres does it with
 // COPY, which is one transaction and one WAL flush for the whole batch.
 type BatchWriter interface {
+	// WriteBatch writes all of the events or none. The error wraps ErrRejected when the store works
+	// but does not take one of the events.
 	WriteBatch(ctx context.Context, events []Event) error
 }
+
+// ErrRejected marks a batch that failed because of the data in it, not because of the store.
+var ErrRejected = errors.New("the store refused an event")
 
 // Overflow says what Record does when the queue is full.
 type Overflow int
@@ -30,7 +35,7 @@ const (
 // Reasons an event was not written, as reported to BatchObserver.Dropped.
 const (
 	DropOverflow   = "overflow"    // the queue was full
-	DropWriteError = "write_error" // the batch it was in failed to write
+	DropWriteError = "write_error" // the store was down, or refused this event
 	DropClosed     = "closed"      // Record was called after Close
 )
 
@@ -291,10 +296,21 @@ func (b *Batcher) run() {
 func (b *Batcher) write(batch []Event) {
 	ctx, cancel := context.WithTimeout(context.Background(), b.cfg.WriteTimeout)
 	defer cancel()
+	b.writeParts(ctx, batch)
+}
+
+// writeParts writes a batch. When the store refuses an event, it writes the two halves apart, until only
+// the refused event is left out. All attempts share the deadline of ctx.
+func (b *Batcher) writeParts(ctx context.Context, batch []Event) {
 	start := time.Now()
 	err := b.w.WriteBatch(ctx, batch)
 	if b.cfg.Observer != nil {
 		b.cfg.Observer.Flushed(len(batch), time.Since(start), err)
+	}
+	if errors.Is(err, ErrRejected) && len(batch) > 1 {
+		b.writeParts(ctx, batch[:len(batch)/2])
+		b.writeParts(ctx, batch[len(batch)/2:])
+		return
 	}
 	if err != nil {
 		b.drop(DropWriteError, len(batch))
