@@ -60,10 +60,12 @@ func pick(q url.Values, names []string) string {
 
 // call asks a gateway. Everything the portal wants from one passes here.
 func (s *server) call(ctx context.Context, who Staff, g Game, limit auth.RateLimiter, q Request) (int, []byte, error) {
-	if ok, _, _ := limit.Allow(ctx, who.ID); !ok {
+	if !s.limits.allow(ctx, limit, who, refusedSlowDown) {
 		return 0, nil, fmt.Errorf("%w: %w", errNotSent, errSlowDown)
 	}
-	return s.Gateways.Call(ctx, g, who.Login, q)
+	code, body, err := s.Gateways.Call(ctx, g, who.Login, q)
+	s.Metrics.gatewayCall(ctx, code, err)
+	return code, body, err
 }
 
 // ask reads from the gateway and answers for every failure.
@@ -122,6 +124,7 @@ func (s *server) refused(w http.ResponseWriter, g Game, code int, body []byte) {
 	case http.StatusUnprocessableEntity: // a manifest with mistakes, and the detail lists them
 		reply(w, http.StatusUnprocessableEntity, map[string]string{"error": "invalid_manifest", "detail": strings.TrimPrefix(detail, "manifeststore: invalid manifest: ")})
 	case http.StatusUnauthorized:
+		s.Log.Warn("gateway call", "game", g.ID, "status", code) // the metric cannot say which game
 		fail(w, http.StatusBadGateway, "gateway_key_refused")
 	case http.StatusNotFound:
 		fail(w, http.StatusNotFound, "not_available")

@@ -313,11 +313,43 @@ The first admin opens `https://portal.internal.example.com/#/join/SETUP_CODE`. T
 gateway gets from `GAMEWARDEN_ADMIN_SECRET` or `--admin-keys-file`. Give the portal a key id of its own, so
 that you can replace its key alone.
 
+### Watch the portal
+
+The portal serves `/metrics`, `/healthz` and `/readyz` on a port of its own, `--ops-addr`, by default
+`127.0.0.1:9091`. The address that staff open answers `/metrics` with 404. The metrics have no names of games,
+people or players, but keep the port private anyway. An empty `--ops-addr` turns it off.
+
+With Helm the port is `ops.port`, with a Service of its own that the Ingress never uses. Nobody can reach it until
+you say who may:
+
+```bash
+helm upgrade portal deploy/helm/gamewarden-portal --reuse-values \
+  --set serviceMonitor.enabled=true \
+  --set 'networkPolicy.opsFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=monitoring'
+```
+
+`deploy/prometheus/alerts.yaml` has the alerts, in the group `gamewarden-portal`. The scrape job needs
+`gamewarden-portal` in its name. The ServiceMonitor does that by itself when the release has its usual names.
+
+| Alert | What to do |
+|---|---|
+| `GamewardenPortalDown` | Check the pod and its database. Players notice nothing. To stop a tool meanwhile, see [kill switches](#kill-switches-and-revoking-access) |
+| `GamewardenPortalReplicasNotReady` | `/readyz` fails: the portal cannot reach its database, or the pod does not start |
+| `GamewardenPortalPostgresPoolSaturated` | Every connection to the portal's database is in use. Look for slow queries there. To allow more, add `pool_max_conns=20` to the options of the database address |
+| `GamewardenPortalGoroutinesGrowing` | A leak, or a database or gateway that does not answer. Check those, then restart the replica |
+| `GamewardenPortalSignInFailures` | More than 20 failed sign-ins in 10 minutes. Look at the addresses in the proxy's log, and limit them there. An account locks by itself after 5 wrong tries |
+| `GamewardenPortalSignInUnavailable` | The identity provider or the database does not answer, or the client secret is wrong or has expired. The log line `sign-in start`, `sign-in refused` or `portal store` has the reason |
+| `GamewardenPortalGatewayUnreachable` | The log line `gateway call` or `gateway check` names the game. Check its address and admin key |
+| `GamewardenPortalStaffLogFailing` | Actions happened that the **Log** page does not have. The process log has each one as `staff action not stored in the log`. Check the database |
+| `GamewardenPortalSecretUnreadable` | See [when a stored value does not open](#when-a-stored-value-does-not-open). The number is counted at the start and then once an hour, so the alert can outlast the repair by an hour |
+
 ### Back up the portal
 
 Back up its database **and** `portal-secret`, in different places. The database alone gives nobody the
-admin keys. The secret cannot be replaced in place: with another one, sign-ins and staff stay, but every
-game's admin key must be entered again, and everybody with a password needs a reset link.
+admin keys. When the secret is lost, staff and their roles stay, but every game's admin key must be entered
+again, and everybody with a password needs a reset link:
+[the steps](#when-a-stored-value-does-not-open). To change the secret on purpose, see
+[replace the portal's secret](#replace-the-portals-secret).
 
 A backup also brings back the people, sessions and links of its time, somebody you blocked since then
 included. After restoring one, and before you start the portal, end every session and link:
@@ -327,6 +359,108 @@ DELETE FROM portal_sessions; DELETE FROM portal_invites; DELETE FROM portal_rese
 ```
 
 Then block again whoever left since the backup.
+
+### Replace the portal's secret
+
+`portal-secret` encrypts the games' admin keys and the authenticator secrets of local accounts. You can
+replace it while the portal runs. Nobody is signed out, and nobody has to enter anything again.
+
+**After a leak, this is not enough.** Whoever had the secret and a copy of the database has the keys
+themselves. Replace the secret, and then also:
+
+1. Rotate the admin key of every game at its gateway, and enter the new one in the portal.
+2. Reset the password and app of everybody with a local account.
+
+Make a new secret with `openssl rand -base64 48`, and take a backup of the database. Secrets go into the
+Kubernetes Secret or an environment file, never on a command line.
+
+Each step is a complete rollout. Wait until the last old pod is gone before you start the next one.
+
+| Step | `portal-secret` | `portal-second-secret` | To go back |
+|---|---|---|---|
+| 0. All replicas run a version with this feature | old | | |
+| 1. Every replica learns the new secret | old | new | Remove the second |
+| 2. The new one comes first | new | old | Go to step 1 |
+| 3. Run `portal --reseal` until it exits with 0 | new | old | Swap the two, roll out, and run `--reseal` again |
+| 4. Remove the old one | new | | Add the old one as the second |
+
+Outside Kubernetes the two are `GAMEWARDEN_PORTAL_SECRET` and `GAMEWARDEN_PORTAL_SECOND_SECRET`. For step 1:
+
+```bash
+kubectl edit secret gamewarden-portal          # add portal-second-secret, in base64
+kubectl rollout restart deploy/portal-gamewarden-portal
+kubectl rollout status deploy/portal-gamewarden-portal
+```
+
+For step 3, inside a replica that has both secrets:
+
+```bash
+kubectl exec deploy/portal-gamewarden-portal -- /portal --reseal
+```
+
+It prints how many values it encrypted again, and it writes a line to the staff log. You can run it as often
+as you like.
+
+- **Is it done?** The metric `portal_sealed_values{state="old"}` is 0 on every replica, at most an hour later.
+- **Interrupted?** Repeat the step. At every point each value opens with one of the two secrets.
+- **`unreadable:` and nothing changed.** Is the second secret right? If it is, see
+  [when a stored value does not open](#when-a-stored-value-does-not-open).
+- **Step 3 follows step 2 at once.** The database remembers which secret may store, from the first `--reseal` on.
+  In a later replacement, the portal goes on storing with the old secret after step 2, until `--reseal` has run.
+  Everything works meanwhile, but the replacement has not happened yet.
+- **"This portal's secret is not the one its database uses" on a page.** Nothing was stored. During step 3 it can
+  happen for a moment, so try again. If it stays, that replica does not have the secret in use, neither as the first
+  nor as the second. Finish the rollout of step 1 and 2. If nobody replaced the secret, see
+  [when a stored value does not open](#when-a-stored-value-does-not-open). Reading and signing in go on for
+  everything that the replica can open.
+- **Before step 4**, wait half an hour after step 2 was finished. A person who began to set up an account before
+  then can still finish it.
+- **Do not skip step 0.** An older version cannot read what `--reseal` stores, and nothing stops it from storing
+  with the old secret.
+- **Keep the old secret** as long as you keep backups of the database from before step 3. To restore such a backup,
+  start the portal with the old secret as the second, and run `--reseal`.
+
+### When a stored value does not open
+
+`portal --reseal` lists such values as `unreadable:` and changes nothing. Before you go on, make sure that the
+command has the secrets of the running portal. Run it inside a replica, as in step 3 above.
+
+**The secret is wrong here, or was changed without the steps.** You still have the old one. Add it as
+`portal-second-secret`, roll out, and run `--reseal`. All is as before.
+
+**One value is damaged.** The others open. You do not need another secret for this:
+
+1. For `game ID`: open **Games**, **Edit**, and enter the admin key again.
+2. For `staff ID`: make a reset link under **Staff**, and wait until the person has used it. The page shows the id
+   next to the name.
+3. Run `--reseal` again. It lists nothing more.
+
+This also works in the middle of a replacement. For somebody who is blocked and will not come back, delete the row:
+`DELETE FROM portal_credentials WHERE staff_id = 'ID';`.
+
+**The secret is lost for good.** Staff, roles and drafts stay. Every admin key has to be entered again, and
+everybody with a password needs a reset link:
+
+1. Take a backup of the database. Make a new secret, set it as `portal-secret`, remove `portal-second-secret`, and
+   roll out.
+2. Run `--reseal` in a replica. It lists every value that does not open and says how many there are, for example 7.
+   When it warns that not one value opens, or that the portal uses another key, that is right only if the secret is
+   really gone.
+3. Run it again with that number: `--reseal --accept-unreadable=7`. Nothing is deleted. From now on the database
+   takes only what the new secret encrypts. Without this step the portal can store no key and no account.
+4. If everybody signs in with a password, nobody can sign in now. Make a link for the first admin:
+   `kubectl exec deploy/portal-gamewarden-portal -- /portal --public-url=... --local-accounts --reset-link=EMAIL`.
+5. The admin enters each game's key again under **Games**, **Edit**, and makes reset links for the others.
+6. Run `--reseal` without the number. When it exits with 0, all is repaired.
+
+If the lost secret is found, add it as `portal-second-secret`, roll out, and run `--reseal`. It opens everything that
+nobody entered again.
+
+**`--accept-unreadable` by mistake.** Somebody ran it with a wrong secret, and the replicas can store nothing any more.
+Reading and signing in go on, and no value was lost. Run `--reseal` with the secret of the replicas as
+`GAMEWARDEN_PORTAL_SECRET` and the wrong one as `GAMEWARDEN_PORTAL_SECOND_SECRET`. The **Log** page has both runs with
+the ids of the keys. The log of each replica says which key it has and which one is in use, at the start and then
+once an hour.
 
 ### People who leave
 
@@ -351,7 +485,9 @@ Then block again whoever left since the backup.
 | "The gateway gave no clear answer, so this may have happened" | The connection broke or the gateway failed during a change | Reload the page and look. The **Log** page has the change with the same note |
 | A part of a page "cannot be shown" | The address is not a gateway, or one with another version | Check the address and the gateway's version |
 | The only admin is locked out or lost their phone | | `kubectl exec deploy/portal-gamewarden-portal -- /portal --public-url=... --local-accounts --reset-link=EMAIL` |
-| `the authenticator secret does not open` in the log | `portal-secret` was changed | Put the old secret back, or make reset links |
+| `the authenticator secret does not open` in the log | `portal-secret` was changed without [the steps](#replace-the-portals-secret) | Add the old secret as `portal-second-secret`. If it is lost, see [when a stored value does not open](#when-a-stored-value-does-not-open) |
+| "This portal's secret is not the one its database uses" | A replacement is not finished, the secret was changed without the steps, or `--reseal` ran with another secret | [Finish the replacement](#replace-the-portals-secret), or see [when a stored value does not open](#when-a-stored-value-does-not-open) |
+| `open with no secret this portal has` in the log | Values from a secret that is gone, or damaged ones | See [when a stored value does not open](#when-a-stored-value-does-not-open) |
 
 **The portal is down and a tool must stop now.** Call the gateway directly, see
 [kill switches](#kill-switches-and-revoking-access).
@@ -548,6 +684,7 @@ A file with an empty id or secret, or one that does not parse, keeps the current
 
 Every reload counts in `gamewarden_key_reloads_total{kind,result}` (`kind` is `studio`, `admin` or
 `backend`; `result` is `ok` or `error`). Alert on a rising `error` count after a rotation.
+The portal's own secret has [its own steps](#replace-the-portals-secret).
 `GAMEWARDEN_RELAY_SECRET` is read at start, so rotating it needs a restart of every replica (all replicas must share one value). Tickets minted before the restart stop working; open sockets drop with the restart and clients reconnect with a new ticket.
 
 ## Manifest upload and rollback

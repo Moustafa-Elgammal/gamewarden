@@ -108,6 +108,19 @@ expect "$(api lee GET /api/games/city/status)" '"state":"ok"'
 expect "$(api lee GET /api/games/arena/status)" '404 '
 expect "$(api lee GET /api/staff)" '403 '
 
+echo "==> ada sees an open invite and removes it, lee cannot"
+UNUSED=$(api ada POST /api/invites '{"access":{"city":"viewer"}}' | sed 's/.*"link":"\([^"]*\)".*/\1/')
+OPEN=$(api ada GET /api/invites)
+expect "$OPEN" '"by":"ada@example.com"'
+case $OPEN in *"${UNUSED##*/}"*) fail "the list has the code of a link" ;; esac
+OPEN=$(printf '%s' "$OPEN" | sed 's/.*"invites":\[{"id":"\([^"]*\)".*/\1/')
+expect "$(api lee GET /api/invites)" '403 '
+expect "$(api lee DELETE "/api/invites/$OPEN")" '403 '
+expect "$(api ada DELETE "/api/invites/$OPEN")" '204 '
+expect "$(api ada DELETE "/api/invites/$OPEN")" '404 '
+expect "$(api ada GET /api/invites)" '"invites":[]'
+expect "$(login lee "${UNUSED##*/}")" 'error=invite_invalid'
+
 echo "==> lee finds who used a tool today, and cannot cut an agent off"
 expect "$(api lee GET "/api/games/city/read/activity?tool=sell_resource&outcome=ok&since=$(date -u +%Y-%m-%dT00:00:00Z)")" '"player":"alice"'
 expect "$(api lee GET /api/games/city/read/usage)" '"tool":"get_city_state","ok":3'
@@ -143,6 +156,24 @@ expect "$(api lee GET /api/games/city/read/switches)" '"tool":"sell_resource"'
 expect "$(api lee PUT /api/games/city/switches '{"tool":"sell_resource","stop":false}')" '204 '
 expect "$(api lee GET /api/games/city/read/switches)" '"switches":[]'
 
+echo "==> the portal's secret is replaced, and back"
+OLD=demo-only-portal-secret-0123456789abcdef NEW=demo-only-portal-secret-the-next-one-1234
+reseal() { dc exec -T -e GAMEWARDEN_PORTAL_SECRET="$1" -e GAMEWARDEN_PORTAL_SECOND_SECRET="$2" portal /portal --reseal; }
+expect "$(dc exec -T -e GAMEWARDEN_PORTAL_SECRET=$NEW portal /portal --reseal || true)" 'unreadable: game city'
+expect "$(api ada GET /api/games/city/status)" '"state":"ok"' # that changed nothing
+expect "$(reseal $NEW $OLD)" '2 encrypted again, 2 now current, 0 left, 0 unreadable'
+expect "$(reseal $NEW $OLD)" '0 encrypted again, 2 now current'
+expect "$(api ada POST /api/games '{"id":"late","name":"late","url":"http://gateway-city:8080","key_id":"admin-1","admin_key":"demo-admin-key-city"}')" '503 {"error":"portal_key_replaced"}'
+expect "$(reseal $OLD $NEW)" '2 encrypted again'
+wrong() { dc exec -T -e GAMEWARDEN_PORTAL_SECRET=$NEW portal /portal --reseal "$@" 2>&1; }
+expect "$(wrong || true)" '--accept-unreadable=2 goes on'
+expect "$(wrong --accept-unreadable=1 || true)" 'nothing was changed'
+expect "$(wrong --accept-unreadable=2)" 'If this was a mistake, go back now'
+expect "$(api ada POST /api/games '{"id":"late","name":"late","url":"http://gateway-city:8080","key_id":"admin-1","admin_key":"demo-admin-key-city"}')" '503 {"error":"portal_key_replaced"}'
+expect "$(reseal $OLD $NEW)" '2 now current, 0 left, 0 unreadable'
+expect "$(api ada GET /api/games/city/status)" '"state":"ok"'
+expect "$(api ada GET /api/log)" '"action":"secret.reseal"'
+
 echo "==> a wrong admin key is reported, not hidden"
 api ada PUT /api/games/arena '{"name":"arena","url":"http://gateway-arena:8080","key_id":"admin-1","admin_key":"wrong"}' >/dev/null
 expect "$(api ada GET /api/games/arena/status)" '"state":"key_refused"'
@@ -154,5 +185,15 @@ expect "$(api lee GET /api/session)" '401 '
 dc restart portal >/dev/null 2>&1
 for _ in $(seq 30); do curl -sf $P/readyz >/dev/null && break; sleep 1; done
 expect "$(api ada GET /api/log)" '"action":"staff.update"'
+
+echo "==> the metrics are on the ops port only, and name nobody"
+curl -s -o /dev/null -w '%{http_code}\n' $P/metrics | grep -qx 404 || fail "the staff's address serves the metrics"
+METRICS=$(dc exec -T dex wget -qO- http://127.0.0.1:9091/metrics) # dex shares the portal's network
+expect "$METRICS" 'portal_http_requests_total{route="GET /api/log",code="200"}'
+expect "$METRICS" 'portal_sign_ins_total{way="sso",result="unavailable"} 0'
+expect "$METRICS" 'portal_sealed_values{state="current"} 2'
+expect "$METRICS" 'pgx_pool'
+case $METRICS in *example.com*|*city*|*arena*) fail "a name is in the metrics" ;; esac
+expect "$(dc exec -T dex wget -qO- http://127.0.0.1:9091/readyz)" '"ready"'
 if dc logs portal 2>&1 | grep -E 'demo-admin-key|demo-setup-code|demo-only-portal-secret|client-secret'; then fail "a secret is in the portal's log"; fi
 echo "PASS: portal"

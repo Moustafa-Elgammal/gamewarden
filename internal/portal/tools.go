@@ -269,7 +269,8 @@ type changeInput struct {
 }
 
 // readInput decodes a change and has the gateway check its manifest, so a draft is always
-// something that gateway accepts. It answers for every failure. It can take a while, so the caller
+// something that gateway can read. It may break a rule that is newer than the live tools it was copied
+// from: the page says so, and the gateway refuses to publish it. It answers for every failure. It can take a while, so the caller
 // looks at the person again before it stores anything.
 func (s *server) readInput(w http.ResponseWriter, r *http.Request, who Staff, g Game) (in changeInput, checked Change, ok bool) {
 	if !s.room(w, r, who, g) || !decodeUpTo(w, r, &in, maxDocumentBody) {
@@ -291,7 +292,7 @@ func (s *server) readInput(w http.ResponseWriter, r *http.Request, who Staff, g 
 		invalid(w, "base: the version it was compared with")
 		return in, checked, false
 	}
-	body, ok := s.send(w, r, who, g, Request{Method: http.MethodPost, Path: manifestPath + "/validate", Body: []byte(in.Document), Type: contentType})
+	body, ok := s.send(w, r, who, g, Request{Method: http.MethodPost, Path: manifestPath + "/validate?draft=1", Body: []byte(in.Document), Type: contentType})
 	if !ok {
 		return in, checked, false
 	}

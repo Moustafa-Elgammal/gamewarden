@@ -1425,3 +1425,56 @@ when its address was given.
 - The backend checks are the same code as in `test/conformance`.
 
 **Compatibility.** Additive. The gateway does not change.
+
+## The portal's secret can be replaced in place
+
+**Problem.** One secret seals every game's admin key and every authenticator secret in the portal's
+database. Replacing it has to work with several replicas, after an interruption, and backwards.
+
+**Decision.** The design is in [portal-next-contracts.md](design/portal-next-contracts.md), part B1.
+
+- A sealed value carries the id of its key. Values without an id keep working.
+- The portal reads with two secrets, `GAMEWARDEN_PORTAL_SECRET` and `GAMEWARDEN_PORTAL_SECOND_SECRET`. The
+  database holds the id of the key that may write. The portal writes with that one if it has it, and with
+  the first otherwise. A replica without that key can still read, but cannot store a sealed value.
+- `portal --reseal` makes the first secret the one that writes, and encrypts again what is stored. It can be
+  repeated.
+- An edit of a game without a new admin key keeps the stored key, and only for the stored address.
+- A value that no secret opens stops `--reseal`. When its secret is lost for good, an operator can accept
+  the exact number of such values. They stay as they are.
+
+**Limits.** Replacing the secret does not make a leaked admin key safe. After a leak, rotate the admin
+keys at the gateways too. A database backup needs the secret of its time.
+
+**Compatibility.** A build without key ids cannot open values stored by a build that has them. The portal
+has not been in a release yet, so this concerns only builds from `main`.
+
+## A draft may break a rule that is newer than its tools
+
+**Problem.** A gateway goes on serving a manifest that breaks a rule added later, but refuses it as an
+upload. A portal draft starts as a copy of the live tools, so it was refused too, and staff could not open
+the tools in order to correct them.
+
+**Decision.** `POST /v1/studio/manifest/validate?draft=1` forgives the same rules as the manifest in use and
+lists them in `problems`. The portal checks drafts with it. Uploads and rollbacks do not change: they keep
+every rule. The draft page names each tool to correct, in the words of the form.
+
+**Compatibility.** An older gateway ignores `draft` and does not have the rules. An older portal does not
+send it: there, download the live version, correct the file and upload it.
+
+## The portal's metrics name nobody
+
+**Problem.** An operator has to notice failed sign-ins and gateways that do not answer. Staff, players and
+games must not appear in a monitoring system for that.
+
+**Decision.**
+
+- Metrics have a listener of their own, `--ops-addr`. The address that staff open has none.
+- Labels are fixed words, route patterns and status codes. The log names the game that an alert is about.
+- A sign-in code that the provider refuses counts as failed, not as a provider that is down. For that,
+  `internal/auth/oidc` has `ErrCode`, a kind of `ErrExchange`.
+- The gateway's alerts leave out jobs and deployments with `gamewarden-portal` in the name, and the portal's
+  alerts take exactly those.
+
+**Compatibility.** The portal now also listens on `127.0.0.1:9091`, and does not start if that port is
+taken. `--ops-addr=` turns it off.

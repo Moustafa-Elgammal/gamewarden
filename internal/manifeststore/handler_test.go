@@ -193,6 +193,41 @@ func TestValidateStoresNothing(t *testing.T) {
 	}
 }
 
+// A draft may start as a copy of a manifest that ran before a rule was added. Only an upload has to keep it.
+func TestValidateADraft(t *testing.T) {
+	const old = `{"version":1,"tools":[{"name":"sell","description":"d","tier":"safe","caps":{"per_day_amount":5,"amount_param":"n"},
+		"http":{"method":"POST","url":"/s?a=1"},"params":{"n":{"type":"integer"}}}]}`
+	const path = "/v1/studio/manifest/validate"
+	for _, tc := range []struct {
+		name, path, body string
+		status, problems int
+	}{
+		{"an old one", path + "?draft=1", old, 200, 2},
+		{"a new one", path + "?draft=1", jsonB, 200, 0},
+		{"a broken one", path + "?draft=1", strings.Replace(old, `"d"`, `""`, 1), 422, 0},
+		{"not a draft", path, old, 422, 0},
+		{"not a draft either", path + "?draft=0", old, 422, 0},
+		{"an upload", "/v1/studio/manifest?draft=1", old, 422, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig()
+			method := "POST"
+			if tc.name == "an upload" {
+				method = "PUT"
+			}
+			w := r.ok(method, tc.path, tc.body, "application/json")
+			var c manifeststore.Checked
+			_ = json.Unmarshal(w.Body.Bytes(), &c)
+			if w.Code != tc.status || len(c.Problems) != tc.problems || (tc.status == 200) != (c.SHA256 != "") {
+				t.Errorf("%d %s", w.Code, w.Body)
+			}
+			if vs, _ := r.st.List(t.Context(), "t"); len(vs) != 0 {
+				t.Error("it was stored")
+			}
+		})
+	}
+}
+
 // The version names its uploader only, so the audit event is what tells who rolled back.
 func TestChangesNameTheAdmin(t *testing.T) {
 	const base = "/v1/studio/manifest"

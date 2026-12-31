@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -22,6 +23,7 @@ var (
 	ErrInUse     = errors.New("portal: still in use")
 	ErrStale     = errors.New("portal: changed by somebody else meanwhile")
 	ErrAbove     = errors.New("portal: more than the person who asks may give or change")
+	ErrOldKey    = errors.New("portal: the value is encrypted with a key that may not write any more")
 )
 
 // Identity is a person as the identity provider names them. Issuer and Subject identify the
@@ -84,6 +86,12 @@ type Invite struct {
 	Access    Access
 	CreatedBy string // staff id, or Operator
 	Expires   time.Time
+}
+
+// Reset is an open link that resets a local account.
+type Reset struct {
+	StaffID, CreatedBy string // staff ids. CreatedBy can be Operator
+	Expires            time.Time
 }
 
 // Session is one signed-in browser.
@@ -202,7 +210,9 @@ type Store interface {
 
 	// CreateGame adds a game. ErrExists when the id is taken.
 	CreateGame(ctx context.Context, g Game) error
-	// UpdateGame changes everything but ID and CreatedAt.
+	// UpdateGame changes everything but ID and CreatedAt. An empty SealedKey keeps the stored key, and
+	// then the address must be the stored one: ErrStale when somebody moved the game meanwhile, because a
+	// key goes only to the address it was entered for.
 	UpdateGame(ctx context.Context, g Game) error
 	// DeleteGame removes a game with its changes and every access to it, so a later game with the
 	// same id does not inherit them.
@@ -230,6 +240,25 @@ type Store interface {
 	Log(ctx context.Context, before int64, limit int) ([]LogEntry, error)
 	// Prune deletes expired sessions, invites and reset links.
 	Prune(ctx context.Context, now time.Time) error
+
+	// SetWriteKey makes keyID the only key that new sealed values may carry. From its return on,
+	// every write of another one gives ErrOldKey, on any replica.
+	SetWriteKey(ctx context.Context, keyID string) error
+	WriteKey(ctx context.Context) (string, error) // "" before the first replacement
+	// ListSealed returns every sealed value: the games' keys and the authenticator secrets.
+	ListSealed(ctx context.Context) ([]Sealed, error)
+	// ReplaceSealed stores value if the row still holds old.Value, and reports whether it did.
+	ReplaceSealed(ctx context.Context, old Sealed, value []byte) (bool, error)
+
+	// ListInvites returns the invites that are not expired, first to expire first.
+	ListInvites(ctx context.Context, now time.Time) ([]Invite, error)
+	// DeleteInvite cancels an invite. ErrNotFound when it is gone, ErrAbove when by may not give its
+	// access (see UpdateStaff). When it races with Redeem, one of them wins.
+	DeleteInvite(ctx context.Context, by, hash string) error
+	// ListResets returns the reset links that are not expired, first to expire first.
+	ListResets(ctx context.Context, now time.Time) ([]Reset, error)
+	// DeleteReset cancels a person's reset link, by the same rules for the access of that person.
+	DeleteReset(ctx context.Context, by, staffID string) error
 }
 
 // Memory is a Store for tests and demos.
@@ -244,6 +273,7 @@ type Memory struct {
 	resets   map[string]memReset       // by hash
 	roles    []Role
 	log      []LogEntry
+	writeKey string
 
 	publishing *turns.Named
 }
@@ -263,6 +293,14 @@ type memCredential struct {
 type memReset struct {
 	staffID, maker string
 	expires        time.Time
+}
+
+// mayWrite refuses a value of a key that was replaced.
+func (m *Memory) mayWrite(sealed []byte) error {
+	if m.writeKey != "" && m.writeKey != SealedKeyID(sealed) {
+		return ErrOldKey
+	}
+	return nil
 }
 
 func (m *Memory) ownRoles() Roles {
@@ -313,6 +351,11 @@ func (m *Memory) Bootstrap(_ context.Context, who Identity, cred *Credential, no
 	if len(m.staff) > 0 {
 		return Staff{}, ErrExists
 	}
+	if cred != nil {
+		if err := m.mayWrite(cred.Secret); err != nil {
+			return Staff{}, err
+		}
+	}
 	return m.add(who, Access{AllGames: RoleAdmin}, cred, now), nil
 }
 
@@ -338,6 +381,11 @@ func (m *Memory) Redeem(_ context.Context, hash string, who Identity, cred *Cred
 	}
 	if m.find(same(who)) >= 0 || (cred != nil && m.find(func(s Staff) bool { return !s.Disabled && strings.EqualFold(s.Login, who.Login) }) >= 0) {
 		return Staff{}, ErrExists
+	}
+	if cred != nil {
+		if err := m.mayWrite(cred.Secret); err != nil {
+			return Staff{}, err
+		}
 	}
 	delete(m.invites, hash)
 	return m.add(who, inv.Access, cred, now), nil
@@ -505,6 +553,9 @@ func (m *Memory) UseReset(_ context.Context, hash string, cred Credential, now t
 	if s.Disabled || !m.mayStillGive(r.maker, s.Access) {
 		return Staff{}, ErrNotFound
 	}
+	if err := m.mayWrite(cred.Secret); err != nil {
+		return Staff{}, err
+	}
 	delete(m.resets, hash)
 	m.creds[s.ID] = &memCredential{Credential: cred}
 	m.endSessions(s.ID, "")
@@ -610,6 +661,9 @@ func (m *Memory) CreateGame(_ context.Context, g Game) error {
 	if _, ok := m.games[g.ID]; ok {
 		return ErrExists
 	}
+	if err := m.mayWrite(g.SealedKey); err != nil {
+		return err
+	}
 	g.SealedKey = slices.Clone(g.SealedKey)
 	m.games[g.ID] = g
 	return nil
@@ -622,6 +676,14 @@ func (m *Memory) UpdateGame(_ context.Context, g Game) error {
 	old, ok := m.games[g.ID]
 	if !ok {
 		return ErrNotFound
+	}
+	if len(g.SealedKey) == 0 {
+		if g.URL != old.URL {
+			return ErrStale
+		}
+		g.SealedKey = old.SealedKey
+	} else if err := m.mayWrite(g.SealedKey); err != nil {
+		return err
 	}
 	g.CreatedAt, g.SealedKey = old.CreatedAt, slices.Clone(g.SealedKey)
 	m.games[g.ID] = g
@@ -773,5 +835,125 @@ func (m *Memory) Prune(_ context.Context, now time.Time) error {
 	maps.DeleteFunc(m.sessions, func(_ string, s Session) bool { return !now.Before(s.Expires) })
 	maps.DeleteFunc(m.invites, func(_ string, i Invite) bool { return !now.Before(i.Expires) })
 	maps.DeleteFunc(m.resets, func(_ string, r memReset) bool { return !now.Before(r.expires) })
+	return nil
+}
+
+// SetWriteKey implements Store.
+func (m *Memory) SetWriteKey(_ context.Context, keyID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.writeKey = keyID
+	return nil
+}
+
+// WriteKey implements Store.
+func (m *Memory) WriteKey(context.Context) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.writeKey, nil
+}
+
+// ListSealed implements Store.
+func (m *Memory) ListSealed(context.Context) ([]Sealed, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Sealed{}
+	for _, id := range slices.Sorted(maps.Keys(m.games)) {
+		out = append(out, Sealed{Kind: SealedGame, ID: id, Name: id, Value: slices.Clone(m.games[id].SealedKey)})
+	}
+	for _, s := range m.staff {
+		if c := m.creds[s.ID]; c != nil {
+			out = append(out, Sealed{Kind: SealedCredential, ID: s.ID, Name: SecretName(s.Subject), Value: slices.Clone(c.Secret)})
+		}
+	}
+	return out, nil
+}
+
+// ReplaceSealed implements Store.
+func (m *Memory) ReplaceSealed(_ context.Context, old Sealed, value []byte) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.mayWrite(value); err != nil {
+		return false, err
+	}
+	switch old.Kind {
+	case SealedGame:
+		g, ok := m.games[old.ID]
+		if !ok || !bytes.Equal(g.SealedKey, old.Value) {
+			return false, nil
+		}
+		g.SealedKey = slices.Clone(value)
+		m.games[old.ID] = g
+	case SealedCredential:
+		c := m.creds[old.ID]
+		if c == nil || !bytes.Equal(c.Secret, old.Value) {
+			return false, nil
+		}
+		c.Secret = slices.Clone(value)
+	default:
+		return false, errors.New("portal: unknown kind of sealed value")
+	}
+	return true, nil
+}
+
+// ListInvites implements Store.
+func (m *Memory) ListInvites(_ context.Context, now time.Time) ([]Invite, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Invite{}
+	for _, inv := range m.invites {
+		if now.Before(inv.Expires) {
+			inv.Access = maps.Clone(inv.Access)
+			out = append(out, inv)
+		}
+	}
+	slices.SortFunc(out, func(a, b Invite) int { return cmp.Or(a.Expires.Compare(b.Expires), cmp.Compare(a.Hash, b.Hash)) })
+	return out, nil
+}
+
+// DeleteInvite implements Store.
+func (m *Memory) DeleteInvite(_ context.Context, by, hash string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv, ok := m.invites[hash]
+	if !ok {
+		return ErrNotFound
+	}
+	if !m.mayStillGive(by, inv.Access) {
+		return ErrAbove
+	}
+	delete(m.invites, hash)
+	return nil
+}
+
+// ListResets implements Store.
+func (m *Memory) ListResets(_ context.Context, now time.Time) ([]Reset, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Reset{}
+	for _, r := range m.resets {
+		if now.Before(r.expires) {
+			out = append(out, Reset{StaffID: r.staffID, CreatedBy: r.maker, Expires: r.expires})
+		}
+	}
+	slices.SortFunc(out, func(a, b Reset) int { return cmp.Or(a.Expires.Compare(b.Expires), cmp.Compare(a.StaffID, b.StaffID)) })
+	return out, nil
+}
+
+// DeleteReset implements Store.
+func (m *Memory) DeleteReset(_ context.Context, by, staffID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	open := false
+	for _, r := range m.resets {
+		open = open || r.staffID == staffID
+	}
+	if !open {
+		return ErrNotFound
+	}
+	if !m.mayStillGive(by, m.staff[m.find(byID(staffID))].Access) {
+		return ErrAbove
+	}
+	m.dropReset(staffID)
 	return nil
 }

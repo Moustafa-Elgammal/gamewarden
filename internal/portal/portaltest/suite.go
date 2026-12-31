@@ -3,12 +3,15 @@ package portaltest
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -647,5 +650,273 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		want(t, "old invite", err, portal.ErrNotFound)
 		_, err = s.Redeem(ctx, "new", who("b"), nil, t0)
 		want(t, "new invite", err, nil)
+	})
+
+	// tagged is a value as a vault with this key would store it.
+	const oldKey, newKey = "0102030405060708", "1112131415161718"
+	tagged := func(key, rest string) []byte {
+		id, _ := hex.DecodeString(key)
+		return append(append([]byte("gwv\x01"), id...), rest...)
+	}
+	cred := func(secret []byte) *portal.Credential {
+		return &portal.Credential{Password: "pw", Secret: secret, Recovery: []string{}}
+	}
+
+	t.Run("only the write key may store sealed values", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		key, err := s.WriteKey(ctx)
+		if err != nil || key != "" {
+			t.Fatalf("at first: %q %v", key, err)
+		}
+		city := portal.Game{ID: "city", URL: "https://gw", SealedKey: []byte("no key id"), CreatedAt: t0}
+		want(t, "anything goes before the first replacement", s.CreateGame(ctx, city), nil)
+		want(t, "set", s.SetWriteKey(ctx, newKey), nil)
+		if key, err = s.WriteKey(ctx); err != nil || key != newKey {
+			t.Fatalf("%q %v", key, err)
+		}
+		me := portal.Identity{Issuer: portal.LocalIssuer, Subject: "me", Login: "me"}
+		for name, bad := range map[string][]byte{"the old form": []byte("no key id"), "another key": tagged(oldKey, "x"), "nothing": nil} {
+			_, err = s.Bootstrap(ctx, me, cred(bad), t0)
+			want(t, "first account, "+name, err, portal.ErrOldKey)
+		}
+		if all, _ := s.ListStaff(ctx); len(all) != 0 {
+			t.Fatalf("stored %v", all)
+		}
+		p, err := s.Bootstrap(ctx, me, cred(tagged(newKey, "me")), t0)
+		want(t, "first account", err, nil)
+		want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: "inv", Access: admin, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+		want(t, "reset link", s.CreateReset(ctx, p.ID, portal.Operator, "res", t0.Add(time.Hour)), nil)
+		sam := portal.Identity{Issuer: portal.LocalIssuer, Subject: "sam", Login: "sam"}
+		for name, bad := range map[string][]byte{"the old form": []byte("no key id"), "another key": tagged(oldKey, "x")} {
+			_, err = s.Redeem(ctx, "inv", sam, cred(bad), t0)
+			want(t, "invite, "+name, err, portal.ErrOldKey)
+			_, err = s.UseReset(ctx, "res", *cred(bad), t0)
+			want(t, "reset, "+name, err, portal.ErrOldKey)
+			want(t, "new game, "+name, s.CreateGame(ctx, portal.Game{ID: "arena", SealedKey: bad, CreatedAt: t0}), portal.ErrOldKey)
+			g := city
+			g.Name, g.SealedKey = "changed", bad
+			want(t, "new key, "+name, s.UpdateGame(ctx, g), portal.ErrOldKey)
+			_, err = s.ReplaceSealed(ctx, portal.Sealed{Kind: portal.SealedGame, ID: "city", Value: city.SealedKey}, bad)
+			want(t, "replace, "+name, err, portal.ErrOldKey)
+		}
+		if g, _ := s.Game(ctx, "city"); g.Name != "" || string(g.SealedKey) != "no key id" {
+			t.Fatalf("stored %+v", g)
+		}
+		l, err := s.TryLogin(ctx, "me", t0)
+		if err != nil || string(l.Secret) != string(tagged(newKey, "me")) {
+			t.Fatalf("%+v %v", l, err)
+		}
+		// Neither link was used up by the refused tries.
+		_, err = s.Redeem(ctx, "inv", sam, cred(tagged(newKey, "sam")), t0)
+		want(t, "invite", err, nil)
+		_, err = s.UseReset(ctx, "res", *cred(tagged(newKey, "me 2")), t0)
+		want(t, "reset", err, nil)
+		want(t, "new game", s.CreateGame(ctx, portal.Game{ID: "arena", SealedKey: tagged(newKey, "a"), CreatedAt: t0}), nil)
+		want(t, "an account of the provider has no secret", s.CreateInvite(ctx, portal.Invite{Hash: "sso", Access: admin, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+		_, err = s.Redeem(ctx, "sso", who("ann"), nil, t0)
+		want(t, "redeem", err, nil)
+	})
+
+	t.Run("an edit without a key keeps the stored one, for the same address", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		g := portal.Game{ID: "city", Name: "City", URL: "https://gw", KeyID: "k", SealedKey: []byte{1}, CreatedAt: t0}
+		want(t, "create", s.CreateGame(ctx, g), nil)
+		want(t, "write key", s.SetWriteKey(ctx, newKey), nil)
+		g.Name, g.KeyID, g.Approval, g.SealedKey = "City 2", "k2", true, nil
+		want(t, "edit", s.UpdateGame(ctx, g), nil)
+		got, _ := s.Game(ctx, "city")
+		if got.Name != "City 2" || got.KeyID != "k2" || !got.Approval || string(got.SealedKey) != "\x01" {
+			t.Fatalf("%+v", got)
+		}
+		g.URL = "https://elsewhere"
+		want(t, "another address", s.UpdateGame(ctx, g), portal.ErrStale)
+		if got, _ = s.Game(ctx, "city"); got.URL != "https://gw" {
+			t.Fatalf("moved to %s with its old key", got.URL)
+		}
+		g.ID = "nope"
+		want(t, "a missing game", s.UpdateGame(ctx, g), portal.ErrNotFound)
+	})
+
+	t.Run("sealed values are listed and replaced one by one", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		want(t, "game", s.CreateGame(ctx, portal.Game{ID: "city", Name: "City", SealedKey: []byte("g"), CreatedAt: t0}), nil)
+		p := local(t, s, "ada", admin)
+		invite(t, s, "sso", admin)
+		all, err := s.ListSealed(ctx)
+		want(t, "list", err, nil)
+		if len(all) != 2 || all[0].Kind != portal.SealedGame || all[0].ID != "city" || all[0].Name != "city" || string(all[0].Value) != "g" ||
+			all[1].Kind != portal.SealedCredential || all[1].ID != p.ID || all[1].Name != portal.SecretName("ada") || string(all[1].Value) != "sealed" {
+			t.Fatalf("%+v", all)
+		}
+		for _, one := range all {
+			var wg sync.WaitGroup
+			won := make([]bool, 6)
+			for i := range won {
+				wg.Go(func() {
+					var err error
+					if won[i], err = s.ReplaceSealed(ctx, one, []byte("next"+strconv.Itoa(i))); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			wg.Wait()
+			if n := len(slices.DeleteFunc(won, func(ok bool) bool { return !ok })); n != 1 {
+				t.Fatalf("%s: %d replaced it", one, n)
+			}
+			one.ID = "nobody"
+			ok, err := s.ReplaceSealed(ctx, one, []byte("x"))
+			if ok || err != nil {
+				t.Fatalf("a missing row: %v %v", ok, err)
+			}
+		}
+		if g, _ := s.Game(ctx, "city"); !strings.HasPrefix(string(g.SealedKey), "next") || g.Name != "City" {
+			t.Fatalf("%+v", g)
+		}
+		if l, _ := s.TryLogin(ctx, "ada", t0); !strings.HasPrefix(string(l.Secret), "next") || l.Password != "pw" || l.Step != 5 || len(l.Recovery) != 2 {
+			t.Fatalf("%+v", l)
+		}
+	})
+
+	t.Run("no old value is stored after SetWriteKey returned", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		want(t, "game", s.CreateGame(ctx, portal.Game{ID: "city", SealedKey: tagged(oldKey, "0"), CreatedAt: t0}), nil)
+		people := make([]portal.Staff, 4)
+		for i := range people {
+			people[i] = local(t, s, "p"+strconv.Itoa(i), admin)
+		}
+		stop := make(chan struct{})
+		var wg sync.WaitGroup
+		var rounds atomic.Int64 // each one before SetWriteKey stores at least one game
+		for w := range 4 {
+			wg.Go(func() {
+				for n := 0; ; n++ {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					rounds.Add(1)
+					id := strconv.Itoa(w) + "-" + strconv.Itoa(n)
+					value := tagged(oldKey, id)
+					_, err := s.Bootstrap(ctx, who("x"), cred(value), t0)
+					errs := []error{
+						s.CreateGame(ctx, portal.Game{ID: "g" + id, SealedKey: value, CreatedAt: t0}),
+						s.UpdateGame(ctx, portal.Game{ID: "city", SealedKey: value}),
+						s.CreateInvite(ctx, portal.Invite{Hash: "i" + id, Access: admin, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}),
+						s.CreateReset(ctx, people[w].ID, portal.Operator, "r"+id, t0.Add(time.Hour)),
+					}
+					_, err2 := s.Redeem(ctx, "i"+id, portal.Identity{Issuer: portal.LocalIssuer, Subject: id, Login: id}, cred(value), t0)
+					_, err3 := s.UseReset(ctx, "r"+id, *cred(value), t0)
+					for _, err := range append(errs, err, err2, err3) {
+						if err != nil && !errors.Is(err, portal.ErrOldKey) && !errors.Is(err, portal.ErrExists) {
+							t.Error(err)
+						}
+					}
+				}
+			})
+		}
+		for end := time.Now().Add(10 * time.Second); rounds.Load() < 20 && time.Now().Before(end); {
+			time.Sleep(time.Millisecond) // a busy machine needs longer
+		}
+		want(t, "set", s.SetWriteKey(ctx, newKey), nil)
+		before, err := s.ListSealed(ctx)
+		want(t, "list", err, nil)
+		time.Sleep(50 * time.Millisecond)
+		close(stop)
+		wg.Wait()
+		after, err := s.ListSealed(ctx)
+		want(t, "list", err, nil)
+		if len(before) < 10 {
+			t.Fatalf("only %d values, the writers did not run", len(before))
+		}
+		if !reflect.DeepEqual(before, after) {
+			t.Fatalf("%d values became %d", len(before), len(after))
+		}
+	})
+
+	t.Run("open links are listed and cancelled by who may give them", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		invite(t, s, "admin", admin)
+		hrPerms := []portal.Permission{portal.PermView, portal.PermManageStaff}
+		want(t, "role", s.CreateRole(ctx, portal.Role{ID: "custom-hr", Name: "HR", Permissions: hrPerms, CreatedAt: t0}), nil)
+		hr := invite(t, s, "hr", portal.Access{portal.AllGames: "custom-hr"})
+		viewer := portal.Access{"g": portal.RoleViewer}
+		low, high := local(t, s, "low", viewer), local(t, s, "high", admin)
+		at := func(d time.Duration) time.Time { return t0.Add(d) }
+		for hash, inv := range map[string]portal.Invite{
+			"b": {Access: admin, CreatedBy: portal.Operator, Expires: at(2 * time.Hour)},
+			"a": {Access: viewer, CreatedBy: hr.ID, Expires: at(3 * time.Hour)},
+			"z": {Access: viewer, CreatedBy: hr.ID, Expires: at(time.Hour)},
+			"x": {Access: viewer, CreatedBy: hr.ID, Expires: t0}, // over
+		} {
+			inv.Hash = hash
+			want(t, "invite", s.CreateInvite(ctx, inv), nil)
+		}
+		want(t, "reset", s.CreateReset(ctx, high.ID, portal.Operator, "rh", at(time.Hour)), nil)
+		want(t, "reset", s.CreateReset(ctx, low.ID, hr.ID, "rl", at(2*time.Hour)), nil)
+		invites, err := s.ListInvites(ctx, t0)
+		want(t, "list", err, nil)
+		if len(invites) != 3 || invites[0].Hash != "z" || invites[1].Hash != "b" || invites[2].Hash != "a" ||
+			invites[0].CreatedBy != hr.ID || !maps.Equal(invites[1].Access, admin) || !invites[2].Expires.Equal(at(3*time.Hour)) {
+			t.Fatalf("%+v", invites)
+		}
+		resets, err := s.ListResets(ctx, t0)
+		want(t, "list", err, nil)
+		if len(resets) != 2 || resets[0].StaffID != high.ID || resets[0].CreatedBy != portal.Operator || resets[1].StaffID != low.ID || !resets[1].Expires.Equal(at(2*time.Hour)) {
+			t.Fatalf("%+v", resets)
+		}
+		if resets, _ = s.ListResets(ctx, at(time.Hour)); len(resets) != 1 {
+			t.Fatalf("an old one is listed: %+v", resets)
+		}
+
+		want(t, "an invite above them", s.DeleteInvite(ctx, hr.ID, "b"), portal.ErrAbove)
+		want(t, "a reset above them", s.DeleteReset(ctx, hr.ID, high.ID), portal.ErrAbove)
+		want(t, "by nobody", s.DeleteInvite(ctx, "nobody", "a"), portal.ErrAbove)
+		_, err = s.CheckCode(ctx, "b", t0)
+		want(t, "it still works", err, nil)
+		_, err = s.CheckCode(ctx, "rh", t0)
+		want(t, "it still works", err, nil)
+		want(t, "cancel", s.DeleteInvite(ctx, hr.ID, "a"), nil)
+		want(t, "again", s.DeleteInvite(ctx, hr.ID, "a"), portal.ErrNotFound)
+		_, err = s.Redeem(ctx, "a", who("new"), nil, t0)
+		want(t, "a cancelled invite", err, portal.ErrNotFound)
+		want(t, "cancel", s.DeleteReset(ctx, hr.ID, low.ID), nil)
+		want(t, "again", s.DeleteReset(ctx, hr.ID, low.ID), portal.ErrNotFound)
+		_, err = s.UseReset(ctx, "rl", portal.Credential{Password: "x", Secret: []byte("s"), Recovery: []string{}}, t0)
+		want(t, "a cancelled reset", err, portal.ErrNotFound)
+		want(t, "block", s.UpdateStaff(ctx, portal.Operator, hr.ID, hr.Access, true), nil)
+		want(t, "somebody blocked meanwhile", s.DeleteInvite(ctx, hr.ID, "z"), portal.ErrAbove)
+		want(t, "the operator", s.DeleteInvite(ctx, portal.Operator, "z"), nil)
+	})
+
+	t.Run("a cancel and a use of the same link have one winner", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		p := local(t, s, "p", admin)
+		for i := range 20 {
+			id := strconv.Itoa(i)
+			want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: "i" + id, Access: admin, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+			want(t, "reset", s.CreateReset(ctx, p.ID, portal.Operator, "r"+id, t0.Add(time.Hour)), nil)
+			var used, cancelled, reset, resetCancelled error
+			var wg sync.WaitGroup
+			wg.Go(func() { _, used = s.Redeem(ctx, "i"+id, who("n"+id), nil, t0) })
+			wg.Go(func() { cancelled = s.DeleteInvite(ctx, p.ID, "i"+id) })
+			wg.Go(func() {
+				_, reset = s.UseReset(ctx, "r"+id, portal.Credential{Password: "x", Secret: []byte("s"), Recovery: []string{}}, t0)
+			})
+			wg.Go(func() { resetCancelled = s.DeleteReset(ctx, p.ID, p.ID) })
+			wg.Wait()
+			for what, pair := range map[string][2]error{"invite": {used, cancelled}, "reset": {reset, resetCancelled}} {
+				if (pair[0] == nil) == (pair[1] == nil) {
+					t.Fatalf("%s: used %v, cancelled %v", what, pair[0], pair[1])
+				}
+				want(t, what+" loser", errors.Join(pair[0], pair[1]), portal.ErrNotFound)
+			}
+		}
 	})
 }

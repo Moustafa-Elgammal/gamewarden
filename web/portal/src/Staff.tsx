@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, type Access, type Game, type Role, type Staff as Person } from './api';
+import { Gives, Links } from './Links';
 import { Roles } from './Roles';
 import { Dialog, Problem, shortId, useLoad } from './ui';
 
@@ -98,7 +99,7 @@ export function Staff() {
   const [edit, setEdit] = useState<Person>();
   const [invite, setInvite] = useState(false);
   const [reset, setReset] = useState<Person>();
-  const name = (id: string) => (id === '*' ? 'All games' : data?.games.find((g) => g.id === id)?.name ?? id);
+  const [seen, setSeen] = useState(0); // grows when a link may have been made or ended
   return (
     <>
       <header className="title">
@@ -114,7 +115,7 @@ export function Staff() {
               {data.staff.map((p) => (
                 <tr key={p.id}>
                   <th scope="row">{p.login}{p.disabled && <span className="tag">Blocked</span>} <small>{shortId(p.id)}</small>{p.local && <div><small>Signs in with a password</small></div>}</th>
-                  <td>{Object.entries(p.access).map(([g, r]) => <div key={g}>{name(g)}: {data.roles.find((o) => o.id === r)?.name ?? r}</div>)}{Object.keys(p.access).length === 0 && 'No role'}</td>
+                  <td><Gives access={p.access} games={data.games} roles={data.roles} /></td>
                   <td className="wide">{new Date(p.created_at).toLocaleDateString()}</td>
                   <td><button className="quiet" aria-label={`Edit ${p.login}`} onClick={() => setEdit(p)}>Edit</button></td>
                 </tr>
@@ -123,10 +124,11 @@ export function Staff() {
           </table>
         </div></section>
       )}
+      {data && <Links games={data.games} roles={data.roles} seen={seen} />}
       {data && <Roles roles={data.roles} reload={() => void reload()} />}
-      {invite && data && <Invite games={data.games} roles={data.roles} close={() => setInvite(false)} />}
-      {edit && data && <Edit person={edit} games={data.games} roles={data.roles} reset={() => { setReset(edit); setEdit(undefined); }} close={() => setEdit(undefined)} saved={() => { setEdit(undefined); void reload(); }} />}
-      {reset && <Reset person={reset} close={() => setReset(undefined)} />}
+      {invite && data && <Invite games={data.games} roles={data.roles} close={() => { setInvite(false); setSeen(seen + 1); }} />}
+      {edit && data && <Edit person={edit} games={data.games} roles={data.roles} reset={() => { setReset(edit); setEdit(undefined); }} close={() => setEdit(undefined)} saved={() => { setEdit(undefined); setSeen(seen + 1); void reload(); }} />}
+      {reset && <Reset person={reset} close={() => { setReset(undefined); setSeen(seen + 1); }} />}
     </>
   );
 }

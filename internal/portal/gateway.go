@@ -26,6 +26,7 @@ const (
 var (
 	// errNotSent goes with an error from before anything reached the gateway, so nothing happened there.
 	errNotSent  = errors.New("portal: the gateway was not asked")
+	errSealed   = errors.New("portal: the game's admin key does not open")
 	errTooLarge = errors.New("portal: the gateway's answer is too large")
 )
 
@@ -72,7 +73,7 @@ type Request struct {
 func (g *Gateways) Call(ctx context.Context, game Game, actor string, q Request) (int, []byte, error) {
 	key, err := g.vault.Open(game.ID, game.SealedKey)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%w: %w", errNotSent, err)
+		return 0, nil, fmt.Errorf("%w: %w: %w", errNotSent, errSealed, err)
 	}
 	var sent atomic.Bool
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})

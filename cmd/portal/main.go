@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/bodylimit"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/obs"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/portal"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/portal/pgstore"
 )
@@ -34,14 +36,17 @@ var version = "dev"
 const minSetupCode = 24
 
 type options struct {
-	addr, publicURL                   string
+	addr, opsAddr, publicURL          string
 	issuer, clientID, loginClaim      string
 	scopes, algs                      string
 	insecureHTTP, publicClient        bool
 	allowHTTPGateways, local          bool
 	resetFor                          string
 	startupWait                       time.Duration
+	reseal                            bool
+	acceptUnreadable                  int
 	postgresURL, secret, clientSecret string
+	secondSecret                      string
 	setupCode, webDir                 string
 }
 
@@ -55,6 +60,13 @@ func (o options) problems() error {
 	}
 	need(o.postgresURL != "", "GAMEWARDEN_PORTAL_POSTGRES_URL is required")
 	need(len(o.secret) >= portal.MinSecret, "GAMEWARDEN_PORTAL_SECRET is required, at least 32 random bytes (for example: openssl rand -base64 48)")
+	need(o.secondSecret == "" || len(o.secondSecret) >= portal.MinSecret, "GAMEWARDEN_PORTAL_SECOND_SECRET must have at least 32 random bytes, or leave it out")
+	need(o.secondSecret == "" || o.secondSecret != o.secret, "GAMEWARDEN_PORTAL_SECOND_SECRET must differ from GAMEWARDEN_PORTAL_SECRET")
+	need(o.acceptUnreadable == 0 || (o.reseal && o.acceptUnreadable > 0), "--accept-unreadable needs --reseal, and the number of values that --reseal listed")
+	if o.reseal { // it serves nothing, so the rest does not matter
+		return errors.Join(out...)
+	}
+	need(o.opsAddr == "" || o.opsAddr != o.addr, "--ops-addr must differ from --addr, because everybody who reaches the pages would read the metrics")
 	need(o.publicURL != "", "--public-url is required, the address staff open")
 	need(o.publicURL == "" || safeURL(o.publicURL), "--public-url must be an https address, or http on a loopback address for development")
 	need(o.issuer != "" || o.local, "set --oidc-issuer, or --local-accounts for a studio without an identity provider")
@@ -77,6 +89,7 @@ func safeURL(raw string) bool {
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8090", "listen address")
+	opsAddr := flag.String("ops-addr", "127.0.0.1:9091", "listen address for /healthz, /readyz and /metrics. Keep it off public networks (empty disables)")
 	publicURL := flag.String("public-url", "", "address staff open in the browser, https in production")
 	issuer := flag.String("oidc-issuer", "", "issuer URL of the studio's identity provider")
 	clientID := flag.String("oidc-client-id", "", "client id registered at the identity provider")
@@ -87,6 +100,8 @@ func main() {
 	insecureHTTP := flag.Bool("oidc-allow-insecure-http", false, "allow http for a loopback identity provider and callback; dev only")
 	local := flag.Bool("local-accounts", false, "allow accounts with a password and an authenticator app, next to the identity provider or without one")
 	resetFor := flag.String("reset-link", "", "print a link that resets the password and second factor of the local account with this email, and exit; for when no admin can sign in")
+	reseal := flag.Bool("reseal", false, "encrypt every stored key and authenticator secret with GAMEWARDEN_PORTAL_SECRET, let no other secret write from then on, and exit; it reads what GAMEWARDEN_PORTAL_SECOND_SECRET wrote. See the runbook")
+	acceptUnreadable := flag.Int("accept-unreadable", 0, "with --reseal: go on although this many stored values open with neither secret, when their secret is lost for good; they stay as they are. --reseal alone says how many there are. See the runbook")
 	allowHTTPGateways := flag.Bool("allow-http-gateways", false, "allow http addresses for gateways on a private network")
 	startupWait := flag.Duration("startup-wait", 30*time.Second, "how long to retry Postgres at startup")
 	webDir := flag.String("web-dir", "", "directory with the built web pages (web/portal/dist); the image sets it, empty serves the API only")
@@ -96,9 +111,10 @@ func main() {
 		fmt.Println(version)
 		return
 	}
-	o := options{local: *local, resetFor: *resetFor, webDir: *webDir, addr: *addr, publicURL: *publicURL, issuer: *issuer, clientID: *clientID, publicClient: *publicClient, loginClaim: *loginClaim, scopes: *scopes, algs: *algs, insecureHTTP: *insecureHTTP, allowHTTPGateways: *allowHTTPGateways, startupWait: *startupWait}
+	o := options{acceptUnreadable: *acceptUnreadable, opsAddr: *opsAddr, reseal: *reseal, local: *local, resetFor: *resetFor, webDir: *webDir, addr: *addr, publicURL: *publicURL, issuer: *issuer, clientID: *clientID, publicClient: *publicClient, loginClaim: *loginClaim, scopes: *scopes, algs: *algs, insecureHTTP: *insecureHTTP, allowHTTPGateways: *allowHTTPGateways, startupWait: *startupWait}
 	o.postgresURL = os.Getenv("GAMEWARDEN_PORTAL_POSTGRES_URL")
 	o.secret = os.Getenv("GAMEWARDEN_PORTAL_SECRET")
+	o.secondSecret = os.Getenv("GAMEWARDEN_PORTAL_SECOND_SECRET")
 	o.clientSecret = os.Getenv("GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET")
 	o.setupCode = os.Getenv("GAMEWARDEN_PORTAL_SETUP_CODE")
 
@@ -124,22 +140,31 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 	if err := migrate(ctx, store, o.startupWait, log); err != nil {
 		return fmt.Errorf("postgres: %w", err)
 	}
-	if o.resetFor != "" {
-		return printReset(ctx, store, o)
-	}
-	var way portal.SignIn // stays nil without a provider: a nil *oidc.Flow in it would not be nil
-	if o.issuer != "" {
-		flow, err := signIn(ctx, o)
-		if err != nil {
-			return fmt.Errorf("sign-in: %w", err)
-		}
-		way = flow
-	}
-	vault, err := portal.NewVault([]byte(o.secret))
+	vault, err := portal.NewVault([]byte(o.secret), []byte(o.secondSecret))
 	if err != nil {
 		return err
 	}
+	if o.reseal {
+		return reseal(ctx, store, vault, o.acceptUnreadable, os.Stdout)
+	}
+	if o.resetFor != "" {
+		return printReset(ctx, store, o)
+	}
+	var way portal.SignIn
+	if o.issuer != "" {
+		if way, err = signIn(ctx, o); err != nil {
+			return fmt.Errorf("sign-in: %w", err)
+		}
+	}
 	mux := http.NewServeMux()
+	reg := obs.NewRegistry()
+	obs.RegisterRuntime(reg)
+	obs.RegisterPgxPool(reg, func() obs.PoolStats {
+		st := pool.Stat()
+		return obs.PoolStats{Acquired: st.AcquiredConns(), Idle: st.IdleConns(), Total: st.TotalConns(), Max: st.MaxConns(),
+			AcquireCount: st.AcquireCount(), EmptyAcquireCount: st.EmptyAcquireCount(), CanceledAcquireCount: st.CanceledAcquireCount(), AcquireDuration: st.AcquireDuration()}
+	})
+	metrics := portal.NewMetrics(reg)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		pctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -158,7 +183,7 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 		}
 	}
 	mux.Handle("/", portal.Handler(portal.Config{Store: store, SignIn: way, Issuer: o.issuer, Local: o.local, Vault: vault, Gateways: portal.NewGateways(vault, time.Now),
-		PublicURL: o.publicURL, SetupCode: o.setupCode, Web: web, AllowHTTPGateway: o.allowHTTPGateways, Log: log}))
+		PublicURL: o.publicURL, SetupCode: o.setupCode, Web: web, AllowHTTPGateway: o.allowHTTPGateways, Metrics: metrics, Log: log}))
 	srv := &http.Server{Addr: o.addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 40 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: bodylimit.MaxHeader}
 
@@ -166,6 +191,13 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 		tick := time.NewTicker(time.Hour)
 		defer tick.Stop()
 		for {
+			sealed, err := portal.CheckSealed(ctx, store, vault, log)
+			if sealed != nil {
+				metrics.Sealed(sealed)
+			}
+			if err != nil && ctx.Err() == nil {
+				log.Warn("sealed values", "err", err)
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -176,9 +208,19 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 			}
 		}
 	}()
-	served := make(chan error, 1)
+	served := make(chan error, 2)
+	if o.opsAddr != "" {
+		ops := &http.Server{Addr: o.opsAddr, Handler: obs.Ops(reg, obs.Check{Name: "postgres", Fn: func(ctx context.Context) error {
+			if pool.Ping(ctx) != nil {
+				return errors.New("no answer") // the reason could quote the address
+			}
+			return nil
+		}}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, MaxHeaderBytes: bodylimit.MaxHeader}
+		defer func() { _ = ops.Close() }()
+		go func() { served <- fmt.Errorf("--ops-addr: %w", ops.ListenAndServe()) }()
+	}
 	go func() { served <- srv.ListenAndServe() }()
-	log.Info("portal listening", "addr", o.addr, "public_url", o.publicURL, "version", version, "setup_code", o.setupCode != "", "sso", o.issuer != "", "local_accounts", o.local)
+	log.Info("portal listening", "addr", o.addr, "ops_addr", o.opsAddr, "public_url", o.publicURL, "version", version, "setup_code", o.setupCode != "", "sso", o.issuer != "", "local_accounts", o.local)
 	select {
 	case err := <-served:
 		return err
@@ -236,21 +278,97 @@ func migrate(ctx context.Context, store *pgstore.Store, budget time.Duration, lo
 	}
 }
 
-func signIn(ctx context.Context, o options) (*oidc.Flow, error) {
+func signIn(ctx context.Context, o options) (portal.SignIn, error) {
 	algs, err := oidc.ParseAlgs(o.algs)
 	if err != nil {
 		return nil, err
 	}
-	// Its own key, so the sign-in cookie and the vault never share one.
-	key := sha256.Sum256([]byte("gamewarden-portal-sign-in\x00" + o.secret))
 	cfg := oidc.Config{Issuer: o.issuer, ClientID: o.clientID, ClientSecret: o.clientSecret,
 		RedirectURL: strings.TrimRight(o.publicURL, "/") + portal.CallbackPath, Scopes: strings.Fields(strings.ReplaceAll(o.scopes, ",", " ")),
-		PlayerClaim: o.loginClaim, SessionSecret: key[:], AllowInsecureHTTP: o.insecureHTTP}
+		PlayerClaim: o.loginClaim, SessionSecret: signInKey(o.secret), AllowInsecureHTTP: o.insecureHTTP}
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	v, err := oidc.NewGoOIDCVerifier(dctx, cfg, algs, nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	return oidc.NewFlow(cfg, v, nil, nil)
+	return flows(cfg, v, o)
+}
+
+// signInKey is a key of its own, so the sign-in cookie and the vault never share one.
+func signInKey(secret string) []byte {
+	key := sha256.Sum256([]byte("gamewarden-portal-sign-in\x00" + secret))
+	return key[:]
+}
+
+// flows makes one flow for each secret, so that a sign-in under way outlives a step of a replacement.
+func flows(cfg oidc.Config, v oidc.Verifier, o options) (portal.SignIn, error) {
+	cfg.SessionSecret = signInKey(o.secret)
+	first, err := oidc.NewFlow(cfg, v, nil, nil)
+	if err != nil {
+		return nil, err // not first: a nil *oidc.Flow in the interface would not be nil
+	}
+	if o.secondSecret == "" {
+		return first, nil
+	}
+	cfg.SessionSecret = signInKey(o.secondSecret)
+	second, err := oidc.NewFlow(cfg, v, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return portal.SignInPair(first, second), nil
+}
+
+// reseal is step 3 of replacing the secret (docs/RUNBOOK.md). Its error makes the command exit with 1.
+func reseal(ctx context.Context, store portal.Store, vault *portal.Vault, accept int, out io.Writer) error {
+	say := func(format string, a ...any) { _, _ = fmt.Fprintf(out, format+"\n", a...) }
+	list, stored, err := portal.Unreadable(ctx, store, vault)
+	if err != nil {
+		return fmt.Errorf("--reseal: nothing was changed: %w", err)
+	}
+	inUse, err := store.WriteKey(ctx)
+	if err != nil {
+		return fmt.Errorf("--reseal: nothing was changed: %w", err)
+	}
+	for _, item := range list {
+		say("unreadable: %s", item)
+	}
+	if n := len(list); n > 0 {
+		say("%d of %d stored values open with neither secret given here.", n, stored)
+		if inUse != "" && !vault.Has(inUse) {
+			say("WARNING: the portal uses the secret of key %s, and neither secret given here is that one. If other replicas work, this command has the wrong secret.", inUse)
+		} else if n == stored {
+			say("WARNING: not one value opens. If other replicas work, this command has the wrong secret.")
+		}
+		if n != accept {
+			say("If a secret is wrong or missing here, correct it and run this again.")
+			say("If single values are damaged, enter the key of each game listed again, make a reset link for each person listed, and run this again.")
+			say("Only if the secret is lost for good: --reseal --accept-unreadable=%d goes on without these values. It deletes nothing. From then on nothing can be stored with another secret than GAMEWARDEN_PORTAL_SECRET of this command, key %s.", n, vault.KeyID())
+			return fmt.Errorf("--reseal: %w", portal.ErrUnreadable)
+		}
+		say("Going on without them, as --accept-unreadable=%d says. They stay as they are. From now on nothing can be stored with another secret than the one of key %s.", accept, vault.KeyID())
+	}
+	r, err := portal.Reseal(ctx, store, vault, accept)
+	if errors.Is(err, portal.ErrUnreadable) {
+		return fmt.Errorf("--reseal: %w. The values changed meanwhile, so run it again", err)
+	}
+	// Also after a failure or an interruption, because some of it may have happened.
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if r.Set {
+		err = errors.Join(err, portal.LogReseal(lctx, store, vault, r, time.Now()))
+	}
+	say("key %s: %d encrypted again, %d now current, %d left, %d unreadable", vault.KeyID(), r.Changed, r.Current, r.Retry, len(r.Unreadable))
+	if r.Set && len(r.Unreadable) > 0 {
+		say("The unreadable values were not changed. Enter the key of each game listed again, and make a reset link for each person listed. If no admin can sign in, make the first one with --reset-link=EMAIL.")
+		say("If their secret is found, set it as GAMEWARDEN_PORTAL_SECOND_SECRET and run --reseal: it opens whatever was not entered again.")
+		say("If this was a mistake, go back now: run --reseal with the secret that the other replicas use as GAMEWARDEN_PORTAL_SECRET, and the one of this command as GAMEWARDEN_PORTAL_SECOND_SECRET. Until then they cannot store keys or accounts.")
+	}
+	if err != nil {
+		return fmt.Errorf("--reseal stopped, run it again: %w", err)
+	}
+	if r.Retry > 0 || len(r.Unreadable) > accept {
+		return errors.New("--reseal: something is left, run it again")
+	}
+	return nil
 }

@@ -434,8 +434,11 @@ paths:
       description: |
         Runs the checks of the upload and stores nothing. The answer has the manifest as it would be stored
         and its hash, which equals the hash of the active version when an upload would change nothing.
+        With `draft=1`, breaking a rule that was added after 0.5.1 is not an error: `problems` lists what an
+        upload would be refused for. So a copy of a manifest that already runs can be corrected step by step.
       security: [{adminSignature: []}]
       parameters:
+        - {name: draft, in: query, required: false, description: '`1` for a draft that is not uploaded yet.', schema: {type: string}}
         - $ref: '#/components/parameters/KeyId'
         - $ref: '#/components/parameters/Timestamp'
         - $ref: '#/components/parameters/Player'
@@ -454,7 +457,7 @@ paths:
           description: The manifest is valid.
           content:
             application/json:
-              schema: {type: object, required: [tools, sha256, manifest], properties: {tools: {type: integer, description: "Number of tools."}, sha256: {type: string}, manifest: {type: object, description: "The manifest as canonical JSON."}}}
+              schema: {type: object, required: [tools, sha256, manifest], properties: {tools: {type: integer, description: "Number of tools."}, sha256: {type: string}, manifest: {type: object, description: "The manifest as canonical JSON."}, problems: {type: array, items: {type: string}, description: "Only with `draft=1`: what an upload would be refused for."}}}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '413': {$ref: '#/components/responses/TooLarge'}
         '422': {$ref: '#/components/responses/InvalidManifest'}

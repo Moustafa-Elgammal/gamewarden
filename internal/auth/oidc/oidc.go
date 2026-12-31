@@ -50,6 +50,10 @@ var (
 	ErrDiscovery   = errors.New("oidc: provider discovery failed")
 )
 
+// ErrCode is the ErrExchange of a provider that does not accept the authorization code (invalid_grant).
+// Anybody can cause it with a made-up code, so it does not mean that the provider is unavailable.
+var ErrCode = fmt.Errorf("%w: status 400", ErrExchange)
+
 // Claims is the verified content of an ID token.
 type Claims struct {
 	Issuer          string

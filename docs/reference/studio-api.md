@@ -264,9 +264,13 @@ Auth: `adminSignature`.
 
 ### `POST /v1/studio/manifest/validate`
 
-**Check a manifest without publishing it.** Runs the checks of the upload and stores nothing. The answer has the manifest as it would be stored and its hash, which equals the hash of the active version when an upload would change nothing.
+**Check a manifest without publishing it.** Runs the checks of the upload and stores nothing. The answer has the manifest as it would be stored and its hash, which equals the hash of the active version when an upload would change nothing. With `draft=1`, breaking a rule that was added after 0.5.1 is not an error: `problems` lists what an upload would be refused for. So a copy of a manifest that already runs can be corrected step by step.
 
 Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `draft` | query | string | no | `1` for a draft that is not uploaded yet. |
 
 Request body (`application/json`, `application/yaml`): The manifest. JSON of at most 1 MiB, or YAML of at most 256 KiB with `Content-Type` of `application/yaml`.
 

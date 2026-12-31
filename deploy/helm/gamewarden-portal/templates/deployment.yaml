@@ -44,6 +44,7 @@ spec:
             capabilities: { drop: [ALL] }
           args:
             - --addr=0.0.0.0:8090
+            - --ops-addr=:{{ .Values.ops.port }}
             - --public-url={{ .Values.publicURL }}
             {{- if .Values.localAccounts }}
             - --local-accounts
@@ -72,6 +73,9 @@ spec:
             - name: GAMEWARDEN_PORTAL_SECRET
               valueFrom:
                 secretKeyRef: { name: {{ $secret }}, key: portal-secret }
+            - name: GAMEWARDEN_PORTAL_SECOND_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ $secret }}, key: portal-second-secret, optional: true }
             {{- if and .Values.oidc.issuer (not .Values.oidc.publicClient) }}
             - name: GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET
               valueFrom:
@@ -82,6 +86,7 @@ spec:
                 secretKeyRef: { name: {{ $secret }}, key: setup-code, optional: true }
           ports:
             - { name: http, containerPort: 8090, protocol: TCP }
+            - { name: ops, containerPort: {{ .Values.ops.port }}, protocol: TCP }
           startupProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 2

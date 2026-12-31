@@ -10,7 +10,7 @@ DOC=docs/tutorials/16-give-staff-the-right-access.md
 
 step "The tutorial names the buttons as the pages do"
 labels "$DOC" 'New role' 'Stop and start tools' 'Create role' 'Invite' 'Create link' 'Edit' 'Save' 'Block this person' \
-  'Reset password and app' 'Log'
+  'Reset password and app' 'Open links' 'Remove' 'Does not work' 'Log'
 
 step "The studio of tutorial 13"
 start_studio
@@ -31,6 +31,13 @@ expect "$(api sam PUT $G/switches '{"tool":"sell_resource","stop":false}')" '204
 expect "$(api sam POST $G/changes '{"title":"No","base":1,"document":"{}"}')" '403 '
 expect "$(api sam GET /api/staff)" '403 '
 
+UNUSED=$(invite '{"city":"viewer"}')
+OPEN=$(api you GET /api/invites)
+expect "$OPEN" '"by":"you@example.com"'
+case $OPEN in *"$UNUSED"*) fail "the list shows the link again" ;; esac
+expect "$(api you DELETE "/api/invites/$(printf '%s' "$OPEN" | sed 's/.*"invites":\[{"id":"\([^"]*\)".*/\1/')")" '204 '
+expect "$(api eve POST /api/local/setup "{\"code\":\"$UNUSED\"}")" 'link_invalid'
+
 step "4. Change what somebody may do"
 SAM=$(field "$(api sam GET /api/session)" id)
 expect "$(api you PUT "/api/staff/$SAM" '{"access":{"city":"viewer"},"disabled":false}')" '204 '
@@ -39,6 +46,11 @@ expect "$(api sam PUT $G/switches '{"tool":"sell_resource","stop":true}')" '403 
 step "5. Somebody lost their phone"
 LINK=$(field "$(api you POST "/api/staff/$SAM/reset")" link)
 expect "$LINK" "$P/#/reset/"
+
+expect "$(api you GET /api/invites)" '"login":"sam@example.com"'
+expect "$(api you DELETE "/api/staff/$SAM/reset")" '204 '
+expect "$(api eve POST /api/local/setup "{\"code\":\"${LINK##*/}\"}")" 'link_invalid'
+LINK=$(field "$(api you POST "/api/staff/$SAM/reset")" link)
 
 step "6. Somebody leaves"
 expect "$(api you PUT "/api/staff/$SAM" '{"access":{"city":"viewer"},"disabled":true}')" '204 '
@@ -49,6 +61,7 @@ step "7. See who did what"
 LOG=$(api you GET /api/log)
 expect "$LOG" '"action":"role.create"'
 expect "$LOG" '"action":"staff.update"'
+expect "$LOG" '"action":"staff.invite_cancel"'
 expect "$(api lee GET /api/log)" '403 '
 
 printf '\nPASSED: 16-give-staff-the-right-access\n'

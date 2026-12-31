@@ -82,6 +82,9 @@ stored active one or the file a gateway starts with, goes on being served, with 
 that names each tool to change. On such a tool a call without the amount, or with a negative one, is
 `invalid_arguments`, and an argument in a query is always one value.
 
+In the studio portal, a new draft of such tools opens as usual. It lists what to correct, and each tool can
+be saved on its own. Publishing works when every tool keeps the rules.
+
 ## Size limits
 
 A manifest can have at most 1 MiB. YAML has limits of its own, because a short YAML file can stand for a

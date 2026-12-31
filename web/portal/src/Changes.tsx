@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { api, type Change, type Game, type Live, type Manifest, type Tool, type Version } from './api';
 import { ToolForm } from './ToolForm';
-import { compare, exact, limits, tiers } from './tool';
+import { compare, exact, limits, mistakes, tiers } from './tool';
 import { Dialog, Field, link, Problem, Table, useLoad, when } from './ui';
 
 const states = { draft: 'Draft', published: 'Published', discarded: 'Discarded' };
@@ -148,6 +148,7 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
   const moved = open && other.version.id !== change.base;
   const canEdit = open && game.permissions.includes('tool.draft');
   const safe = exact(manifest);
+  const wrong = open ? manifest.tools.filter((t) => mistakes(t).length > 0) : [];
   const same = compare(other.manifest, manifest).length === 0;
 
   const save = async (tools: Tool[], base = change.base) => {
@@ -172,6 +173,12 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
       <Problem text={error || problem} />
       {open && change.publish === 'second_person' && <p className="notice">You edited this draft, so somebody else has to publish it. This game needs a second person.</p>}
       {open && change.publish === 'forbidden' && <p className="notice">Your role cannot publish. An admin or a tech manager can, from this page.</p>}
+      {wrong.length > 0 && (
+        <div className="notice">
+          <p>These tools need a correction before this draft can be published. The gateway has rules that are newer than the tools.</p>
+          <ul>{wrong.map((t) => <li key={t.name}>{t.name}: {mistakes(t).join(' ')}</li>)}</ul>
+        </div>
+      )}
       {moved && (
         <div className="problem" role="alert">
           <p>Version {other.version.id} is live now. This draft was made from version {change.base}. The comparison below is with version {other.version.id}, so it also shows what publishing would undo.</p>

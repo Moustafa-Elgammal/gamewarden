@@ -287,10 +287,15 @@ try {
   await button(lee.page, 'Show').click();
   await lee.page.getByText('invalid_arguments').waitFor({ state: 'detached' });
   const who = lee.page.getByRole('row').filter({ hasText: 'sell_resource' });
+  await who.first().waitFor(); // the list is empty while the filtered one loads
   if ((await who.count()) !== 1 || !(await who.innerText()).includes('alice')) problems.push('the tool was used by alice, once');
   await lee.check('activity');
   const [csv] = await Promise.all([lee.page.waitForEvent('download'), lee.page.getByRole('link', { name: 'Export CSV' }).click()]);
   if (csv.suggestedFilename() !== 'city-activity.csv') problems.push(`export is called ${csv.suggestedFilename()}`);
+  await lee.page.getByLabel('Tool').selectOption('');
+  await lee.page.getByLabel('Player').fill('bob');
+  await button(lee.page, 'Show').click();
+  await lee.page.getByRole('row').filter({ hasText: 'player.grant.coach' }).getByText('(decided by the player)').waitFor();
   await lee.page.getByRole('link', { name: 'Players', exact: true }).click();
   await lee.page.getByText('Helper of bob').waitFor();
   await lee.page.locator('.names').getByText('alice').waitFor();
@@ -309,6 +314,47 @@ try {
   await lee.check('overview-stopped');
   await button(lee.page, 'Start again: sell_resource').click();
   await lee.page.getByText('Stopped now').waitFor({ state: 'detached' });
+
+  // Tools from before the gateway had a rule can still be opened in a draft, and corrected one by one. The live
+  // tools are made old on their way to the browser. Everything the draft does goes to the real gateway.
+  {
+    const p = lee.page;
+    const live = '**/api/games/city/read/tools';
+    await p.route(live, async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      const sell = json.manifest.tools.find((t) => t.name === 'sell_resource');
+      delete sell.params.quantity.min;
+      json.manifest.tools.find((t) => t.name === 'get_city_state').http.url += '?view=all';
+      await route.fulfill({ response, json });
+    });
+    await p.getByRole('link', { name: 'Changes', exact: true }).click();
+    await button(p, 'New draft').click();
+    await p.getByLabel('What changes?').fill('Keep the new rules');
+    await button(p, 'Make draft').click();
+    const need = p.locator('.notice').filter({ hasText: 'need a correction' });
+    await need.getByText('get_city_state: The path cannot have').waitFor();
+    await need.getByText('sell_resource: The amount a day counts the input quantity').waitFor();
+    await lee.check('draft-old-tools');
+    const form = p.getByRole('dialog');
+    await button(p, 'Edit sell_resource').click();
+    await button(form, 'Save to draft').click();
+    await form.getByRole('alert').filter({ hasText: 'Give quantity a smallest value of 0 or more' }).waitFor();
+    await form.getByLabel('Smallest').fill('1');
+    await button(form, 'Save to draft').click();
+    await form.waitFor({ state: 'detached' });
+    await need.getByText('sell_resource').waitFor({ state: 'detached' });
+    await button(p, 'Edit get_city_state').click();
+    const path = form.getByLabel('Path');
+    await path.fill((await path.inputValue()).split('?')[0]);
+    await button(form, 'Save to draft').click();
+    await form.waitFor({ state: 'detached' });
+    await need.waitFor({ state: 'detached' });
+    await p.unroute(live);
+    await button(p, 'Discard').click();
+    await button(p.getByRole('dialog'), 'Discard').click();
+    await p.getByRole('dialog').waitFor({ state: 'detached' });
+  }
 
   // The team lead drafts a lower limit. A mistake is explained and nothing is lost.
   await lee.page.getByRole('link', { name: 'Changes', exact: true }).click();
@@ -407,8 +453,36 @@ try {
   await lee.page.reload();
   await lee.page.getByRole('link', { name: 'Sign in with your studio account' }).waitFor();
 
+  // Open links: a new invite is listed without a reload, and removing it needs only the keyboard.
+  await button(ada.page, 'Invite').click();
+  await ada.page.getByLabel('Tiny City').selectOption('viewer');
+  await button(ada.page, 'Create link').click();
+  const unused = await ada.page.getByLabel('Invite link').inputValue();
+  await button(ada.page, 'Done').click();
+  const links = ada.page.getByRole('region', { name: 'Open links' });
+  await links.getByText('Tiny City: Viewer').waitFor();
+  if ((await ada.page.content()).includes(unused.split('/').pop())) problems.push('the staff page has the code of an open link');
+  await ada.check('open-links');
+  await ada.page.setViewportSize({ width: 390, height: 844 });
+  const gone = ada.page.getByRole('button', { name: /^Remove the invite made by ada@example.com/ });
+  const box = await gone.boundingBox();
+  if (!box || box.x + box.width > 390) problems.push('on a phone the Remove button of a link is off the screen');
+  await ada.page.setViewportSize({ width: 1280, height: 800 });
+  await gone.focus();
+  await ada.page.keyboard.press('Enter');
+  await ada.page.getByRole('dialog').getByText('stops working at once').waitFor();
+  await ada.check('remove-link');
+  await button(ada.page.getByRole('dialog'), 'Remove link').focus();
+  await ada.page.keyboard.press('Enter');
+  await ada.page.getByText('The link is removed.').waitFor();
+  await ada.page.getByText('No invite or reset link is waiting').waitFor();
+  if ((await ada.page.evaluate(() => document.activeElement?.textContent)) !== 'Open links') problems.push('after removing a link the focus is lost');
+  await lee.signIn(unused);
+  await lee.page.getByRole('alert').filter({ hasText: 'used or has expired' }).waitFor();
+
   await ada.page.getByRole('link', { name: 'Log' }).click();
-  await ada.page.getByText('Invited a person').waitFor();
+  await ada.page.getByText('Removed an invite link').waitFor();
+  await ada.page.getByText('Invited a person').first().waitFor();
   await ada.check('log');
   await button(ada.page, 'Sign out').click();
   await ada.page.getByRole('link', { name: 'Sign in with your studio account' }).waitFor();

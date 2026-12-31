@@ -37,7 +37,7 @@ api() {
 game() { printf '{"id":"city","name":"Tiny City","url":"http://gateway-city:8080","key_id":"%s","admin_key":"%s"}' "$1" "$2"; }
 
 step "The tutorial has the settings that this script uses"
-for text in /login/callback '--oidc-issuer=' '--oidc-client-id=' GAMEWARDEN_PORTAL_SECRET GAMEWARDEN_PORTAL_SETUP_CODE --admin-keys-file demo-setup-code-0123456789; do
+for text in /login/callback '--oidc-issuer=' '--oidc-client-id=' GAMEWARDEN_PORTAL_SECRET GAMEWARDEN_PORTAL_SETUP_CODE --admin-keys-file --ops-addr 'wget -qO- http://127.0.0.1:9091/metrics' demo-setup-code-0123456789; do
   grep -qF -- "$text" "$DOC" || fail "the tutorial does not mention $text"
 done
 echo ok
@@ -50,6 +50,9 @@ chmod 600 "$KEYS/admin-keys.json"
 dc up -d --build portal gateway-city
 for _ in $(seq 60); do curl -sf $P/readyz >/dev/null && break; sleep 1; done
 curl -sf $P/readyz >/dev/null || fail "the portal is not ready"
+
+expect "$(dc exec -T dex wget -qO- http://127.0.0.1:9091/metrics)" 'portal_sign_ins_total{way="sso",result="ok"} 0'
+[ "$(curl -s -o /dev/null -w '%{http_code}' $P/metrics)" = 404 ] || fail "the staff's address serves the metrics"
 
 step "2. What the portal says about missing settings"
 expect "$(dc run --rm --no-deps -e GAMEWARDEN_PORTAL_SECRET=short portal --public-url=http://portal.example.com 2>&1 || true)" configuration

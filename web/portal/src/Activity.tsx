@@ -14,6 +14,9 @@ function since(from: string) {
   return d.toISOString().replace(/\.\d+/, '');
 }
 
+/** What the name in the Tool column is when it is not a tool of the game. */
+const note = (e: Event) => (e.tier === 'player' ? 'decided by the player' : e.tool === '(unknown)' ? 'no such tool' : '');
+
 interface Page { events: Event[]; next_before?: number }
 
 /** The filters live in the address, so a view can be sent to a colleague. */
@@ -54,7 +57,7 @@ export function Activity({ id, query }: { id: string; query: string }) {
         <button>Show</button>
       </form>
       <Problem text={error} />
-      {data && events.length === 0 && <p className="empty">No calls match these filters.</p>}
+      {data && events.length === 0 && <p className="empty">Nothing matches these filters.</p>}
       {events.length > 0 && (
         <>
           <Table label="Activity" head={['Time', 'Player', 'Tool', 'Result', 'Reason']}>
@@ -62,7 +65,7 @@ export function Activity({ id, query }: { id: string; query: string }) {
               <tr key={e.id}>
                 <td className="nowrap">{when(e.time)}</td>
                 <td>{e.tier === 'admin' ? <>{e.player} <small>(staff)</small></> : <a href={link(id, 'activity', { player: e.player })}>{e.player}</a>}</td>
-                <td>{e.tool}</td>
+                <td>{e.tool}{note(e) && <> <small>({note(e)})</small></>}</td>
                 <td className={'outcome-' + e.outcome}>{outcomes[e.outcome] ?? e.outcome}</td>
                 <td>{e.code}</td>
               </tr>
@@ -73,7 +76,7 @@ export function Activity({ id, query }: { id: string; query: string }) {
             {next && <button className="quiet" onClick={() => void more()}>Show older</button>}
             <a className="button" href={`/api/games/${id}/activity.csv?${filter}`} download>Export CSV</a>
           </div>
-          <p className="muted">An export holds the newest 5,000 calls that match. What an agent sent to a tool is not kept, only a fingerprint of it.</p>
+          <p className="muted">An export holds the newest 5,000 entries that match. What an agent sent to a tool is not kept, only a fingerprint of it.</p>
         </>
       )}
     </>

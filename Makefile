@@ -82,6 +82,7 @@ golive-check:
 
 deploy-check: helm-check
 	docker compose run --rm promtool check rules /deploy/prometheus/alerts.yaml
+	docker compose run --rm promtool test rules /deploy/prometheus/alerts_test.yaml
 	docker compose run --rm dev python3 -m json.tool deploy/grafana/gamewarden.json > /dev/null
 
 licenses:

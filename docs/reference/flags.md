@@ -93,6 +93,7 @@ The studio portal. It has its own Postgres database.
 
 | Flag | Type | Default | Meaning |
 |---|---|---|---|
+| `--accept-unreadable` | int | 0 | with --reseal: go on although this many stored values open with neither secret, when their secret is lost for good; they stay as they are. --reseal alone says how many there are. See the runbook |
 | `--addr` | string | `127.0.0.1:8090` | listen address |
 | `--allow-http-gateways` | bool | false | allow http addresses for gateways on a private network |
 | `--local-accounts` | bool | false | allow accounts with a password and an authenticator app, next to the identity provider or without one |
@@ -103,7 +104,9 @@ The studio portal. It has its own Postgres database.
 | `--oidc-login-claim` | string | `email` | ID token claim shown as the person's name; accounts are matched by issuer and subject, never by this |
 | `--oidc-public-client` | bool | false | the client is registered without a secret |
 | `--oidc-scopes` | string | `openid email` | scopes to request |
+| `--ops-addr` | string | `127.0.0.1:9091` | listen address for /healthz, /readyz and /metrics. Keep it off public networks (empty disables) |
 | `--public-url` | string | none | address staff open in the browser, https in production |
+| `--reseal` | bool | false | encrypt every stored key and authenticator secret with GAMEWARDEN_PORTAL_SECRET, let no other secret write from then on, and exit; it reads what GAMEWARDEN_PORTAL_SECOND_SECRET wrote. See the runbook |
 | `--reset-link` | string | none | print a link that resets the password and second factor of the local account with this email, and exit; for when no admin can sign in |
 | `--startup-wait` | duration | 30s | how long to retry Postgres at startup |
 | `--version` | bool | false | print the version and exit |
@@ -115,6 +118,7 @@ Environment variables:
 |---|---|
 | `GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET` | Client secret registered at the identity provider. Leave it out only with `--oidc-public-client` or without `--oidc-issuer`. |
 | `GAMEWARDEN_PORTAL_POSTGRES_URL` | Required. The portal's own database. |
+| `GAMEWARDEN_PORTAL_SECOND_SECRET` | Only while the secret is replaced. At least 32 bytes and different from `GAMEWARDEN_PORTAL_SECRET`. It opens what was encrypted with it and never encrypts. See the [runbook](../RUNBOOK.md#replace-the-portals-secret). |
 | `GAMEWARDEN_PORTAL_SECRET` | Required, at least 32 random bytes. Encrypts the games' admin keys and the authenticator secrets in the database, and the sign-in cookie. Keep a copy: without it every game's key must be entered again and every local account needs a reset link. |
 | `GAMEWARDEN_PORTAL_SETUP_CODE` | Makes the first person who opens `/#/join/CODE` and signs in an admin. Works only while there is no staff. At least 24 characters. Remove it afterwards. |
 
