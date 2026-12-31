@@ -60,6 +60,16 @@ type Grant struct {
 	CreatedAt time.Time
 }
 
+// GrantQuery selects a page of a tenant's active grants.
+type GrantQuery struct {
+	Player string // empty: every player
+	// BeforeTime and BeforeID are the cursor: only grants that sort after this one, newest first.
+	// A zero BeforeTime starts at the newest.
+	BeforeTime time.Time
+	BeforeID   string
+	Limit      int // must be positive
+}
+
 // OIDCLink is the identity provider account that consented to a grant through OIDC sign-in. A
 // back-channel logout token names the account by these values, not by the player id.
 type OIDCLink struct {
@@ -122,6 +132,8 @@ type Store interface {
 	UpsertGrant(ctx context.Context, g Grant) (Grant, error)
 	// Grants lists the player's active grants, oldest first.
 	Grants(ctx context.Context, tenant, player string) ([]Grant, error)
+	// AllGrants lists active grants of every player, newest first, at most q.Limit of them.
+	AllGrants(ctx context.Context, tenant string, q GrantQuery) ([]Grant, error)
 	// RevokeGrant revokes one of the player's grants and every token of it.
 	// Another player's grant, an unknown id and an already revoked grant are ErrNotFound.
 	RevokeGrant(ctx context.Context, tenant, player, grantID string) error

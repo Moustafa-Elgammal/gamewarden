@@ -5,6 +5,7 @@ package pgstore
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -129,6 +130,53 @@ func (s *Store) Query(ctx context.Context, q audit.Query) ([]audit.Stored, error
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("audit pgstore: query: %w", err)
+	}
+	return out, nil
+}
+
+// outcomeCounts are the columns of audit.Counts.
+const outcomeCounts = `count(*) FILTER (WHERE outcome = 'ok'), count(*) FILTER (WHERE outcome = 'denied'),
+		count(*) FILTER (WHERE outcome NOT IN ('ok', 'denied'))`
+
+// ActivePlayers implements audit.Store.
+func (s *Store) ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]audit.PlayerActivity, error) {
+	rows, err := s.db.Query(ctx, `SELECT player, max(time), `+outcomeCounts+`, array_agg(DISTINCT tool)
+		FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> $3
+		GROUP BY player ORDER BY max(time) DESC, player LIMIT $4`, tenant, since.UTC(), audit.AdminTier, limit)
+	if err != nil {
+		return nil, fmt.Errorf("audit pgstore: active players: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (audit.PlayerActivity, error) {
+		var p audit.PlayerActivity
+		err := row.Scan(&p.Player, &p.LastSeen, &p.OK, &p.Denied, &p.Error, &p.Tools)
+		p.LastSeen = p.LastSeen.UTC()
+		slices.Sort(p.Tools) // the database may sort by another collation
+		return p, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("audit pgstore: active players: %w", err)
+	}
+	return out, nil
+}
+
+// Usage implements audit.Store. It groups by player first and counts the groups: over a day at 100
+// calls per second that took 2 seconds, where count(DISTINCT player) sorted every row and took 18.
+func (s *Store) Usage(ctx context.Context, tenant string, since time.Time) ([]audit.ToolUsage, error) {
+	rows, err := s.db.Query(ctx, `SELECT tool, sum(ok)::bigint, sum(denied)::bigint, sum(error)::bigint, count(*)
+		FROM (SELECT tool, count(*), `+outcomeCounts+`
+			FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> $3
+			GROUP BY tool, player) AS per_player (tool, calls, ok, denied, error)
+		GROUP BY tool ORDER BY sum(calls) DESC, tool`, tenant, since.UTC(), audit.AdminTier)
+	if err != nil {
+		return nil, fmt.Errorf("audit pgstore: usage: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (audit.ToolUsage, error) {
+		var u audit.ToolUsage
+		err := row.Scan(&u.Tool, &u.OK, &u.Denied, &u.Error, &u.Players)
+		return u, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("audit pgstore: usage: %w", err)
 	}
 	return out, nil
 }

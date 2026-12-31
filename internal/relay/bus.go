@@ -8,6 +8,8 @@ package relay
 import (
 	"context"
 	"errors"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -23,6 +25,8 @@ type Bus interface {
 	Release(ctx context.Context, key, node string) error
 	// Owner returns the node that holds key. ok is false when nobody does or the claim expired.
 	Owner(ctx context.Context, key string) (node string, ok bool, err error)
+	// Keys returns the claimed keys that start with prefix, sorted, at most limit of them.
+	Keys(ctx context.Context, prefix string, limit int) ([]string, error)
 	// Publish delivers msg to the inbox of node. Delivery is at most once: a node that is not
 	// subscribed drops it.
 	Publish(ctx context.Context, node string, msg []byte) error
@@ -84,6 +88,20 @@ func (m *Memory) Owner(_ context.Context, key string) (string, bool, error) {
 		return "", false, nil
 	}
 	return c.node, true, nil
+}
+
+// Keys implements Bus.
+func (m *Memory) Keys(_ context.Context, prefix string, limit int) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []string{}
+	for k, c := range m.claims {
+		if strings.HasPrefix(k, prefix) && m.now().Before(c.expires) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out[:min(len(out), limit)], nil
 }
 
 // Publish implements Bus.

@@ -1017,3 +1017,28 @@ takes the asking span's `traceparent` and `Gate` reports both stored values; `Ap
 take the deciding span's `traceparent` and return the confirmation. Out of tree stores must follow
 and pass `confirmtest.Run`. Postgres gets two nullable columns through the existing idempotent
 migration (`ADD COLUMN IF NOT EXISTS`).
+
+## Studio portal: a separate service on the admin API
+
+**Problem.** Studio staff manage tools with signed requests from a script. They need a web portal to
+publish, stop and watch their tools, with their own logins and roles.
+
+**Decision.** The portal is its own service (`cmd/portal`, planned for M15) that calls the gateway's
+signed admin API. The gateway gets no staff logins and no web pages.
+
+- The gateway stays small and faces players. A portal bug cannot take it down, and the portal can
+  live on a private network.
+- The browser talks only to the portal. The portal checks the person's role, then signs the call with
+  the game's admin key, which never reaches the browser. One portal can hold several games.
+- M14 adds what the portal's screens need and the gateway did not offer: `/v1/studio/admin/*` (linked
+  agents of every player, recently active players, connected game clients, calls per tool), reading
+  any manifest version, and checking a manifest without publishing it.
+- Players and usage are computed from the audit table for a short window (at most an hour and a day)
+  instead of being kept as counters. Over a day at 100 calls per second the usage query took about 2
+  seconds on a laptop. If that is too slow for a pilot, counters come next.
+
+**Compatibility.** No manifest, signed request or policy change, and no change to existing endpoints.
+Three store interfaces grow, and their contract suites cover the new methods: `auth.Store`
+(`AllGrants`), `audit.Store` (`ActivePlayers`, `Usage`) and `relay.Bus` (`Keys`). Postgres gets one
+index on `oauth_grants` through the existing idempotent migration. While replicas of two versions run
+together, game clients connected to an old one are missing from the client list until it is replaced.

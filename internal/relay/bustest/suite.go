@@ -4,6 +4,7 @@ package bustest
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -60,6 +61,40 @@ func Run(t *testing.T, newBus func(t *testing.T, now func() time.Time) Bus) {
 		}
 		return b
 	}
+	t.Run("keys lists live claims by prefix", func(t *testing.T) {
+		b := mk(t)
+		keys := func(prefix string, limit int) string {
+			t.Helper()
+			k, err := b.Bus.Keys(ctx, prefix, limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return strings.Join(k, " ")
+		}
+		for _, c := range [][2]string{{"t/bob", "n1"}, {"t/alice", "n1"}, {"t2/carol", "n1"}, {"t/alice", "n2"}} {
+			if err := b.Bus.Claim(ctx, c[0], c[1], ttl); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := keys("t/", 10); got != "t/alice t/bob" {
+			t.Errorf("keys = %q, want each player of t once, sorted", got)
+		}
+		if got := keys("t/", 1); got != "t/alice" {
+			t.Errorf("limit 1 = %q", got)
+		}
+		_ = b.Bus.Release(ctx, "t/alice", "n1") // n1 lost it to n2, so this changes nothing
+		if got := keys("t/", 10); got != "t/alice t/bob" {
+			t.Errorf("after a stale release: %q", got)
+		}
+		_ = b.Bus.Release(ctx, "t/alice", "n2")
+		if got := keys("t/", 10); got != "t/bob" {
+			t.Errorf("after the owner's release: %q", got)
+		}
+		b.Advance(2 * ttl)
+		if got := keys("t/", 10); got != "" {
+			t.Errorf("after the claims expired: %q", got)
+		}
+	})
 	owner := func(t *testing.T, b relay.Bus, key string) (string, bool) {
 		t.Helper()
 		n, ok, err := b.Owner(ctx, key)

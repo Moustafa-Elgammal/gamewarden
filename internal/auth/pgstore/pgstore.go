@@ -85,6 +85,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS oauth_grants_one_active
 CREATE INDEX IF NOT EXISTS oauth_grants_player
   ON oauth_grants (tenant, player, created_at)
   WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS oauth_grants_newest
+  ON oauth_grants (tenant, created_at DESC, id DESC)
+  WHERE revoked_at IS NULL;
 CREATE TABLE IF NOT EXISTS oauth_access_tokens (
   hash     text PRIMARY KEY,
   grant_id text NOT NULL REFERENCES oauth_grants (id) ON DELETE CASCADE,
@@ -345,6 +348,29 @@ func (s *Store) Grants(ctx context.Context, tenant, player string) ([]auth.Grant
 	if err != nil {
 		return nil, fmt.Errorf("auth pgstore: grants: %w", err)
 	}
+	return collectGrants(rows)
+}
+
+// AllGrants implements auth.Store.
+func (s *Store) AllGrants(ctx context.Context, tenant string, q auth.GrantQuery) ([]auth.Grant, error) {
+	where, args := `tenant = $1 AND revoked_at IS NULL`, []any{tenant, q.Limit}
+	if q.Player != "" {
+		args = append(args, q.Player)
+		where += fmt.Sprintf(` AND player = $%d`, len(args))
+	}
+	if !q.BeforeTime.IsZero() {
+		args = append(args, q.BeforeTime, q.BeforeID)
+		where += fmt.Sprintf(` AND (created_at, id) < ($%d, $%d)`, len(args)-1, len(args))
+	}
+	rows, err := s.db.Query(ctx, `SELECT `+grantCols+` FROM oauth_grants WHERE `+where+
+		` ORDER BY created_at DESC, id DESC LIMIT $2`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("auth pgstore: all grants: %w", err)
+	}
+	return collectGrants(rows)
+}
+
+func collectGrants(rows pgx.Rows) ([]auth.Grant, error) {
 	defer rows.Close()
 	var out []auth.Grant
 	for rows.Next() {

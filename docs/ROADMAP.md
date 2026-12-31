@@ -18,6 +18,12 @@ settings, documentation and launch tasks are not milestones: they are in
 | M10 Pilot controls | Studio-signed kill switch API, `--max-scope` coach cap, request body limits, server timeouts, key rotation without restart | A pilot runs in Coach mode with a kill switch the studio can reach, then Operator mode by raising one flag | Done |
 | M12 Audit and integration hardening | Audit batching writer proven in a 15 minute soak (done), audit table partitioning with a retention job ([design](design/audit-partitioning.md)), OIDC against Keycloak and a public-client mode (both done), the Helm chart run on a real cluster (done on Docker Desktop, which found and fixed a migration race, and on kind v0.33.0 with Kubernetes v1.37.0), the C# relay client run in Unity and packaged for the Unity Package Manager | A pilot can run for weeks without Postgres bloat, with a common identity provider, and a Unity developer can install the client from a package | Done. The audit batching soak and the audit table baseline (3.5 hours with the hourly prune: the table levels off and vacuum keeps up) are in the runbook, so partitioning is closed as not needed yet (`docs/design/audit-partitioning.md`; a longer run is one click with the `soak-audit` workflow). OIDC runs against Dex and Keycloak, including back-channel logout. The Helm chart runs on Docker Desktop and kind. The Unity relay client installs from a git URL and runs in the editor, in Mono and IL2CPP macOS players and in WebGL |
 | M13 Pilot readiness on real infrastructure | OIDC against one hosted identity provider; the Unity relay client in Windows and Android players; the audit prune at a 30-day volume on a clean runner; a one page go-live checklist | A studio can run a pilot on its own identity provider and players, with every setting it needs on one page and the long-run cost of the audit table measured | In progress: the checklist is done. See "M13 notes" below |
+| M14 Gateway admin API | Signed endpoints for staff: linked agents, active players, connected game clients, calls per tool, any manifest version, manifest check without publishing | A signed script can fetch the data of every portal screen (tutorial 6, step 8c) | Done |
+| M15 Portal base | `cmd/portal` service with its own database, sign-in through the studio's identity provider, roles, several games, Docker and Helm | Two roles see different things across two games | Planned |
+| M16 Portal monitoring | Overview, tools, activity, and the three player views | A team lead finds who used a tool today | Planned |
+| M17 Portal tool management | Stop and start, upload, form editor, compare, publish, rollback, optional second approval | A tool is changed and rolled back without a command line | Planned |
+| M18 Portal local accounts | Email and password with required two-factor, reset links made by an admin, custom roles | A studio without an identity provider can run the portal | Planned |
+| M19 Portal hardening | Security review, accessibility audit, load test, tutorial, runbook | The portal ships in a release | Planned |
 
 ## M13 notes
 
@@ -47,6 +53,13 @@ players, and for weeks. These four items close the gaps that only real infrastru
 
 **Not in M13.** A hosted offering: whether to run gamewarden for studios is a product decision,
 not an engineering milestone.
+
+## Portal notes (M14 to M19)
+
+The portal goes ahead while the two M13 items that need outside access wait. Why it is a separate
+service: [DECISIONS.md](DECISIONS.md#studio-portal-a-separate-service-on-the-admin-api). Local
+passwords come late on purpose: they are the riskiest part, and sign-in through an identity provider
+covers most studios.
 
 ## Road to 1.0
 

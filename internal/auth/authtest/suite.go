@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -55,6 +56,7 @@ func Run(t *testing.T, f Factory) {
 		{"ConcurrentTakeCodeHasOneWinner", codeConcurrent},
 		{"UpsertGrantReusesTheActiveGrant", grantUpsert},
 		{"GrantsAreScopedAndListedOldestFirst", grantList},
+		{"AllGrantsPagesNewestFirst", grantListAll},
 		{"RevokeIsOwnerOnlyAndKillsTokens", grantRevoke},
 		{"AccessTokenLookupAndExpiry", accessLookup},
 		{"RefreshRotates", refreshRotates},
@@ -219,6 +221,51 @@ func grantList(t *testing.T, f Factory) {
 	}
 	if list, _ := s.Grants(ctx, "other-tenant", "alice"); len(list) != 0 {
 		t.Fatalf("tenants are separate: %+v", list)
+	}
+}
+
+func grantListAll(t *testing.T, f Factory) {
+	c := newClock()
+	s := f(t, c.now)
+	var ids []string // oldest first; the second and third share a timestamp
+	for i, p := range []string{"alice", "bob", "carol", "alice"} {
+		if i != 2 {
+			c.advance(time.Second)
+		}
+		g, err := s.UpsertGrant(ctx, grant(p, "c"+strconv.Itoa(i), "r", auth.ScopeCoach))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, g.ID)
+	}
+	gone, _ := s.UpsertGrant(ctx, grant("dave", "c9", "r", auth.ScopeCoach))
+	if err := s.RevokeGrant(ctx, "t", "dave", gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	q := auth.GrantQuery{Limit: 1}
+	for range 10 { // one at a time, so every cursor position is tried
+		page, err := s.AllGrants(ctx, "t", q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page) == 0 {
+			break
+		}
+		if len(page) != 1 {
+			t.Fatalf("page of %d, want 1", len(page))
+		}
+		got = append(got, page[0].ID)
+		q.BeforeTime, q.BeforeID = page[0].CreatedAt, page[0].ID
+	}
+	if len(got) != 4 || got[0] != ids[3] || got[3] != ids[0] || got[1] == got[2] {
+		t.Fatalf("paged %v, want %v newest first without the revoked grant", got, ids)
+	}
+	if one, err := s.AllGrants(ctx, "t", auth.GrantQuery{Player: "alice", Limit: 10}); err != nil || len(one) != 2 || one[0].ID != ids[3] || one[1].ID != ids[0] {
+		t.Errorf("alice: %+v, %v", one, err)
+	}
+	if other, _ := s.AllGrants(ctx, "other-tenant", auth.GrantQuery{Limit: 10}); len(other) != 0 {
+		t.Errorf("tenants are separate: %+v", other)
 	}
 }
 

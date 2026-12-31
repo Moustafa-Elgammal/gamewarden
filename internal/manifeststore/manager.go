@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -63,6 +64,27 @@ func parse(raw []byte, f Format) (*manifest.Manifest, error) {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	return m, nil
+}
+
+// Checked is a manifest that passed validation, in the form an upload would store.
+type Checked struct {
+	Tools    int             `json:"tools"`
+	SHA256   string          `json:"sha256"`
+	Manifest json.RawMessage `json:"manifest"`
+}
+
+// Validate runs the checks of Upload and stores nothing. SHA256 equals the hash the version
+// would get, so a caller can tell whether an upload would change anything.
+func Validate(raw []byte, f Format) (Checked, error) {
+	m, err := parse(raw, f)
+	if err != nil {
+		return Checked{}, err
+	}
+	doc, err := m.Marshal()
+	if err != nil {
+		return Checked{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	return Checked{Tools: len(m.Tools), SHA256: hashDoc(doc), Manifest: doc}, nil
 }
 
 // Upload validates raw, stores it as a new version, activates it and applies it. The

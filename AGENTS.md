@@ -69,7 +69,8 @@ Packages: `core` (types), `manifest`, `policy`, `confirm`, `connector`, `audit`,
 rate limits: `redislimit`), `studiosig` (studio and admin signatures, replay cache: `redisreplay`),
 `relay`, `tracing` (OpenTelemetry, off by default), `mcpserver` (the `/mcp` endpoint), `manifeststore`
 (manifest versions, upload and rollback without restart), `switchapi` (studio kill switch, admin key),
-`activity` (player and admin feeds read from audit), `obs` (dependency-free Prometheus metrics),
+`activity` (player and admin feeds read from audit), `adminapi` (staff view
+across players, admin key), `obs` (dependency-free Prometheus metrics),
 `bodylimit`, `pkg/agentsig` (public signing library).
 Details: `docs/ARCHITECTURE.md`, protocol: `docs/PROTOCOL.md`, security: `docs/SECURITY-MODEL.md`.
 
@@ -95,7 +96,7 @@ transport is stateless on purpose: identity is resolved per request, never carri
 9. Anything that needs a service or tool gets a Dockerfile target or compose service. Never ask
    the user to install it on the host.
 
-## Current focus: M13 (pilot readiness on real infrastructure, planned)
+## Current focus: M13 (pilot readiness) and M14 to M19 (studio portal)
 
 Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.5.1. M12
 is done: audit partitioning is closed as not needed yet (baseline in

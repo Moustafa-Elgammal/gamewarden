@@ -14,6 +14,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/activity"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/adminapi"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
@@ -37,6 +38,7 @@ func allRoutes() []string {
 	all = append(all, activity.Routes...)
 	all = append(all, relay.Routes...)
 	all = append(all, switchapi.Routes...)
+	all = append(all, adminapi.Routes...)
 	sort.Strings(all)
 	return all
 }
@@ -77,6 +79,7 @@ func TestRoutesListsMatchSource(t *testing.T) {
 		pkg    string
 		routes []string
 	}{
+		{"adminapi", adminapi.Routes},
 		{"auth", auth.Routes},
 		{"confirm", confirm.Routes},
 		{"manifeststore", manifeststore.Routes},
@@ -144,6 +147,7 @@ func TestListedRoutesAreServed(t *testing.T) {
 		{"manifeststore", manifeststore.Routes, []http.Handler{manifeststore.Handler(mgr, v)}},
 		{"activity", activity.Routes, []http.Handler{activity.PlayerHandler(store, "t", v), activity.AdminHandler(store, "t", v)}},
 		{"relay", relay.Routes, []http.Handler{relay.Handler(hub, tickets), relay.MintHandler(tickets, v, "t")}},
+		{"adminapi", adminapi.Routes, []http.Handler{adminapi.Handler(adminapi.Config{Tenant: "t", Verifier: v})}},
 		{"switchapi", switchapi.Routes, []http.Handler{switchapi.Handler(policy.NewMemory(policy.DefaultLimits, nil), v, "t", nil)}},
 	}
 	for _, p := range byPkg {

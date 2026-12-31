@@ -130,6 +130,65 @@ func TestUploadListActivate(t *testing.T) {
 	}
 }
 
+func TestReadOneVersion(t *testing.T) {
+	r := newRig()
+	r.ok("PUT", "/v1/studio/manifest", yamlA, "application/yaml")
+	r.ok("PUT", "/v1/studio/manifest", jsonB, "application/json")
+	vs, _ := r.st.List(t.Context(), "t")
+	old := vs[1]
+	w := r.ok("GET", "/v1/studio/manifest/versions/"+strconv.FormatInt(old.ID, 10), "", "")
+	var got struct {
+		Version  manifeststore.Version
+		Manifest struct{ Tools []any }
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Version.ID != old.ID || got.Version.Active || len(got.Manifest.Tools) != 1 {
+		t.Fatalf("old version: %d %s", w.Code, w.Body)
+	}
+	if r.ap.tools() != 2 {
+		t.Error("reading a version must not apply it")
+	}
+	for _, id := range []string{"999", "abc"} {
+		if w := r.ok("GET", "/v1/studio/manifest/versions/"+id, "", ""); w.Code != 404 {
+			t.Errorf("version %s: %d", id, w.Code)
+		}
+	}
+}
+
+func TestValidateStoresNothing(t *testing.T) {
+	r := newRig()
+	for _, tc := range []struct {
+		name, body, ctype string
+		status, tools     int
+	}{
+		{"yaml", yamlA, "application/yaml", 200, 1},
+		{"json", jsonB, "application/json", 200, 2},
+		{"invalid", "version: 1\ntools: [bad]", "application/yaml", 422, 0},
+		{"empty", "", "application/json", 422, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := r.ok("POST", "/v1/studio/manifest/validate", tc.body, tc.ctype)
+			var c manifeststore.Checked
+			_ = json.Unmarshal(w.Body.Bytes(), &c)
+			if w.Code != tc.status || c.Tools != tc.tools {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+			if tc.status == 422 && !strings.Contains(w.Body.String(), `"detail"`) {
+				t.Error("an invalid manifest must say why")
+			}
+		})
+	}
+	if vs, _ := r.st.List(t.Context(), "t"); len(vs) != 0 || r.ap.tools() != 0 {
+		t.Error("validate stored or applied a version")
+	}
+	var c manifeststore.Checked
+	_ = json.Unmarshal(r.ok("POST", "/v1/studio/manifest/validate", yamlA, "application/yaml").Body.Bytes(), &c)
+	var v manifeststore.Version
+	_ = json.Unmarshal(r.ok("PUT", "/v1/studio/manifest", yamlA, "application/yaml").Body.Bytes(), &v)
+	if c.SHA256 == "" || c.SHA256 != v.SHA256 {
+		t.Errorf("hash %q, the upload got %q", c.SHA256, v.SHA256)
+	}
+}
+
 func TestActiveNotFoundWhenEmpty(t *testing.T) {
 	if w := newRig().ok("GET", "/v1/studio/manifest", "", ""); w.Code != 404 || !bytes.Contains(w.Body.Bytes(), []byte("not_found")) {
 		t.Errorf("%d %s", w.Code, w.Body)

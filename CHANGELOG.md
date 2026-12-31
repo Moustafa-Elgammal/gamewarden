@@ -9,6 +9,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Endpoints for a studio's staff, signed with the admin key, the groundwork for the studio portal:
+  list and revoke the linked agents of any player, recently active players, connected game clients,
+  and calls per tool (`/v1/studio/admin/*`). Also `GET /v1/studio/manifest/versions/{id}` to read any
+  version and `POST /v1/studio/manifest/validate` to check a manifest without publishing it. Stores
+  outside this repository need the new methods of `auth.Store`, `audit.Store` and `relay.Bus`.
 - Redis with a password and TLS: `GAMEWARDEN_REDIS_PASSWORD`, `--redis-username`, `--redis-tls` and
   `--redis-tls-ca-file`, and in the Helm chart `redis-password` in the Secret and
   `config.redisUsername`, `config.redisTLS` and `config.redisCASecret`. Off by default, so nothing

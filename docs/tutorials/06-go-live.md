@@ -418,6 +418,31 @@ goes to the gateway log, not to the audit event:
 admin --player ci --expect 200 GET '/v1/studio/admin/activity?limit=10&tool=admin.switch.on'
 ```
 
+## 8c. What your staff can see
+
+The admin key also answers the questions of an on-call person, across all players. Who played in the
+last 15 minutes, how much each tool was used in the last hour, and which agents are linked:
+
+```bash
+admin --player ops-alice --expect 200 GET '/v1/studio/admin/players?minutes=15'
+admin --player ops-alice --expect 200 GET '/v1/studio/admin/usage?hours=1'
+admin --player ops-alice --expect 200 GET /v1/studio/admin/grants
+```
+
+`DELETE /v1/studio/admin/grants/{id}?player=...` revokes one agent. With the relay on,
+`GET /v1/studio/admin/relay/clients` lists the players whose game is connected.
+
+Before you change your tools, read an old version, or check a new manifest without publishing it:
+
+```bash
+admin --player ops-alice --expect 200 GET /v1/studio/manifest/versions/2
+admin --player ops-alice --expect 200 --content-type application/yaml \
+  --body-file examples/tutorials/city-lite.yaml POST /v1/studio/manifest/validate
+```
+
+The studio key gets a 401 on all of these. Every endpoint is in the
+[studio API reference](../reference/studio-api.md).
+
 ## 9. Behind a proxy, the limiter must see the real client
 
 Registration of OAuth clients is limited per client address (10 an hour). Behind a load balancer

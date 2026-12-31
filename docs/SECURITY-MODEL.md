@@ -113,6 +113,16 @@ header-trusting dev API is not mounted.
   responses are `no-store`.
 - Events are deleted after `--audit-retention`. The in memory store holds only the newest 10000.
 
+## Staff endpoints (M14)
+
+- `/v1/studio/admin/*` needs the admin key. It shows every player of the gateway's tenant: linked
+  agents, recent activity, connected game clients and calls per tool. Never arguments, tokens or
+  their hashes.
+- The gateway knows one admin key, not people. `X-AG-Player` is the name the caller gives for the
+  acting admin. Whoever holds the key can put any name there, so a portal that signs for its staff
+  must check who they are and what they may do first.
+- Revoking an agent needs the player and the grant id, and is an audit event (`admin.grant.revoke`).
+
 ## Backend calls and argument injection (M6)
 
 The connector sends signed requests to the studio's backend. Arguments come from an agent, so

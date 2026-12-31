@@ -5,6 +5,9 @@ package redisbus
 
 import (
 	"context"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -24,16 +27,47 @@ if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) 
 return 0`)
 
 func (b *Bus) key(k string) string   { return b.prefix + "presence:" + k }
+func (b *Bus) index() string         { return b.prefix + "presence-index" }
 func (b *Bus) inbox(n string) string { return b.prefix + "node:" + n }
 
-// Claim implements relay.Bus.
+// Claim implements relay.Bus. It also notes the key in the index that Keys reads: a sorted set
+// scored by expiry, so listing never scans the whole Redis. The two writes are separate commands
+// on purpose (they may live in different cluster slots): the claim alone decides where calls go,
+// and the next refresh repairs an index entry that got lost.
 func (b *Bus) Claim(ctx context.Context, key, node string, ttl time.Duration) error {
-	return b.c.Set(ctx, b.key(key), node, ttl).Err()
+	if err := b.c.Set(ctx, b.key(key), node, ttl).Err(); err != nil {
+		return err
+	}
+	return b.c.ZAdd(ctx, b.index(), redis.Z{Score: float64(time.Now().Add(ttl).UnixMilli()), Member: key}).Err()
 }
 
 // Release implements relay.Bus.
 func (b *Bus) Release(ctx context.Context, key, node string) error {
-	return release.Run(ctx, b.c, []string{b.key(key)}, node).Err()
+	n, err := release.Run(ctx, b.c, []string{b.key(key)}, node).Int()
+	if err != nil || n == 0 { // 0: another node owns it now, so the index entry is that node's
+		return err
+	}
+	return b.c.ZRem(ctx, b.index(), key).Err()
+}
+
+// Keys implements relay.Bus.
+func (b *Bus) Keys(ctx context.Context, prefix string, limit int) ([]string, error) {
+	now := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	if err := b.c.ZRemRangeByScore(ctx, b.index(), "-inf", now).Err(); err != nil {
+		return nil, err
+	}
+	all, err := b.c.ZRange(ctx, b.index(), 0, -1).Result()
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, k := range all {
+		if strings.HasPrefix(k, prefix) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out[:min(len(out), limit)], nil
 }
 
 // Owner implements relay.Bus.

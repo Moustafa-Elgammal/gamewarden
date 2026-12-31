@@ -145,6 +145,18 @@ func (b *Batcher) Query(ctx context.Context, q Query) ([]Stored, error) {
 	return b.Store.Query(ctx, q)
 }
 
+// ActivePlayers implements Store. Like Query it flushes first.
+func (b *Batcher) ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]PlayerActivity, error) {
+	_ = b.Flush(ctx)
+	return b.Store.ActivePlayers(ctx, tenant, since, limit)
+}
+
+// Usage implements Store. Like Query it flushes first.
+func (b *Batcher) Usage(ctx context.Context, tenant string, since time.Time) ([]ToolUsage, error) {
+	_ = b.Flush(ctx)
+	return b.Store.Usage(ctx, tenant, since)
+}
+
 // Prune implements Store. It flushes first so events recorded before the call are subject to it.
 func (b *Batcher) Prune(ctx context.Context, before time.Time) (int64, error) {
 	_ = b.Flush(ctx)
