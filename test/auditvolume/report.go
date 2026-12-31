@@ -47,7 +47,17 @@ func (l latency) String() string {
 	if l.n == 0 {
 		return "no inserts"
 	}
-	return fmt.Sprintf("%s, %s, %s", dur(l.p50), dur(l.p99), dur(l.max))
+	return fmt.Sprintf("%s, %s, %s, %d of %d lost", dur(l.p50), dur(l.p99), dur(l.max), l.lost, l.n)
+}
+
+// lostByGateway counts the inserts lost while the gateway's own prune and the vacuum after it ran.
+func (r report) lostByGateway() (n int) {
+	for _, s := range r.steps {
+		if s.name != comparison {
+			n += s.delLoad.lost + s.vacLoad.lost
+		}
+	}
+	return n
 }
 
 func (r report) markdown() string {
@@ -61,7 +71,7 @@ func (r report) markdown() string {
 	p("| Size | Heap | Indexes |\n|---|---|---|")
 	p("| Before | %s | %s |", gib(r.before.heap), gib(r.before.indexes))
 	p("| After | %s | %s |\n", gib(r.after.heap), gib(r.after.indexes))
-	p("Insert latency is p50, p99, max. With nothing else running it was %s.\n", r.quiet)
+	p("Insert latency is p50, p99, max. An insert that takes 2 seconds is given up, as in the gateway. With nothing else running it was %s.\n", r.quiet)
 	p("| Prune | Rows | `DELETE` | Inserts meanwhile | Vacuum | Inserts meanwhile |\n|---|---|---|---|---|---|")
 	for _, s := range r.steps {
 		p("| %s | %d | %s | %s | %s | %s |", s.name, s.rows, dur(s.del), s.delLoad, dur(s.vac), s.vacLoad)

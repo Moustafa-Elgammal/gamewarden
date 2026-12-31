@@ -1,7 +1,11 @@
 # Compose override for scripts/audit-volume.sh. Building the indexes in parallel needs more shared
 # memory than Docker's 64 MB, and a larger max_wal_size keeps the bulk load from checkpointing
-# every few seconds. Everything else is Postgres's default.
+# every few seconds. The memory limit covers the operating system's file cache too, so a table of
+# 7 GB is several times larger than memory, like 30 days of rows on a larger server. Everything else
+# is Postgres's default.
 services:
   postgres:
-    shm_size: 2gb
+    shm_size: 1gb
+    mem_limit: 2g
+    memswap_limit: 2g
     command: [postgres, -c, max_wal_size=8GB]

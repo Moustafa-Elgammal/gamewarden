@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -139,5 +141,72 @@ func TestWriteBatchRoundTrip(t *testing.T) {
 	last := got[0]
 	if last.Code != "daily_amount_cap" || last.ArgsSHA != "abc" || !last.Time.Equal(at.Add(249*time.Second)) {
 		t.Errorf("round trip lost data: %+v", last)
+	}
+}
+
+// fill writes n events, one a second, all before the returned cutoff except the newest keep.
+func fill(t *testing.T, s *Store, n, keep int) time.Time {
+	t.Helper()
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := s.db.Exec(t.Context(), `INSERT INTO audit_events (tenant, player, tool, tier, outcome, code, args_sha, time)
+		SELECT 't', 'p', 'x', 'read', 'ok', '', '', $1::timestamptz + (g / 3) * interval '1 second' FROM generate_series(0, $2::int - 1) g`, start, n); err != nil {
+		t.Fatal(err)
+	}
+	return start.Add(time.Duration((n-keep)/3) * time.Second)
+}
+
+func rows(t *testing.T, s *Store) (n int) {
+	t.Helper()
+	if err := s.db.QueryRow(t.Context(), `SELECT count(*) FROM audit_events`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Several portions, with events that share a time across the border of two portions.
+func TestPruneInPortions(t *testing.T) {
+	s := testStore(t)
+	cutoff := fill(t, s, 3*pruneBatch, 3000)
+	n, err := s.Prune(t.Context(), cutoff)
+	if err != nil || n != 3*pruneBatch-3000 || rows(t, s) != 3000 {
+		t.Fatalf("pruned %d (%v), %d left", n, err, rows(t, s))
+	}
+}
+
+func TestReplicasPruneTogether(t *testing.T) {
+	s := testStore(t)
+	cutoff := fill(t, s, 6*pruneBatch, 0)
+	var total atomic.Int64
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			n, err := s.Prune(t.Context(), cutoff)
+			if err != nil {
+				t.Error(err)
+			}
+			total.Add(n)
+		})
+	}
+	wg.Wait()
+	// A replica may leave a few rows that another one held at that moment. The next prune gets them.
+	n, err := s.Prune(t.Context(), cutoff)
+	if err != nil || total.Load()+n != 6*pruneBatch || rows(t, s) != 0 {
+		t.Fatalf("%d together and %d after (%v), %d left", total.Load(), n, err, rows(t, s))
+	}
+}
+
+func TestPruneStopsWithTheGateway(t *testing.T) {
+	s := testStore(t)
+	cutoff := fill(t, s, 5*pruneBatch, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		for rows(t, s) == 5*pruneBatch {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	n, err := s.Prune(ctx, cutoff)
+	if !errors.Is(err, context.Canceled) || n == 0 || rows(t, s) == 0 {
+		t.Fatalf("pruned %d (%v), %d left", n, err, rows(t, s))
 	}
 }

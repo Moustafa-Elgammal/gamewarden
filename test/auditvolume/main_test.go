@@ -20,8 +20,8 @@ func TestSummarize(t *testing.T) {
 		want latency
 	}{
 		{"empty", nil, latency{}},
-		{"one", []time.Duration{time.Second}, latency{1, time.Second, time.Second, time.Second}},
-		{"unsorted", hundred, latency{100, 51 * time.Millisecond, 100 * time.Millisecond, 100 * time.Millisecond}},
+		{"one", []time.Duration{time.Second}, latency{1, 0, time.Second, time.Second, time.Second}},
+		{"unsorted", hundred, latency{100, 0, 51 * time.Millisecond, 100 * time.Millisecond, 100 * time.Millisecond}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := summarize(tc.in); got != tc.want {
@@ -42,7 +42,7 @@ func TestValidate(t *testing.T) {
 		{"no url", func(c *config) { c.url = "" }, false},
 		{"short window", func(c *config) { c.hours = 1 }, false},
 		{"no prunes", func(c *config) { c.prunes = 0 }, false},
-		{"backlog too big", func(c *config) { c.backlog = 1 }, false},
+		{"backlog too big", func(c *config) { c.backlog = 0.5 }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := ok
@@ -85,8 +85,8 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.steps) != 3 {
-		t.Fatalf("steps = %d, want 2 hourly and 1 backlog", len(r.steps))
+	if len(r.steps) != 4 {
+		t.Fatalf("steps = %d, want 2 hourly and 2 backlogs", len(r.steps))
 	}
 	for _, s := range r.steps {
 		if s.rows != 3600 {
@@ -104,10 +104,18 @@ func TestRun(t *testing.T) {
 	if n != 4 {
 		t.Errorf("indexes = %d, want 4", n)
 	}
-	if md := r.markdown(); !strings.Contains(md, "| Backlog | 3600 |") {
-		t.Errorf("report misses the backlog row:\n%s", md)
+	if md := r.markdown(); !strings.Contains(md, "| Backlog | 3600 |") || !strings.Contains(md, comparison+" | 3600 |") {
+		t.Errorf("report misses a backlog row:\n%s", md)
 	}
 	if _, err := run(ctx, c); err == nil {
 		t.Error("a database that already has audit_events must be refused")
+	}
+}
+
+// Only the inserts lost during the gateway's own prunes fail the run.
+func TestLostByGateway(t *testing.T) {
+	r := report{steps: []step{{name: "Backlog", delLoad: latency{lost: 1}, vacLoad: latency{lost: 2}}, {name: comparison, delLoad: latency{lost: 50}}}}
+	if n := r.lostByGateway(); n != 3 {
+		t.Fatalf("lost %d, want 3", n)
 	}
 }

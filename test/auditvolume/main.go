@@ -1,10 +1,15 @@
-// Command auditvolume measures the audit prune on a table as big as a full retention window.
-// It bulk loads the rows a gateway would have written, then runs the gateway's own store code
-// (pgstore Migrate, Record, Prune and Query) against them while inserts keep arriving:
+// Command auditvolume measures the audit prune on a table several times larger than Postgres's
+// memory. It bulk loads the rows a gateway would have written, then runs the gateway's own store
+// code (pgstore Migrate, Record, Prune and Query) against them while inserts keep arriving:
 //
 //  1. hourly prunes, each followed by a vacuum with autovacuum's default throttling;
-//  2. one backlog prune, as many dead rows as Postgres lets build up before autovacuum starts
-//     (autovacuum_vacuum_scale_factor, 20% of the table by default), and the vacuum after it.
+//  2. a backlog prune, as many dead rows as Postgres lets build up before autovacuum starts
+//     (autovacuum_vacuum_scale_factor, 20% of the table by default), and the vacuum after it;
+//  3. the same backlog with one DELETE, as the gateway did it before. It is the comparison: when it
+//     loses inserts and the backlog prune does not, the machine was slow enough for the test to mean
+//     something.
+//
+// It fails when an insert is lost during 1 or 2.
 //
 // It needs an empty database and refuses one that already has an audit_events table. Run it with
 // scripts/audit-volume.sh, which starts a throwaway Postgres.
@@ -27,6 +32,9 @@ import (
 
 const tenant = "volume"
 
+// comparison is the step that deletes the way the gateway did before it pruned in portions.
+const comparison = "Backlog, one `DELETE`"
+
 type config struct {
 	url         string
 	hours       int // retention window
@@ -45,8 +53,8 @@ func (c config) validate() error {
 		return errors.New("set --url or AUDIT_VOLUME_POSTGRES_URL")
 	case c.hours < 2 || c.rate < 1 || c.loadRate < 1 || c.players < 1 || c.prunes < 1 || c.quiet <= 0:
 		return errors.New("--hours must be at least 2; --rate, --load-rate, --players, --prunes and --quiet must be positive")
-	case c.backlog < 0 || c.backlog > 0.9:
-		return errors.New("--backlog must be between 0 and 0.9")
+	case c.backlog < 0 || c.backlog > 0.45:
+		return errors.New("--backlog must be between 0 and 0.45, because two backlogs are deleted")
 	}
 	return nil
 }
@@ -55,14 +63,14 @@ func main() {
 	var c config
 	var out string
 	flag.StringVar(&c.url, "url", os.Getenv("AUDIT_VOLUME_POSTGRES_URL"), "Postgres URL of an empty, throwaway database")
-	flag.IntVar(&c.hours, "hours", 720, "retention window to fill, in hours")
+	flag.IntVar(&c.hours, "hours", 72, "retention window to fill, in hours")
 	flag.IntVar(&c.rate, "rate", 100, "calls per second the window was written at")
 	flag.IntVar(&c.loadRate, "load-rate", 100, "inserts per second while measuring")
 	flag.IntVar(&c.players, "players", 2000, "distinct players")
-	flag.IntVar(&c.prunes, "prunes", 3, "hourly prunes to measure")
+	flag.IntVar(&c.prunes, "prunes", 2, "hourly prunes to measure")
 	flag.Float64Var(&c.backlog, "backlog", 0.2, "share of the table the backlog prune deletes (0 skips it)")
-	flag.DurationVar(&c.quiet, "quiet", time.Minute, "how long to load with no maintenance running")
-	flag.StringVar(&c.maintenance, "maintenance-work-mem", "1GB", "maintenance_work_mem while building the indexes")
+	flag.DurationVar(&c.quiet, "quiet", 30*time.Second, "how long to load with no maintenance running")
+	flag.StringVar(&c.maintenance, "maintenance-work-mem", "256MB", "maintenance_work_mem while building the indexes")
 	flag.StringVar(&out, "out", "", "also write the report to this file")
 	flag.Parse()
 
@@ -74,12 +82,13 @@ func main() {
 	text := r.markdown()
 	fmt.Print(text)
 	if out != "" {
-		if err := os.WriteFile(out, []byte(text), 0o600); err != nil {
+		if err := os.WriteFile(out, []byte(text), 0o644); err != nil { //nolint:gosec // the CI runner reads what the container wrote
 			fmt.Fprintln(os.Stderr, "auditvolume:", err)
 			os.Exit(1)
 		}
 	}
-	if r.lost > 0 {
+	if n := r.lostByGateway(); n > 0 {
+		fmt.Fprintf(os.Stderr, "auditvolume: %d inserts were lost during the gateway's prunes\n", n)
 		os.Exit(1)
 	}
 }
@@ -127,11 +136,14 @@ func run(ctx context.Context, c config) (report, error) {
 		return r, err
 	}
 
-	// The load has its own store, so only its failed inserts count as lost.
-	writer := pgstore.New(db)
 	load := newLoad()
-	writer.OnError = load.fail
-	load.start(ctx, writer, c)
+	load.start(ctx, func(onError func(error)) interface {
+		Record(context.Context, audit.Event)
+	} {
+		w := pgstore.New(db)
+		w.OnError = onError
+		return w
+	}, c)
 	defer load.stop()
 
 	logf("baseline: %s of inserts with nothing else running", c.quiet)
@@ -142,20 +154,28 @@ func run(ctx context.Context, c config) (report, error) {
 		return r, err
 	}
 
+	step := func(name string, hour int, del func(context.Context, time.Time) (int64, error)) error {
+		s, err := prune(ctx, db, load, start.Add(time.Duration(hour)*time.Hour), name, del)
+		r.steps = append(r.steps, s)
+		return err
+	}
 	for i := 1; i <= c.prunes; i++ {
-		s, err := prune(ctx, db, store, load, start.Add(time.Duration(i)*time.Hour), fmt.Sprintf("Hourly %d", i))
-		if err != nil {
+		if err := step(fmt.Sprintf("Hourly %d", i), i, store.Prune); err != nil {
 			return r, err
 		}
-		r.steps = append(r.steps, s)
 	}
 	if c.backlog > 0 {
-		n := c.prunes + max(1, int(float64(c.hours)*c.backlog))
-		s, err := prune(ctx, db, store, load, start.Add(time.Duration(n)*time.Hour), "Backlog")
-		if err != nil {
+		n := max(1, int(float64(c.hours)*c.backlog))
+		if err := step("Backlog", c.prunes+n, store.Prune); err != nil {
 			return r, err
 		}
-		r.steps = append(r.steps, s)
+		oneDelete := func(ctx context.Context, before time.Time) (int64, error) {
+			tag, err := db.Exec(ctx, `DELETE FROM audit_events WHERE time < $1`, before)
+			return tag.RowsAffected(), err
+		}
+		if err := step(comparison, c.prunes+2*n, oneDelete); err != nil {
+			return r, err
+		}
 	}
 	load.stop()
 	r.inserted, r.lost = load.count()
@@ -228,15 +248,22 @@ func seed(ctx context.Context, c config, start time.Time, hours int) error {
 		return err
 	}
 	logf("first vacuum")
-	_, err = db.Exec(ctx, `VACUUM (ANALYZE) audit_events`)
+	if _, err := db.Exec(ctx, `VACUUM (ANALYZE) audit_events`); err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `CHECKPOINT`)
 	return err
 }
 
-// prune runs the gateway's DELETE, then a vacuum throttled like autovacuum, under load.
-func prune(ctx context.Context, db *pgxpool.Pool, store *pgstore.Store, load *load, before time.Time, name string) (step, error) {
+// prune runs del, then a vacuum throttled like autovacuum, under load. It starts from a checkpoint,
+// so the step before it leaves no writes behind.
+func prune(ctx context.Context, db *pgxpool.Pool, load *load, before time.Time, name string, del func(context.Context, time.Time) (int64, error)) (step, error) {
 	s := step{name: name}
+	if _, err := db.Exec(ctx, `CHECKPOINT`); err != nil {
+		return s, err
+	}
 	from := time.Now()
-	n, err := store.Prune(ctx, before)
+	n, err := del(ctx, before)
 	if err != nil {
 		return s, err
 	}
