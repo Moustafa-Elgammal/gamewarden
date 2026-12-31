@@ -80,6 +80,25 @@ expect "$(api lee DELETE "/api/games/city/agents/$AGENT?player=bob")" '403 '
 expect "$(api ada DELETE "/api/games/city/agents/$AGENT?player=bob")" '204 '
 expect "$(api lee GET '/api/games/city/read/agents?player=bob')" '"grants":[]'
 
+echo "==> lee drafts a change, ada publishes it and rolls it back"
+DOC=$(api lee GET /api/games/city/versions/1/file | sed 's/^200 //' | tr -d '\n')
+case $DOC in *'"per_day_amount": 300'*) ;; *) fail "no limit of 300 in: $DOC" ;; esac
+NEW=$(printf '%s' "$DOC" | sed 's/"per_day_amount": 300/"per_day_amount": 200/; s/\\/\\\\/g; s/"/\\"/g')
+CHANGE=$(api lee POST /api/games/city/changes "{\"title\":\"Lower limit\",\"base\":1,\"document\":\"$NEW\"}")
+expect "$CHANGE" '"state":"draft"'
+CHANGE=$(printf '%s' "$CHANGE" | sed 's/^201 {"id":"\([^"]*\)".*/\1/')
+expect "$(api lee POST "/api/games/city/changes/$CHANGE/publish" '{"rev":1}')" '403 '
+expect "$(api ada POST "/api/games/city/changes/$CHANGE/publish" '{"rev":1}')" '"version":2'
+expect "$(api lee GET /api/games/city/read/tools)" '"per_day_amount":200'
+expect "$(api ada POST /api/games/city/versions/1/activate)" '204 '
+expect "$(api lee GET /api/games/city/read/tools)" '"per_day_amount":300'
+
+echo "==> lee stops a tool and starts it again"
+expect "$(api lee PUT /api/games/city/switches '{"tool":"sell_resource","reason":"price bug","stop":true}')" '204 '
+expect "$(api lee GET /api/games/city/read/switches)" '"tool":"sell_resource"'
+expect "$(api lee PUT /api/games/city/switches '{"tool":"sell_resource","stop":false}')" '204 '
+expect "$(api lee GET /api/games/city/read/switches)" '"switches":[]'
+
 echo "==> a wrong admin key is reported, not hidden"
 api ada PUT /api/games/arena '{"name":"arena","url":"http://gateway-arena:8080","key_id":"admin-1","admin_key":"wrong"}' >/dev/null
 expect "$(api ada GET /api/games/arena/status)" '"state":"key_refused"'

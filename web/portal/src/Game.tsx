@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Activity } from './Activity';
-import { api, type Active, type Game, type Switch, type Tool, type Usage } from './api';
+import { api, type Active, type Game, type Live, type Switch, type Tool, type Usage } from './api';
+import { Changes, DraftPage, VersionPage } from './Changes';
 import { Connection } from './Games';
 import { Players } from './Players';
+import { describe, StartButton, StopDialog } from './Stop';
+import { limits, tiers } from './tool';
 import { count, link, Problem, Select, Table, useLoad } from './ui';
 
-const tabs = [['', 'Overview'], ['tools', 'Tools'], ['activity', 'Activity'], ['players', 'Players']] as const;
+const tabs = [['', 'Overview'], ['tools', 'Tools'], ['changes', 'Changes'], ['activity', 'Activity'], ['players', 'Players']] as const;
 
 export function GamePage({ id, tab, query }: { id: string; tab: string; query: string }) {
   const { data, error } = useLoad(() => api<{ games: Game[] }>('GET', '/games'));
   const game = data?.games.find((g) => g.id === id);
-  const current = tabs.find(([t]) => t === tab) ?? tabs[0];
+  const current = tabs.find(([t]) => t === (tab === 'draft' || tab === 'version' ? 'changes' : tab)) ?? tabs[0];
+  const can = (p: Game['permissions'][number]) => !!game?.permissions.includes(p);
+  const item = new URLSearchParams(query).get('id') ?? '';
   useEffect(() => { if (game) document.title = `${current[1]}, ${game.name}, Studio portal`; }, [game, current]);
   if (error) return <Problem text={error} />;
   if (!data) return null;
@@ -21,20 +26,18 @@ export function GamePage({ id, tab, query }: { id: string; tab: string; query: s
       <nav className="tabs" aria-label={game.name}>
         {tabs.map(([t, name]) => <a key={t} href={link(id, t)} aria-current={t === current[0] ? 'page' : undefined}>{name}</a>)}
       </nav>
-      {current[0] === '' && <Overview id={id} />}
-      {current[0] === 'tools' && <Tools id={id} />}
+      {current[0] === '' && <Overview id={id} canStop={can('tool.stop')} />}
+      {current[0] === 'tools' && <Tools id={id} canStop={can('tool.stop')} />}
+      {tab === 'changes' && <Changes game={game} />}
+      {tab === 'draft' && <DraftPage key={item} game={game} id={item} />}
+      {tab === 'version' && <VersionPage key={item} game={game} id={item} />}
       {current[0] === 'activity' && <Activity key={query} id={id} query={query} />}
-      {current[0] === 'players' && <Players id={id} canRevoke={game.permissions.includes('agent.revoke')} />}
+      {current[0] === 'players' && <Players id={id} canRevoke={can('agent.revoke')} canStop={can('tool.stop')} />}
     </>
   );
 }
 
-const describe = (s: Switch) =>
-  s.tool && s.player ? `${s.tool} is stopped for ${s.player}`
-    : s.tool ? `${s.tool} is stopped for everybody`
-      : s.player ? `All tools are stopped for ${s.player}` : 'All tools are stopped for everybody';
-
-function Overview({ id }: { id: string }) {
+function Overview({ id, canStop }: { id: string; canStop: boolean }) {
   // Each part loads on its own, so one that fails does not hide the others.
   const switches = useLoad(() => api<{ switches: Switch[] }>('GET', `/games/${id}/read/switches`), 30);
   const usage = useLoad(() => api<{ tools: Usage[] }>('GET', `/games/${id}/read/usage?hours=1`), 30);
@@ -49,7 +52,7 @@ function Overview({ id }: { id: string }) {
       {stopped.length > 0 && (
         <section>
           <h2>Stopped now</h2>
-          <ul>{stopped.map((s) => <li key={`${s.tool} ${s.player}`}>{describe(s)}</li>)}</ul>
+          <ul className="stopped">{stopped.map((s) => <li key={`${s.tool} ${s.player}`} className="row">{describe(s)} {canStop && <StartButton id={id} what={s} done={switches.reload} />}</li>)}</ul>
         </section>
       )}
       <h2>Last hour</h2>
@@ -72,21 +75,10 @@ function Overview({ id }: { id: string }) {
   );
 }
 
-const tiers: Record<string, string> = { read: 'Read only', safe: 'Safe', medium: 'Medium', sensitive: 'Sensitive' };
-
-function limits(t: Tool) {
-  const c = t.caps ?? {};
-  return [
-    t.confirm && 'Player confirms each call',
-    c.cooldown_seconds && `Every ${count(c.cooldown_seconds)} s`,
-    c.per_day_calls && `${count(c.per_day_calls)} calls a day`,
-    c.per_day_amount && `${count(c.per_day_amount)} ${c.amount_param ?? ''} a day`,
-  ].filter(Boolean) as string[];
-}
-
-function Tools({ id }: { id: string }) {
+function Tools({ id, canStop }: { id: string; canStop: boolean }) {
+  const [stop, setStop] = useState<{ tool?: string }>();
   const [hours, setHours] = useState('1');
-  const tools = useLoad(() => api<{ manifest: { tools: Tool[] } }>('GET', `/games/${id}/read/tools`));
+  const tools = useLoad(() => api<Live>('GET', `/games/${id}/read/tools`));
   const switches = useLoad(() => api<{ switches: Switch[] }>('GET', `/games/${id}/read/switches`), 30);
   const state = (tool: string) => {
     if (!switches.data) return switches.error ? 'Unknown' : '…';
@@ -98,20 +90,24 @@ function Tools({ id }: { id: string }) {
     <>
       <div className="filters">
         <Select label="Count calls of the last" value={hours} set={setHours} options={[['1', 'Hour'], ['6', '6 hours'], ['24', '24 hours']]} />
+        {canStop && <button className="danger" onClick={() => setStop({})}>Stop every tool</button>}
       </div>
       <Problem text={tools.error || switches.error} />
-      {tools.data && <ToolTable key={hours} id={id} hours={hours} tools={tools.data.manifest.tools} state={state} />}
+      {tools.data && <ToolTable key={hours} id={id} hours={hours} tools={tools.data.manifest.tools} state={state} switches={switches.data?.switches} reload={switches.reload} stop={canStop ? (tool) => setStop({ tool }) : undefined} />}
+      {stop && <StopDialog id={id} tool={stop.tool} close={() => setStop(undefined)} done={() => { setStop(undefined); void switches.reload(); }} />}
     </>
   );
 }
 
-function ToolTable({ id, hours, tools, state }: { id: string; hours: string; tools: Tool[]; state: (tool: string) => string }) {
+function ToolTable({ id, hours, tools, state, switches, reload, stop }: {
+  id: string; hours: string; tools: Tool[]; state: (tool: string) => string; switches?: Switch[]; reload: () => Promise<void>; stop?: (tool: string) => void;
+}) {
   const usage = useLoad(() => api<{ tools: Usage[] }>('GET', `/games/${id}/read/usage?hours=${hours}`));
   const none = { ok: 0, denied: 0, error: 0, players: 0 };
   return (
     <>
       <Problem text={usage.error} />
-      <Table label="Tools" head={['Tool', 'State', 'Risk', 'Limits', 'Successful', 'Refused', 'Failed', 'Players']}>
+      <Table label="Tools" head={['Tool', 'State', 'Risk', 'Limits', 'Successful', 'Refused', 'Failed', 'Players', ...(stop ? ['Change'] : [])]}>
         {tools.map((t) => {
           const u = usage.data && (usage.data.tools.find((x) => x.tool === t.name) ?? none);
           const s = state(t.name);
@@ -122,6 +118,13 @@ function ToolTable({ id, hours, tools, state }: { id: string; hours: string; too
               <td>{tiers[t.tier] ?? t.tier}</td>
               <td>{limits(t).map((l) => <div key={l}>{l}</div>)}</td>
               {(['ok', 'denied', 'error', 'players'] as const).map((k) => <td key={k} className="num">{u ? count(u[k]) : usage.error ? '?' : '…'}</td>)}
+              {stop && (
+                <td>
+                  {switches?.some((x) => x.tool === t.name && !x.player)
+                    ? <StartButton id={id} what={{ tool: t.name }} done={reload} />
+                    : <button className="quiet" aria-label={`Stop ${t.name}`} onClick={() => stop(t.name)}>Stop</button>}
+                </td>
+              )}
             </tr>
           );
         })}

@@ -45,7 +45,7 @@ func NewGateways(v *Vault, now func() time.Time) *Gateways {
 }
 
 // Call signs one request with the game's admin key in the name of actor and returns the answer.
-func (g *Gateways) Call(ctx context.Context, game Game, actor, method, path string, body []byte) (int, []byte, error) {
+func (g *Gateways) Call(ctx context.Context, game Game, actor, method, path, contentType string, body []byte) (int, []byte, error) {
 	key, err := g.vault.Open(game.ID, game.SealedKey)
 	if err != nil {
 		return 0, nil, err
@@ -55,7 +55,7 @@ func (g *Gateways) Call(ctx context.Context, game Game, actor, method, path stri
 		return 0, nil, err
 	}
 	if len(body) > 0 {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	agentsig.Sign(req, game.KeyID, key, actor, NewToken()[:32], body, g.now())
 	res, err := g.hc.Do(req) //nolint:gosec // the address is set by a portal admin and checked by CheckGatewayURL
@@ -80,7 +80,7 @@ type Status struct {
 func (g *Gateways) Check(ctx context.Context, game Game, actor string) (Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	code, body, err := g.Call(ctx, game, actor, http.MethodGet, "/v1/studio/manifest", nil)
+	code, body, err := g.Call(ctx, game, actor, http.MethodGet, "/v1/studio/manifest", "", nil)
 	var got struct {
 		Version json.RawMessage `json:"version"`
 	}

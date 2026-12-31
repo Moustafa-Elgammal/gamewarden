@@ -4,6 +4,7 @@ package pgstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,6 +51,25 @@ CREATE TABLE IF NOT EXISTS portal_games (
   sealed_key bytea NOT NULL,
   created_at timestamptz NOT NULL
 );
+ALTER TABLE portal_games ADD COLUMN IF NOT EXISTS approval boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS portal_changes (
+  id         text PRIMARY KEY,
+  game       text NOT NULL REFERENCES portal_games (id) ON DELETE CASCADE,
+  title      text NOT NULL,
+  state      text NOT NULL,
+  rev        integer NOT NULL,
+  doc        bytea NOT NULL,
+  sha        text NOT NULL,
+  tools      integer NOT NULL,
+  base       bigint NOT NULL,
+  editors    text[] NOT NULL,
+  author     text NOT NULL,
+  updated_by text NOT NULL,
+  version    bigint NOT NULL,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS portal_changes_game ON portal_changes (game, updated_at DESC);
 CREATE TABLE IF NOT EXISTS portal_log (
   id       bigserial PRIMARY KEY,
   time     timestamptz NOT NULL,
@@ -61,19 +81,25 @@ CREATE TABLE IF NOT EXISTS portal_log (
 );`
 
 const (
-	staffCols = `id, issuer, subject, login, access, disabled, created_at`
-	gameCols  = `id, name, url, key_id, sealed_key, created_at`
+	staffCols  = `id, issuer, subject, login, access, disabled, created_at`
+	gameCols   = `id, name, url, key_id, sealed_key, approval, created_at`
+	changeCols = `id, game, title, state, rev, %s, sha, tools, base, editors, author, updated_by, version, created_at, updated_at`
 	// isAdmin selects active admins of the whole portal.
 	isAdmin = `NOT disabled AND access->>'*' = 'admin'`
 )
 
 // Store implements portal.Store.
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool      *pgxpool.Pool
+	exclusive chan struct{} // see Exclusive
+}
 
 var _ portal.Store = (*Store)(nil)
 
 // New returns a Store on pool.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+func New(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool, exclusive: make(chan struct{}, max(1, pool.Config().MaxConns/2))}
+}
 
 // locked runs fn in a transaction that holds the staff lock.
 func (s *Store) locked(ctx context.Context, fn func(pgx.Tx) error) error {
@@ -216,8 +242,8 @@ func (s *Store) DeleteSession(ctx context.Context, hash string) error {
 
 // CreateGame implements portal.Store.
 func (s *Store) CreateGame(ctx context.Context, g portal.Game) error {
-	err := changed(s.pool.Exec(ctx, `INSERT INTO portal_games (`+gameCols+`) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
-		g.ID, g.Name, g.URL, g.KeyID, g.SealedKey, g.CreatedAt))
+	err := changed(s.pool.Exec(ctx, `INSERT INTO portal_games (`+gameCols+`) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+		g.ID, g.Name, g.URL, g.KeyID, g.SealedKey, g.Approval, g.CreatedAt))
 	if errors.Is(err, portal.ErrNotFound) {
 		return portal.ErrExists
 	}
@@ -226,8 +252,8 @@ func (s *Store) CreateGame(ctx context.Context, g portal.Game) error {
 
 // UpdateGame implements portal.Store.
 func (s *Store) UpdateGame(ctx context.Context, g portal.Game) error {
-	return changed(s.pool.Exec(ctx, `UPDATE portal_games SET name = $2, url = $3, key_id = $4, sealed_key = $5 WHERE id = $1`,
-		g.ID, g.Name, g.URL, g.KeyID, g.SealedKey))
+	return changed(s.pool.Exec(ctx, `UPDATE portal_games SET name = $2, url = $3, key_id = $4, sealed_key = $5, approval = $6 WHERE id = $1`,
+		g.ID, g.Name, g.URL, g.KeyID, g.SealedKey, g.Approval))
 }
 
 // DeleteGame implements portal.Store.
@@ -247,7 +273,7 @@ func (s *Store) DeleteGame(ctx context.Context, id string) error {
 
 func scanGame(row pgx.Row) (portal.Game, error) {
 	var g portal.Game
-	err := row.Scan(&g.ID, &g.Name, &g.URL, &g.KeyID, &g.SealedKey, &g.CreatedAt)
+	err := row.Scan(&g.ID, &g.Name, &g.URL, &g.KeyID, &g.SealedKey, &g.Approval, &g.CreatedAt)
 	return g, notFound(err)
 }
 
@@ -263,6 +289,71 @@ func (s *Store) ListGames(ctx context.Context) ([]portal.Game, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (portal.Game, error) { return scanGame(r) })
+}
+
+func columns(doc string) string { return fmt.Sprintf(changeCols, doc) }
+
+func scanChange(row pgx.Row) (portal.Change, error) {
+	var c portal.Change
+	err := row.Scan(&c.ID, &c.Game, &c.Title, &c.State, &c.Rev, &c.Doc, &c.SHA, &c.Tools, &c.Base, &c.Editors,
+		&c.Author, &c.UpdatedBy, &c.Version, &c.CreatedAt, &c.UpdatedAt)
+	return c, notFound(err)
+}
+
+// CreateChange implements portal.Store.
+func (s *Store) CreateChange(ctx context.Context, c portal.Change) error {
+	return changed(s.pool.Exec(ctx, `INSERT INTO portal_changes (`+columns("doc")+`)
+		SELECT $1, id, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15 FROM portal_games WHERE id = $2 FOR KEY SHARE`,
+		c.ID, c.Game, c.Title, c.State, c.Rev, c.Doc, c.SHA, c.Tools, c.Base, c.Editors, c.Author, c.UpdatedBy, c.Version, c.CreatedAt, c.UpdatedAt))
+}
+
+// Change implements portal.Store.
+func (s *Store) Change(ctx context.Context, game, id string) (portal.Change, error) {
+	return scanChange(s.pool.QueryRow(ctx, `SELECT `+columns("doc")+` FROM portal_changes WHERE game = $1 AND id = $2`, game, id))
+}
+
+// ListChanges implements portal.Store.
+func (s *Store) ListChanges(ctx context.Context, game string, limit int) ([]portal.Change, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+columns("NULL::bytea")+` FROM portal_changes WHERE game = $1 ORDER BY updated_at DESC, id LIMIT $2`, game, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (portal.Change, error) { return scanChange(r) })
+}
+
+// UpdateChange implements portal.Store.
+func (s *Store) UpdateChange(ctx context.Context, c portal.Change) error {
+	err := changed(s.pool.Exec(ctx, `UPDATE portal_changes SET title = $4, state = $5, rev = rev + 1, doc = $6, sha = $7, tools = $8,
+		base = $9, editors = $10, updated_by = $11, version = $12, updated_at = $13 WHERE game = $1 AND id = $2 AND rev = $3 AND state = 'draft'`,
+		c.Game, c.ID, c.Rev, c.Title, c.State, c.Doc, c.SHA, c.Tools, c.Base, c.Editors, c.UpdatedBy, c.Version, c.UpdatedAt))
+	if errors.Is(err, portal.ErrNotFound) {
+		if _, err := s.Change(ctx, c.Game, c.ID); err != nil {
+			return err
+		}
+		return portal.ErrStale
+	}
+	return err
+}
+
+// Exclusive implements portal.Store. The lock belongs to a transaction, so it ends with the
+// connection when a replica dies. Each call keeps one connection while fn needs others, so at most
+// half of the pool may wait here.
+func (s *Store) Exclusive(ctx context.Context, game string, fn func(context.Context) error) error {
+	select {
+	case s.exclusive <- struct{}{}:
+		defer func() { <-s.exclusive }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() // it only held the lock
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('portal publish ' || $1, 0))`, game); err != nil {
+		return err
+	}
+	return fn(ctx)
 }
 
 // AppendLog implements portal.Store.

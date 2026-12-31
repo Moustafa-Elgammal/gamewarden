@@ -1,0 +1,370 @@
+package portal
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// maxDocument is the largest manifest a gateway takes. In a JSON string it can grow, so the
+// request may be larger.
+const (
+	maxDocument     = 1 << 20
+	maxDocumentBody = 3 * maxDocument
+	maxTitle        = 100
+	maxChanges      = 100
+)
+
+// ---- stop and start
+
+// setSwitch stops or starts a tool, a player or the whole game. It never waits for approval.
+func (s *server) setSwitch(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	var in struct {
+		Tool   string `json:"tool"`
+		Player string `json:"player"`
+		Reason string `json:"reason"`
+		Stop   *bool  `json:"stop"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Stop == nil { // an empty body must not stop or start the whole game
+		invalid(w, "stop: true or false")
+		return
+	}
+	body, _ := json.Marshal(map[string]string{"tool": in.Tool, "player": in.Player, "reason": in.Reason})
+	method, action := http.MethodDelete, "tool.start"
+	if *in.Stop {
+		method, action = http.MethodPut, "tool.stop"
+	}
+	if _, ok := s.send(w, r, who, g, method, switchesPath, "application/json", body); !ok {
+		return
+	}
+	target := "every tool"
+	if in.Tool != "" {
+		target = "tool " + in.Tool
+	}
+	if in.Player != "" {
+		target += " for player " + in.Player
+	}
+	if in.Reason != "" {
+		target += ": " + in.Reason
+	}
+	s.record(r.Context(), who, action, g.ID, target)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- versions
+
+func versionPath(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id, err := strconv.ParseInt(r.PathValue("version"), 10, 64)
+	if err != nil || id < 1 {
+		fail(w, http.StatusNotFound, "not_found")
+		return "", false
+	}
+	return manifestPath + "/versions/" + strconv.FormatInt(id, 10), true
+}
+
+func (s *server) readVersion(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	path, ok := versionPath(w, r)
+	if !ok {
+		return
+	}
+	if body, ok := s.ask(w, r, who, g, http.MethodGet, path); ok {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body) //nolint:gosec // JSON from the game's gateway, served as JSON with nosniff
+	}
+}
+
+// versionFile is a version's manifest as a file that can be edited and uploaded again.
+func (s *server) versionFile(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	path, ok := versionPath(w, r)
+	if !ok {
+		return
+	}
+	body, ok := s.ask(w, r, who, g, http.MethodGet, path)
+	if !ok {
+		return
+	}
+	var got struct {
+		Manifest json.RawMessage `json:"manifest"`
+	}
+	var out bytes.Buffer
+	if json.Unmarshal(body, &got) != nil || json.Indent(&out, got.Manifest, "", "  ") != nil {
+		fail(w, http.StatusBadGateway, "gateway_error")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+g.ID+"-tools-v"+r.PathValue("version")+`.json"`)
+	_, _ = w.Write(out.Bytes()) //nolint:gosec // a download with nosniff, never rendered
+}
+
+// rollBack makes an older version live again. Every version a gateway holds has been live before,
+// so this does not wait for a second person either.
+func (s *server) rollBack(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	path, ok := versionPath(w, r)
+	if !ok {
+		return
+	}
+	err := s.Store.Exclusive(r.Context(), g.ID, func(context.Context) error {
+		if _, ok := s.ask(w, r, who, g, http.MethodPost, path+"/activate"); ok {
+			s.record(r.Context(), who, "tools.rollback", g.ID, "version "+r.PathValue("version"))
+			w.WriteHeader(http.StatusNoContent)
+		}
+		return nil
+	})
+	if err != nil {
+		s.storeErr(w, err)
+	}
+}
+
+type liveVersion struct {
+	ID  int64  `json:"id"`
+	SHA string `json:"sha256"`
+}
+
+// live asks the gateway which version is active.
+func (s *server) live(w http.ResponseWriter, r *http.Request, who Staff, g Game) (liveVersion, bool) {
+	body, ok := s.ask(w, r, who, g, http.MethodGet, manifestPath)
+	if !ok {
+		return liveVersion{}, false
+	}
+	var got struct {
+		Version liveVersion `json:"version"`
+	}
+	if json.Unmarshal(body, &got) != nil || got.Version.ID == 0 {
+		fail(w, http.StatusBadGateway, "gateway_error")
+		return liveVersion{}, false
+	}
+	return got.Version, true
+}
+
+// ---- changes
+
+type changeView struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	State     string    `json:"state"`
+	Rev       int       `json:"rev"`
+	Tools     int       `json:"tools"`
+	Base      int64     `json:"base"`
+	Author    string    `json:"author"`
+	UpdatedBy string    `json:"updated_by"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int64     `json:"version,omitempty"`
+	// Publish says whether this person may publish it: yes, or why not (forbidden, second_person).
+	Publish  string          `json:"publish,omitempty"`
+	Manifest json.RawMessage `json:"manifest,omitempty"`
+}
+
+// mayPublish is empty when who may publish c, or the reason they may not.
+func mayPublish(c Change, who Staff, g Game) string {
+	switch {
+	case !who.Access.Can(PermPublish, g.ID):
+		return "forbidden"
+	case g.Approval && slices.Contains(c.Editors, who.ID):
+		return "second_person"
+	}
+	return ""
+}
+
+func viewChange(c Change, who Staff, g Game) changeView {
+	v := changeView{ID: c.ID, Title: c.Title, State: c.State, Rev: c.Rev, Tools: c.Tools, Base: c.Base, Author: c.Author,
+		UpdatedBy: c.UpdatedBy, UpdatedAt: c.UpdatedAt, Version: c.Version, Manifest: c.Doc}
+	if c.State == Draft {
+		if v.Publish = mayPublish(c, who, g); v.Publish == "" {
+			v.Publish = "yes"
+		}
+	}
+	return v
+}
+
+func (s *server) listChanges(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	all, err := s.Store.ListChanges(r.Context(), g.ID, maxChanges)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	out := []changeView{}
+	for _, c := range all {
+		out = append(out, viewChange(c, who, g))
+	}
+	reply(w, http.StatusOK, map[string]any{"changes": out})
+}
+
+func (s *server) readChange(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	c, err := s.Store.Change(r.Context(), g.ID, r.PathValue("change"))
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	reply(w, http.StatusOK, viewChange(c, who, g))
+}
+
+type changeInput struct {
+	Title    string `json:"title"`
+	Document string `json:"document"` // the whole manifest
+	Format   string `json:"format"`   // json (default) or yaml
+	Base     int64  `json:"base"`     // the version the person compared it with
+	Rev      int    `json:"rev"`      // the revision the person has seen
+}
+
+// readInput decodes a change and has the gateway check its manifest, so a draft is always
+// something that gateway accepts. It answers for every failure.
+func (s *server) readInput(w http.ResponseWriter, r *http.Request, who Staff, g Game) (in changeInput, checked Change, ok bool) {
+	if !decodeUpTo(w, r, &in, maxDocumentBody) {
+		return in, checked, false
+	}
+	in.Title = strings.TrimSpace(in.Title)
+	contentType, known := map[string]string{"": "application/json", "json": "application/json", "yaml": "application/yaml"}[in.Format]
+	switch {
+	case in.Title == "" || len(in.Title) > maxTitle || strings.ContainsFunc(in.Title, unicode.IsControl):
+		invalid(w, "title: 1 to 100 characters")
+		return in, checked, false
+	case !known:
+		invalid(w, "format: json or yaml")
+		return in, checked, false
+	case in.Document == "" || len(in.Document) > maxDocument:
+		invalid(w, "document: a manifest of at most 1 MiB")
+		return in, checked, false
+	case in.Base < 1:
+		invalid(w, "base: the version it was compared with")
+		return in, checked, false
+	}
+	body, ok := s.send(w, r, who, g, http.MethodPost, manifestPath+"/validate", contentType, []byte(in.Document))
+	if !ok {
+		return in, checked, false
+	}
+	var got struct {
+		Tools    int             `json:"tools"`
+		SHA      string          `json:"sha256"`
+		Manifest json.RawMessage `json:"manifest"`
+	}
+	if json.Unmarshal(body, &got) != nil || got.SHA == "" || len(got.Manifest) == 0 {
+		fail(w, http.StatusBadGateway, "gateway_error")
+		return in, checked, false
+	}
+	return in, Change{Doc: got.Manifest, SHA: got.SHA, Tools: got.Tools}, true
+}
+
+func (s *server) createChange(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	in, c, ok := s.readInput(w, r, who, g)
+	if !ok {
+		return
+	}
+	now := s.Now()
+	c.ID, c.Game, c.Title, c.State, c.Rev, c.Base = NewToken()[:16], g.ID, in.Title, Draft, 1, in.Base
+	c.Editors, c.Author, c.UpdatedBy, c.CreatedAt, c.UpdatedAt = []string{who.ID}, who.Login, who.Login, now, now
+	if err := s.Store.CreateChange(r.Context(), c); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.record(r.Context(), who, "draft.create", g.ID, c.Title)
+	reply(w, http.StatusCreated, viewChange(c, who, g))
+}
+
+func (s *server) updateChange(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	in, next, ok := s.readInput(w, r, who, g)
+	if !ok {
+		return
+	}
+	c, err := s.Store.Change(r.Context(), g.ID, r.PathValue("change"))
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	c.Rev, c.Title, c.Base, c.Doc, c.SHA, c.Tools = in.Rev, in.Title, in.Base, next.Doc, next.SHA, next.Tools
+	if !slices.Contains(c.Editors, who.ID) {
+		c.Editors = append(c.Editors, who.ID)
+	}
+	c.UpdatedBy, c.UpdatedAt = who.Login, s.Now()
+	if err := s.Store.UpdateChange(r.Context(), c); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	c.Rev++
+	s.record(r.Context(), who, "draft.update", g.ID, c.Title)
+	reply(w, http.StatusOK, viewChange(c, who, g))
+}
+
+func (s *server) discardChange(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	c, err := s.Store.Change(r.Context(), g.ID, r.PathValue("change"))
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	c.State, c.UpdatedBy, c.UpdatedAt = Discarded, who.Login, s.Now()
+	if err := s.Store.UpdateChange(r.Context(), c); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.record(r.Context(), who, "draft.discard", g.ID, c.Title)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// publishChange uploads a draft to the gateway. It publishes exactly what the person looked at: the
+// revision they name, over the version they compared it with.
+func (s *server) publishChange(w http.ResponseWriter, r *http.Request, who Staff, g Game) {
+	var in struct {
+		Rev int `json:"rev"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	err := s.Store.Exclusive(r.Context(), g.ID, func(ctx context.Context) error {
+		// Read again under the lock: approval, the draft and the game's key may have changed.
+		g, err := s.Store.Game(ctx, g.ID)
+		if err != nil {
+			return err
+		}
+		c, err := s.Store.Change(ctx, g.ID, r.PathValue("change"))
+		if err != nil {
+			return err
+		}
+		if c.State != Draft || c.Rev != in.Rev {
+			return ErrStale
+		}
+		if why := mayPublish(c, who, g); why != "" {
+			fail(w, http.StatusForbidden, why)
+			return nil
+		}
+		now, ok := s.live(w, r, who, g)
+		if !ok {
+			return nil
+		}
+		// The same content is live already when an earlier try reached the gateway but its answer
+		// got lost. Then only the draft's state is missing.
+		if now.SHA != c.SHA {
+			if now.ID != c.Base {
+				reply(w, http.StatusConflict, map[string]any{"error": "live_changed", "live": now.ID})
+				return nil
+			}
+			body, ok := s.send(w, r, who, g, http.MethodPut, manifestPath, "application/json", c.Doc)
+			if !ok {
+				return nil
+			}
+			if json.Unmarshal(body, &now) != nil || now.ID == 0 {
+				fail(w, http.StatusBadGateway, "gateway_error")
+				return nil
+			}
+		}
+		s.record(ctx, who, "tools.publish", g.ID, c.Title+", version "+strconv.FormatInt(now.ID, 10)+", by "+c.Author)
+		c.State, c.Version, c.UpdatedBy, c.UpdatedAt = Published, now.ID, who.Login, s.Now()
+		if err := s.Store.UpdateChange(ctx, c); err != nil && !errors.Is(err, ErrStale) {
+			return err
+		}
+		c.Rev++
+		reply(w, http.StatusOK, viewChange(c, who, g))
+		return nil
+	})
+	if err != nil {
+		s.storeErr(w, err)
+	}
+}

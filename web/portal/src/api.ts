@@ -3,14 +3,25 @@ export type Permission =
   | 'games.manage' | 'staff.manage' | 'log.view';
 export type Access = Record<string, string>;
 export interface Session { id: string; login: string; permissions: Permission[] }
-export interface Game { id: string; name: string; permissions: Permission[]; url?: string; key_id?: string }
+export interface Game { id: string; name: string; permissions: Permission[]; approval: boolean; url?: string; key_id?: string }
 export interface Status { state: 'ok' | 'unreachable' | 'key_refused' | 'unexpected'; manifest_version?: { id: number; tools: number } }
 export interface Staff { id: string; login: string; access: Access; disabled: boolean; created_at: string }
 export interface Entry { id: number; time: string; login: string; action: string; game?: string; detail?: string }
 
+export interface Param { type: string; enum?: string[]; min?: number; max?: number; optional?: boolean }
 export interface Tool {
   name: string; description: string; tier: string; confirm?: boolean; backend?: string;
   caps?: { per_day_calls?: number; per_day_amount?: number; amount_param?: string; cooldown_seconds?: number };
+  http: { method: string; url: string };
+  params?: Record<string, Param>;
+}
+export interface Manifest { version: number; game?: string; tools: Tool[] }
+export interface Version { id: number; actor: string; created_at: string; tools: number; active: boolean }
+export interface Live { version: Version; manifest: Manifest }
+export interface Change {
+  id: string; title: string; state: 'draft' | 'published' | 'discarded'; rev: number; tools: number; base: number;
+  author: string; updated_by: string; updated_at: string; version?: number;
+  publish?: 'yes' | 'forbidden' | 'second_person'; manifest?: Manifest;
 }
 export interface Switch { tool?: string; player?: string }
 export interface Usage { tool: string; ok: number; denied: number; error: number; players: number }
@@ -28,6 +39,9 @@ const messages: Record<string, string> = {
   not_found: 'This no longer exists. Reload the page.',
   exists: 'That id is taken. Choose another one.',
   last_admin: 'This is the last admin. Make somebody else an admin of all games first.',
+  changed_meanwhile: 'Somebody else changed this draft meanwhile. Reload the page to see it.',
+  live_changed: 'Another version went live meanwhile. Reload the page and compare again.',
+  second_person: 'This game needs a second person to publish. Ask somebody who did not edit this draft.',
   gateway_unreachable: 'The game’s gateway does not answer.',
   gateway_key_refused: 'The gateway refuses the admin key. An admin can enter the current one under Games.',
   gateway_busy: 'The gateway could not answer in time. Try a shorter period, or try again in a moment.',

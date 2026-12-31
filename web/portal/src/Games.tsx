@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Game, type Status } from './api';
-import { Dialog, Field, link, Problem, useLoad } from './ui';
+import { Check, Dialog, Field, link, Problem, useLoad } from './ui';
 
 const states: Record<Status['state'], [string, string]> = {
   ok: ['good', 'Connected'],
@@ -29,8 +29,9 @@ function GameForm({ game, close, saved }: { game?: Game; close: () => void; save
   const [url, setUrl] = useState(game?.url ?? '');
   const [keyId, setKeyId] = useState(game?.key_id ?? 'admin-1');
   const [key, setKey] = useState('');
+  const [approval, setApproval] = useState(game?.approval ?? false);
   const run = async () => {
-    const body = { id, name, url, key_id: keyId, admin_key: key };
+    const body = { id, name, url, key_id: keyId, admin_key: key, approval };
     await (game ? api('PUT', `/games/${game.id}`, body) : api('POST', '/games', body));
     saved();
   };
@@ -42,6 +43,8 @@ function GameForm({ game, close, saved }: { game?: Game; close: () => void; save
       <Field label="Admin key id" value={keyId} set={setKeyId} required />
       <Field label="Admin key" type="password" value={key} set={setKey} required={!game}
         hint={game ? 'Leave empty to keep the current key.' : 'Stored encrypted. Nobody can read it back here.'} />
+      <Check label="A second person must publish changes" value={approval} set={setApproval} />
+      <small>Whoever edited a draft cannot publish it. Stopping a tool and rolling back never wait.</small>
     </Dialog>
   );
 }
