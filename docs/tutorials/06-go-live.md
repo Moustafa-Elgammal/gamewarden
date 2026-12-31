@@ -380,7 +380,8 @@ hourly.
 
 Something is wrong with one tool: it duplicates items, or an exploit is being tried. A kill switch
 stops it now, with no restart and without touching the manifest. It is signed with the admin key
-and works across every replica (the switches live in Redis):
+and works across every replica (the switches are in Redis, and recorded
+in Postgres so that they outlive it):
 
 ```bash
 admin --player ops-alice --expect 200 \

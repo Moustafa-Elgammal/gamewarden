@@ -1,3 +1,4 @@
+replicaCount: 1   # more need config.redisAddr
 existingSecret: gamewarden-credentials
 manifest: |
   version: 1

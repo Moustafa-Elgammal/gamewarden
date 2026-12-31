@@ -8,7 +8,8 @@ image:
 imagePullSecrets: []
 
 # More than one replica needs a shared Redis (policy) and Postgres (confirmations, auth,
-# manifests, audit). Without them each replica keeps its own limits and state.
+# manifests, audit, the record of kill switches). Without config.redisAddr the chart refuses more than one.
+# The chart cannot see whether existingSecret has postgres-url, so check that yourself.
 replicaCount: 2
 
 config:

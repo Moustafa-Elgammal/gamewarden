@@ -33,7 +33,9 @@ services:
       - go-build:/root/.cache/go-build
     entrypoint: ["sh", "scripts/licenses.sh"]
 
-  # Shared policy store (rate limits, caps, cooldowns, kill switches). Not published to the host.
+  # Shared policy store (rate limits, caps, cooldowns, kill switches). Not published to the host. It keeps
+  # nothing on disk: a restart starts limits and caps fresh. Kill switches come back from Postgres. A gateway
+  # with Redis and no Postgres needs a Redis with persistence, see docs/RUNBOOK.md, "Backup and retention".
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]

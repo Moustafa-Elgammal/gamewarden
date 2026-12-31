@@ -88,6 +88,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   `client_error`; the audit log keeps the code. **Change dashboards that select your client's own codes.**
 - One audit event that Postgres refuses no longer takes the rest of its batch with it (`--audit-queue`), and
   text that Postgres cannot hold is cleaned instead of refused.
+- A tool, player or game that staff switched off stays off when Redis loses its data. With `--postgres-url`
+  kill switches are recorded in the new table `kill_switches`, and existing ones are taken over at start.
+  **Turn switches off only when every replica is upgraded**: one that 0.5.1 turns off comes back on.
+  Without Postgres, Redis needs persistence and `noeviction`, see the
+  [runbook](docs/RUNBOOK.md#backup-and-retention).
+- The Helm chart refuses more than one replica without `config.redisAddr`. **An install that ran two replicas
+  without Redis has to set `config.redisAddr`, or `replicaCount: 1`, before the upgrade.**
 
 ### Fixed
 

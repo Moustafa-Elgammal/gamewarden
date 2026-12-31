@@ -201,6 +201,7 @@ they are untrusted. What the gateway does:
 | Oversized request body | Front door cap before any handler reads (1 MiB, 64 KiB for OAuth and studio, manifest upload its own), clean 413 | `internal/bodylimit` tests |
 | Many large requests from anybody | Headers up to 32 KiB. Bodies above 64 KiB take turns: eight at a time, and four manifests, only for a key id that exists | `TestLargeBodiesTakeTurns`, `TestLargeBodiesBeforeTheSignature`, `TestServerRefusesHugeHeaders` |
 | A small manifest that is huge once it is read | Limits on YAML aliases, nesting and values, one manifest at a time | `internal/manifest/hostile_test.go` |
+| A stopped tool that starts by itself | Kill switches are recorded in Postgres. When Redis loses them, calls wait until they are back | `TestSwitchesOutliveRedis`, `TestRecordDown` |
 | Staff who read too much | Their queries take turns and leave most database connections to players' calls. Reads leave room for the kill switch | `internal/audit/throttled_test.go`, `TestReadsLeaveRoomForChanges` |
 | An agent that hangs up to use one approval or one daily cap many times | A call that may have reached the game counts | `TestWhatCountsWhenTheGameFails` |
 | A pilot that must not act yet | `--max-scope coach` caps every grant at read only, at the consent page, token issue and call time | `internal/auth/maxscope_test.go`, `internal/mcpserver` |

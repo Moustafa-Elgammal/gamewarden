@@ -31,6 +31,7 @@ internal/manifeststore  versioned manifests: Store, Manager (upload, rollback, b
 internal/studiosig one verifier for studio and admin signed requests: key sets, rotation, replay cache
 internal/policy    Policy and Switchboard interfaces, in-memory store
 internal/policy/redisstore  shared Redis store (Lua scripts, atomic across replicas)
+internal/policy/pgswitch  the lasting record of kill switches in Postgres
 internal/policy/policytest  the contract every store must pass
 internal/connector Connector interface, level 0 REST connector, Mux (picks the connector by tool backend)
 internal/relay     WebSocket relay for client-authoritative games: Hub, tickets, handlers, Bus (Memory); redisbus and bustest below it

@@ -2,6 +2,8 @@ package policy
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
@@ -38,8 +40,67 @@ type Switchboard interface {
 	Switches(ctx context.Context) ([]Switch, error)
 }
 
+// SwitchRecord is the lasting record of switches, for a policy store that can lose them.
+type SwitchRecord interface {
+	// Update calls fn with the recorded switches and records what it returns. Of all replicas one Update
+	// runs at a time. When fn fails nothing is recorded.
+	Update(ctx context.Context, fn func(on []Switch) ([]Switch, error)) error
+	// Tenant is the game whose switches this records. Several games may share a store, each with a record of
+	// its own. Switches without a tenant (only the dev API can set them) are not recorded.
+	Tenant() string
+}
+
+// SwitchSyncer is a policy store that works with a SwitchRecord.
+type SwitchSyncer interface {
+	// RecordSwitches sets the record. Call it before the store is used.
+	RecordSwitches(r SwitchRecord)
+	// SyncSwitches brings the store and its record together. Call it before the first call is served and
+	// every few seconds after that.
+	SyncSwitches(ctx context.Context) error
+}
+
+// WithSwitch returns the list with s on or off.
+func WithSwitch(list []Switch, s Switch, on bool) []Switch {
+	out := slices.DeleteFunc(slices.Clone(list), func(x Switch) bool { return x == s })
+	if on {
+		out = append(out, s)
+	}
+	return out
+}
+
+// RecordSwitches makes r the lasting record of the switches: they survive a restart, and other processes
+// with the same record follow at their next SyncSwitches. Call it before the store is used.
+func (m *Memory) RecordSwitches(r SwitchRecord) { m.record = r }
+
+// SyncSwitches implements SwitchSyncer. The switches become those of the record.
+func (m *Memory) SyncSwitches(ctx context.Context) error {
+	if m.record == nil {
+		return nil
+	}
+	return m.record.Update(ctx, func(on []Switch) ([]Switch, error) {
+		m.setSwitches(on)
+		return on, nil
+	})
+}
+
+func (m *Memory) setSwitches(on []Switch) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	maps.DeleteFunc(m.switches, func(s Switch, _ bool) bool { return s.Tenant == m.record.Tenant() })
+	for _, s := range on {
+		m.switches[s] = true
+	}
+}
+
 // SetSwitch implements Switchboard.
-func (m *Memory) SetSwitch(_ context.Context, s Switch, on bool) error {
+func (m *Memory) SetSwitch(ctx context.Context, s Switch, on bool) error {
+	if m.record != nil && m.record.Tenant() == s.Tenant {
+		return m.record.Update(ctx, func(list []Switch) ([]Switch, error) {
+			list = WithSwitch(list, s, on)
+			m.setSwitches(list)
+			return list, nil
+		})
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if on {

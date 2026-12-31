@@ -20,7 +20,7 @@ cannot see your secrets, your databases or your identity provider.
 - **Redis is set** (`--redis-addr`). **Checked.** Without it each replica keeps its own limits,
   caps, kill switches and replay check, and loses them on restart.
 - **Redis has a password and TLS** (`GAMEWARDEN_REDIS_PASSWORD`, `--redis-tls`), and is on a private
-  network. **Checked** that TLS is on. Whoever can write to Redis can lift limits and kill switches.
+  network. **Checked** that TLS is on. Whoever can write to Redis can lift limits and kill switches. Set `maxmemory-policy noeviction`: a Redis that evicts keys lifts caps. The chart refuses several replicas without Redis.
   See [Redis with a password and TLS](../RUNBOOK.md#redis-with-a-password-and-tls).
 - **Postgres is set** (`GAMEWARDEN_POSTGRES_URL`), with TLS in the URL (`sslmode=require` or
   stricter). Without it, links, confirmations, manifest versions and the activity feed are lost on

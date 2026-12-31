@@ -492,7 +492,7 @@ loopback. The studio needs a real one for incidents.
   hash. The `Event` model is unchanged. The reason is only logged (`kill switch changed`), because
   the audit store keeps hashes, not text.
 - **Replicas.** With Redis the switch applies to every replica on the next call. Without Redis it is
-  per process and lost on restart, like every other policy state.
+  per process. Postgres keeps the lasting record since "Kill switches are recorded in Postgres".
 
 ## Coach cap and request limits (M10)
 
@@ -1347,3 +1347,35 @@ either. The log also said what agents did, but not who approved a call or linked
 **Compatibility.** No format changes. Dashboards and alerts that select `tool="unknown"` need
 `tool="(unknown)"`. While old and new replicas run side by side, an old one shows the new events correctly
 in the feeds, but counts them as calls in the usage and active player views. That ends with the upgrade.
+
+## Kill switches are recorded in Postgres
+
+**Problem.** Switches were only in Redis, and the runbook called Redis safe to lose. A restart of a Redis
+without persistence silently started every tool that staff had stopped in an incident.
+
+**Decision.**
+
+- Redis still answers every call, so a switch acts on every replica on the next one. Postgres has the
+  lasting record (table `kill_switches`), one per tenant. A change is made in both, under a lock in
+  Postgres that all replicas share, or it fails with `503`.
+- The set in Redis has a mark that says it is complete. The same script that checks the switches checks the
+  mark. When Redis lost the set, the mark is gone too, so the script refuses, and the gateway writes the
+  recorded switches back before it lets the call through. There is no moment in which a stopped tool runs.
+  If Postgres cannot be read then, the answer is `policy_unavailable`.
+- Every 5 seconds and at start the two are compared. **A switch that is on in either place is on in both
+  afterwards.** That takes over the switches of an earlier version, and repairs a Redis that came back with
+  an old copy. The price: a switch can come back on, never off, by itself.
+- With the in-process policy store the record is right: it is read at start and every 5 seconds.
+- Without Postgres nothing changes, except a warning at start. Redis then needs persistence and
+  `noeviction`. The gateway cannot tell a lost set from an empty one without a second place to look.
+- The dev API can set a switch without a tenant. It is not recorded.
+- The Helm chart refuses more than one replica without a Redis address.
+
+**Considered.** Check Postgres for every call. That adds a query to each call and makes Postgres a part of
+the hot path. Require persistence of Redis: the gateway cannot check it on managed services, and a
+failover can still lose the last write.
+
+**Compatibility.** The table is made at start. During a rolling upgrade old and new replicas obey each
+other's switches at once, because both use the same set in Redis. A
+switch that a replica of 0.5.1 turns **off** comes back on, because the record still has it: turn switches
+off after the upgrade is done. The same holds after going back to 0.5.1 and upgrading again.

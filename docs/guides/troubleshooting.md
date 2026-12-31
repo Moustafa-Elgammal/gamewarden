@@ -104,7 +104,7 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Symptom:** Every call fails, reads included.
 - **Likely cause:** The policy store (Redis) is unreachable. Calls fail closed.
 - **Check:** `/readyz` fails the `redis` check. Check the Redis address and network.
-- **Fix:** Restore Redis. Nothing was changed. If Redis lost its data, counters start fresh.
+- **Fix:** Restore Redis. Nothing was changed. If Redis lost its data, counters start fresh and kill switches come back from Postgres. When this code goes on with Redis up, look for `switches are missing in Redis` in the log: Postgres is down too.
 
 ### `invalid_principal`
 

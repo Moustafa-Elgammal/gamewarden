@@ -46,6 +46,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/mcpserver"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/obs"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/pgswitch"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/redisstore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay/redisbus"
@@ -463,6 +464,9 @@ func main() {
 			cs, as := pgstore.New(pool, nil), authpg.New(pool, nil)
 			as.ClientGrace = *clientGrace
 			ms := mspg.New(pool, nil)
+			sws := pol.(policy.SwitchSyncer) // Memory and Redis both implement it
+			swr := pgswitch.New(pool, *tenant)
+			sws.RecordSwitches(swr)
 			aus := auditpg.New(pool)
 			aus.OnError = func(err error) { log.Error("audit store write failed", "err", err) }
 			staffQueries = int(pool.Config().MaxConns) / 4 // the rest is for the calls of players
@@ -470,12 +474,13 @@ func main() {
 			// for the lock and migrating are one attempt, retried within the startup budget.
 			err = waitForDependency(ctx0, startupLeft(), 10*time.Second, func(ctx context.Context) error {
 				return withMigrationLock(ctx, pool, func() error {
-					for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate} {
+					for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate, swr.Migrate} {
 						if err := m(ctx); err != nil {
 							return err
 						}
 					}
-					return nil
+					// Before the first call: what staff stopped stays stopped.
+					return sws.SyncSwitches(ctx)
 				})
 			}, retryLog("postgres"))
 			if err == nil {
@@ -512,7 +517,8 @@ func main() {
 				}
 				ready = append(ready, obs.Check{Name: "postgres", Fn: pool.Ping})
 				go pruneLoop(ctx0, log, as)
-				log.Info("stores", "confirmations", "postgres", "auth", "postgres", "manifests", "postgres", "audit", "postgres")
+				go switchLoop(ctx0, log, sws, switchSyncEvery)
+				log.Info("stores", "confirmations", "postgres", "auth", "postgres", "manifests", "postgres", "audit", "postgres", "switches", "postgres")
 			}
 		}
 		if err != nil {
@@ -522,6 +528,9 @@ func main() {
 	} else {
 		log.Warn("confirmation and auth stores", "kind", "memory", "note", "approvals, clients and grants are per process and lost on restart")
 		go pruneLoop(ctx0, log, authStore)
+		if redisOpts != nil {
+			log.Warn("kill switches", "kind", "redis", "note", "without --postgres-url Redis is the only place that has them: give it persistence and maxmemory-policy noeviction, or a stopped tool starts again when Redis loses its data")
+		}
 	}
 	relayHub := relay.NewHub(relayBus, relay.WithObserver(metrics), relay.WithExtObserver(obs.NewRelayExt(metrics.Reg)),
 		relay.WithMaxInFlight(*relayInFlight), relay.WithMaxFramesPerSecond(*relayFrames))

@@ -68,6 +68,9 @@ helm-check:
 	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/default-values.yaml > /dev/null
 	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/golive-values.yaml > /dev/null
 	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/all-values.yaml > /dev/null
+	# Several replicas without a shared Redis are refused.
+	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/default-values.yaml --set replicaCount=2 2>&1 | grep -q "needs a shared Redis"
+	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/default-values.yaml --set autoscaling.enabled=true 2>&1 | grep -q "needs a shared Redis"
 	$(HELM) lint --strict $(HELM_CHART)-portal -f $(HELM_CHART)-portal/ci/default-values.yaml
 	$(HELM) lint --strict $(HELM_CHART)-portal -f $(HELM_CHART)-portal/ci/all-values.yaml
 	$(HELM) lint --strict $(HELM_CHART)-portal -f $(HELM_CHART)-portal/ci/local-values.yaml

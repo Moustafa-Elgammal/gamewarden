@@ -61,6 +61,7 @@ type Memory struct {
 	cooldown map[string]cooldownRec // key = principal|tool
 	holds    uint64                 // numbers the claims
 	switches map[Switch]bool        // kill switches that are on
+	record   SwitchRecord           // where they last, or nil
 }
 
 // cooldownRec is a running cooldown (hold empty) or the claim of a call in flight.
