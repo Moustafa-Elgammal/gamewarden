@@ -20,7 +20,7 @@ another's data, and runaway agents.
 2. **Every attempt counts.** Rate limits are charged before validation.
 3. **Reserve, then settle.** Caps are claimed before the call and released only if the game certainly
    did not act. A call that was cut off counts: its cap is kept, its approval is used and its cooldown
-   starts. So an agent cannot repeat an action by hanging up ([table](PROTOCOL.md#when-a-call-counts)).
+   starts ([table](PROTOCOL.md#when-a-call-counts)).
 4. **Fail closed.** If the policy store is unavailable, calls are refused.
 5. **Static tool descriptions.** They come from the uploaded manifest, never from runtime data.
 6. **Untrusted results.** Backend output and player-written text are data, size-limited
@@ -203,7 +203,7 @@ they are untrusted. What the gateway does:
 | A small manifest that is huge once it is read | Limits on YAML aliases, nesting and values, one manifest at a time | `internal/manifest/hostile_test.go` |
 | A stopped tool that starts by itself | Kill switches are recorded in Postgres. When Redis loses them, calls wait until they are back | `TestSwitchesOutliveRedis`, `TestRecordDown` |
 | Staff who read too much | Their queries take turns and leave most database connections to players' calls. Reads leave room for the kill switch | `internal/audit/throttled_test.go`, `TestReadsLeaveRoomForChanges` |
-| An agent that hangs up to use one approval or one daily cap many times | A call that may have reached the game counts | `TestWhatCountsWhenTheGameFails` |
+| An action whose result is not known | A call that may have reached the game counts | `TestWhatCountsWhenTheGameFails` |
 | A pilot that must not act yet | `--max-scope coach` caps every grant at read only, at the consent page, token issue and call time | `internal/auth/maxscope_test.go`, `internal/mcpserver` |
 
 Not covered here: a circuit breaker per backend.

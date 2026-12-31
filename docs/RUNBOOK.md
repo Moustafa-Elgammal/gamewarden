@@ -636,8 +636,9 @@ A rollback is also the quickest way to take a tool away from agents without a re
   tables.
 - **With Postgres**, Redis is safe to lose: rate limits, daily caps and cooldowns start fresh, and kill
   switches come back from Postgres before the next call is allowed. A Redis that comes back with an
-  old copy (an old snapshot, or a failover to a replica that was behind) is corrected within 5 seconds.
-  Until then a tool that was stopped after that copy was made can run. A lost Redis does give every player
+  old copy (an old snapshot, or a failover to a replica that was behind) is corrected within 5 seconds, or
+  as soon as Postgres answers again. Until then a tool that was stopped after that copy was made can run, so
+  look for `kill switches are not compared with their record` in the log after a failover. A lost Redis does give every player
   the caps of the day again, so give it persistence if your caps protect something of value.
 - **Without Postgres**, Redis is the only place that has the kill switches, and the gateway says so at
   start. Give it persistence (`appendonly yes`, on a volume) and `maxmemory-policy noeviction`. Without

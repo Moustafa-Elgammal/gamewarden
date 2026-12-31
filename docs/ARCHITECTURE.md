@@ -15,7 +15,7 @@ Implemented in `internal/gateway`. The order is deliberate.
 | 3. Validate | Check arguments against the manifest params | Errors name the field and the fix so the agent can self-correct |
 | 4. Reserve | Cooldown and daily caps, claimed atomically | Concurrent calls cannot both pass a cap that has room for one, or a cooldown |
 | 5. Call | Signed request to the backend | Transport errors are Go errors, so the caller fails closed. One from before sending is marked `connector.ErrNotSent` |
-| 6. Settle | Keep the claim when the game acted or may have, release it when it certainly did not | A refused call costs nothing, and hanging up is no way around a limit ([table](PROTOCOL.md#when-a-call-counts)) |
+| 6. Settle | Keep the claim when the game acted or may have, release it when it certainly did not | A refused call costs nothing ([table](PROTOCOL.md#when-a-call-counts)) |
 | 7. Audit | Record the outcome, including denials | The log is complete, not only successes |
 
 Expected failures are results (`ok:false`, `code`, `message`), not protocol errors.

@@ -1292,9 +1292,8 @@ same moment, is refused. No known MCP client does.
 Reverses the release rule of "MCP results: structuredContent, outputSchema, cancellation".
 
 **Problem.** A call that was cut off gave back its daily cap and its approval and started no cooldown.
-The old entry accepted an overshoot of "at most the amount of the cut off calls". That has no bound: the
-party that decides whether a call is cut off is the agent, which can hang up as often as the rate limit
-allows. Also, only a timeout or a cancel was seen as unknown. A dropped relay socket, a cut answer and a
+The old entry accepted an overshoot of "at most the amount of the cut off calls", which is not a fixed
+limit. Also, only a timeout or a cancel was seen as unknown. A dropped relay socket, a cut answer and a
 `5xx` told the agent "nothing was changed", although the game may have acted.
 
 **Decision.**
@@ -1367,7 +1366,8 @@ without persistence silently started every tool that staff had stopped in an inc
 - Every 5 seconds and at start the two are compared. **A switch that is on in either place is on in both
   afterwards.** That takes over the switches of an earlier version, and repairs a Redis that came back with
   an old copy (an old snapshot, or a failover to a replica that was behind). Until that comparison, up to
-  5 seconds, a tool that was stopped after the copy was made can run: the old copy has its mark.
+  5 seconds or as soon as Postgres answers again, a tool that was stopped after the copy was made can run:
+  the old copy has its mark.
   The price: a switch can come back on, never off, by itself.
 - With the in-process policy store the record is right: it is read at start and every 5 seconds.
 - Without Postgres nothing changes, except a warning at start. Redis then needs persistence and
@@ -1389,10 +1389,9 @@ off after the upgrade is done. The same holds after going back to 0.5.1 and upgr
 
 ## Manifest rules for counted amounts and URLs
 
-**Problem.** The validator accepted two manifests that do not do what they seem to. With a counted param
-without `min`, a call with a negative amount made room under the daily cap while it ran, and a missing
-optional amount counted as 0. With a placeholder after `?` in `http.url`, an argument could add
-parameters of its own to a signed request.
+**Problem.** The validator accepted two kinds of manifest that do not do what they seem to: a counted param
+without a lower limit or that can be left out, and a placeholder in the query of `http.url`, where a value
+was not encoded as one value.
 
 **Decision.** The param named by `amount_param` needs a `min` of 0 or more and must not be `optional`.
 `http.url` must not contain `?` or `#`: params outside the path become the query of a `GET` or `DELETE`
