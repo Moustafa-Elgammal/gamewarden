@@ -47,6 +47,9 @@ The gateway server.
 | `--postgres-url` | string | from `GAMEWARDEN_POSTGRES_URL` | Postgres URL for player confirmations (default: in-memory, single process) |
 | `--public-url` | string | `http://127.0.0.1:8080` | public base URL of this gateway: the OAuth issuer, and the MCP resource is &lt;public-url&gt;/mcp |
 | `--redis-addr` | string | from `GAMEWARDEN_REDIS_ADDR` | Redis address for the shared policy store (default: in-memory, single process) |
+| `--redis-tls` | bool | false | connect to Redis over TLS (1.2 or later) and check its certificate against the host in --redis-addr |
+| `--redis-tls-ca-file` | string | none | PEM file with the CA that signed Redis's certificate (default: the system's CAs) |
+| `--redis-username` | string | none | Redis ACL user. Empty is Redis's default user. The password comes from GAMEWARDEN_REDIS_PASSWORD |
 | `--register-per-hour` | int | 10 | client registrations allowed per hour per client address (negative disables) |
 | `--relay-allowed-origins` | string | from `GAMEWARDEN_RELAY_ALLOWED_ORIGINS` | comma separated browser origins allowed to open the relay socket, for Unity WebGL games: hosts (game.example, *.game.example) or scheme://host[:port]. Native clients send no Origin and need none. Empty allows same origin only |
 | `--relay-max-frames-per-sec` | int | 100 | frames per second one game client may send before its socket is closed (burst is twice this) |
@@ -68,6 +71,7 @@ Environment variables:
 | `GAMEWARDEN_OTEL_TRUST_TRACEPARENT` | `true` turns on `--otel-trust-traceparent`. Only for trusted callers. |
 | `GAMEWARDEN_POSTGRES_URL` | Default of `--postgres-url`. |
 | `GAMEWARDEN_REDIS_ADDR` | Default of `--redis-addr`. |
+| `GAMEWARDEN_REDIS_PASSWORD` | Password for Redis. Needs `--redis-addr`; for an ACL user also set `--redis-username`. |
 | `GAMEWARDEN_RELAY_ALLOWED_ORIGINS` | Default of `--relay-allowed-origins`. |
 | `GAMEWARDEN_RELAY_SECRET` | Secret that signs relay tickets. Without it the relay is off and relay tools answer `client_offline`. |
 | `GAMEWARDEN_SIGNING_SECRET` | Required. HMAC secret for signing calls to the backend (key id `--key-id`) and for verifying studio requests (key id `--studio-key-id`). |

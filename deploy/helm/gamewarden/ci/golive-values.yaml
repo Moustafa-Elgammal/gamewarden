@@ -2,7 +2,7 @@
 # and Postgres, sign-in through your identity provider, read-only agents. Replace the names and
 # addresses, then run: make golive-check VALUES=my-values.yaml
 replicaCount: 2
-existingSecret: gamewarden-credentials   # signing-secret, admin-secret, postgres-url, oidc-client-secret, oidc-session-secret
+existingSecret: gamewarden-credentials   # signing-secret, admin-secret, postgres-url, redis-password, oidc-client-secret, oidc-session-secret
 keyFilesSecret: gamewarden-keys          # studio-keys.json, admin-keys.json
 existingManifestConfigMap: my-game-manifest   # holds manifest.yaml, the tools of the first start
 
@@ -12,6 +12,8 @@ config:
   backendURL: http://my-game.games.svc:8080
   backendAllowPrivate: true              # the backend is inside the cluster
   redisAddr: redis-master.cache.svc:6379
+  redisTLS: true
+  redisCASecret: redis-ca                # ca.crt; leave out when a public CA signed the certificate
   clientIPHeader: X-Real-IP              # the Ingress controller must overwrite it
   maxScope: coach                        # read only for the first pilot
 

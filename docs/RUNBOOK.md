@@ -50,7 +50,8 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--admin-key-id` | `admin-1` | admin key id (manifest endpoints, admin feed). Use a different secret than the studio key |
 | `--studio-keys-file`, `--admin-keys-file` | none | extra keys for rotation, reloaded on SIGHUP. With `--studio-keys-only` or `--admin-keys-only` they are the only keys, and the key from the flag and environment is retired |
 | `--backend-key-file` | none | `{"id","secret"}` of the key that signs calls to the backend, reloaded on SIGHUP |
-| `--redis-addr` | `$GAMEWARDEN_REDIS_ADDR` | Redis address |
+| `--redis-addr` | `$GAMEWARDEN_REDIS_ADDR` | Redis address, `host:port` |
+| `--redis-username`, `--redis-tls`, `--redis-tls-ca-file` | none, off, system CAs | Redis ACL user, TLS, and the CA to trust. See [Redis with a password and TLS](#redis-with-a-password-and-tls) |
 | `--postgres-url` | `$GAMEWARDEN_POSTGRES_URL` | Postgres URL |
 | `--startup-wait` | `30s` | how long to keep retrying Redis and Postgres at startup (connect, migration lock, migrations) before exiting, one budget for both. Each retry logs `waiting for redis` or `waiting for postgres`. Keep it under the startup probe window (60s in the chart). `0` tries each once |
 | `--audit-retention` | `720h` | audit events older than this are deleted hourly. `0` keeps them forever |
@@ -69,10 +70,36 @@ Secrets are environment variables, never flags:
 | `GAMEWARDEN_ADMIN_SECRET` | no | turns on the manifest endpoints and the admin feed (with `--admin-keys-file`) |
 | `GAMEWARDEN_RELAY_SECRET` | no | turns on the relay (ticket minting and `/v1/relay/connect`) |
 | `GAMEWARDEN_POSTGRES_URL`, `GAMEWARDEN_REDIS_ADDR` | no | same as the flags |
+| `GAMEWARDEN_REDIS_PASSWORD` | no | password for Redis |
 | `GAMEWARDEN_OIDC_CLIENT_SECRET`, `GAMEWARDEN_OIDC_SESSION_SECRET` | with `--oidc-issuer` | the client secret registered at the identity provider, and a key of at least 32 bytes that seals the sign-in cookie. See [Sign in with your identity provider](#sign-in-with-your-identity-provider-oidc) |
 
 Logs are JSON on stderr. Secrets, key ids with secrets, tokens and tool arguments are never
 logged; audit stores a hash of arguments.
+
+### Redis with a password and TLS
+
+Redis holds the limits, caps and kill switches, so whoever can write to it can lift them. Give it a
+password and TLS as well as a private network:
+
+```bash
+export GAMEWARDEN_REDIS_PASSWORD='<password>'
+gateway ... --redis-addr=redis.internal:6379 --redis-tls --redis-tls-ca-file=/etc/redis-ca/ca.crt
+```
+
+- The certificate must be valid for the host in `--redis-addr`. Leave `--redis-tls-ca-file` out when a
+  public CA signed it, as most managed services do.
+- For a Redis ACL user, add `--redis-username`. The user needs every command on the keys and
+  channels that start with `gamewarden:`.
+- The log line `policy store` shows `tls` and whether a password is set, never the password. A wrong
+  one shows as `waiting for redis` with `WRONGPASS` or `NOAUTH`, and the gateway exits after
+  `--startup-wait`.
+- A setting that would do nothing, such as a password without `--redis-addr`, stops the gateway at
+  start. So does a password inside `--redis-addr`.
+- To change the password, let Redis accept both (`ACL SETUSER <user> ><new password>`), restart the
+  gateways with the new one, then remove the old one.
+
+Helm: put `redis-password` in the `existingSecret`, and set `config.redisTLS`, `config.redisUsername`
+and `config.redisCASecret` (a Secret with `ca.crt`).
 
 ## Deploy with Helm
 

@@ -41,6 +41,7 @@ type values struct {
 		BackendURL     string   `yaml:"backendURL"`
 		MaxScope       string   `yaml:"maxScope"`
 		RedisAddr      string   `yaml:"redisAddr"`
+		RedisTLS       bool     `yaml:"redisTLS"`
 		AuditRetention string   `yaml:"auditRetention"`
 		ClientIPHeader string   `yaml:"clientIPHeader"`
 		ExtraArgs      []string `yaml:"extraArgs"`
@@ -178,6 +179,7 @@ func rules(v values) []finding {
 		replicas = v.Autoscaling.MinReplicas
 	}
 	fix(c.RedisAddr == "", "config.redisAddr", "is empty, so limits, caps, kill switches and the replay check live in each pod and are lost on restart")
+	review(c.RedisAddr != "" && !c.RedisTLS, "config.redisTLS", "is off, so the Redis password and every player's limits cross the network unencrypted")
 	review(replicas < 2, "replicaCount", "is below 2: a node failure or an upgrade problem takes the gateway down")
 
 	// Secrets and identity

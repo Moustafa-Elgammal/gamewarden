@@ -286,6 +286,9 @@ func main() {
 		oidcBCL       = flag.Bool("oidc-backchannel-logout", false, "accept OIDC back-channel logout from the identity provider: a logout of an account revokes the grants it consented through OIDC sign-in. Register <public-url>/authorize/oidc/backchannel-logout at the provider. Needs --oidc-issuer")
 		maxBody       = flag.Int64("max-body", 1048576, "largest request body in bytes. OAuth and studio endpoints keep their lower caps, manifest upload its own")
 		redisAddr     = flag.String("redis-addr", os.Getenv("GAMEWARDEN_REDIS_ADDR"), "Redis address for the shared policy store (default: in-memory, single process)")
+		redisUser     = flag.String("redis-username", "", "Redis ACL user. Empty is Redis's default user. The password comes from GAMEWARDEN_REDIS_PASSWORD")
+		redisTLS      = flag.Bool("redis-tls", false, "connect to Redis over TLS (1.2 or later) and check its certificate against the host in --redis-addr")
+		redisCA       = flag.String("redis-tls-ca-file", "", "PEM file with the CA that signed Redis's certificate (default: the system's CAs)")
 		startupWait   = flag.Duration("startup-wait", 30*time.Second, "how long to keep retrying Redis and Postgres at startup before exiting, shared by both. Pods that start together can fail to reach a ready service for their first seconds. 0 tries each once")
 		otelTrust     = flag.Bool("otel-trust-traceparent", os.Getenv("GAMEWARDEN_OTEL_TRUST_TRACEPARENT") == "true", "join the trace of an incoming traceparent on /mcp and the dev API, and let its sampled flag decide. Only for trusted callers, such as an agent host you run: otherwise any agent could force its calls to be traced. Off: each request starts a new trace that links to the caller's span")
 		otelOn        = flag.Bool("otel", false, "export traces with OTLP over HTTP (default endpoint http://localhost:4318). Also on when OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is set; OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none keep it off. The standard OTEL_* variables configure the rest (OTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG). Spans never hold arguments, results or secrets")
@@ -358,6 +361,13 @@ func main() {
 		log.Error("usage: --relay-allowed-origins", "err", err)
 		os.Exit(2)
 	}
+	redisOpts, err := redisConfig{
+		Addr: *redisAddr, Username: *redisUser, Password: os.Getenv("GAMEWARDEN_REDIS_PASSWORD"), TLS: *redisTLS, CAFile: *redisCA,
+	}.options()
+	if err != nil {
+		log.Error("usage: redis", "err", err)
+		os.Exit(2)
+	}
 	m, err := manifest.LoadFile(*manifestPath)
 	if err != nil {
 		log.Error("manifest", "err", err)
@@ -384,8 +394,8 @@ func main() {
 			log.Warn("waiting for "+dep, "attempt", n, "retry_in", wait.String(), "err", err)
 		}
 	}
-	if *redisAddr != "" {
-		rdb := redis.NewClient(&redis.Options{Addr: *redisAddr})
+	if redisOpts != nil {
+		rdb := redis.NewClient(redisOpts)
 		defer func() { _ = rdb.Close() }()
 		rs := redisstore.New(rdb, "gamewarden:", policy.DefaultLimits, nil)
 		err := waitForDependency(ctx0, startupLeft(), 5*time.Second, rs.Ping, retryLog("redis"))
@@ -410,7 +420,7 @@ func main() {
 			return obs.RedisPoolStats{Total: s.TotalConns, Idle: s.IdleConns, Hits: s.Hits, Misses: s.Misses, Timeouts: s.Timeouts}
 		})
 		ready = append(ready, obs.Check{Name: "redis", Fn: func(ctx context.Context) error { return rdb.Ping(ctx).Err() }})
-		log.Info("policy store", "kind", "redis", "addr", *redisAddr)
+		log.Info("policy store", "kind", "redis", "addr", *redisAddr, "tls", *redisTLS, "password", redisOpts.Password != "")
 		log.Info("studio replay cache and auth limits", "kind", "redis", "note", "shared by every replica on this Redis")
 	} else {
 		log.Warn("policy store", "kind", "memory", "note", "limits are per process and reset on restart")

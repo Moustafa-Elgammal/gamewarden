@@ -9,6 +9,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- Redis with a password and TLS: `GAMEWARDEN_REDIS_PASSWORD`, `--redis-username`, `--redis-tls` and
+  `--redis-tls-ca-file`, and in the Helm chart `redis-password` in the Secret and
+  `config.redisUsername`, `config.redisTLS` and `config.redisCASecret`. Off by default, so nothing
+  changes for existing deployments. The gateway stops at start when a Redis setting would have no
+  effect, or when `--redis-addr` is a URL.
 - A one page [go-live checklist](docs/guides/go-live-checklist.md) with every production setting, a
   sample production values file for the Helm chart, and `make golive-check VALUES=my-values.yaml`,
   which checks a values file against it.
