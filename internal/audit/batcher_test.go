@@ -3,6 +3,8 @@ package audit_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -21,6 +23,7 @@ type sink struct {
 	order   []string
 	gate    chan struct{} // when non-nil, WriteBatch waits for it to close
 	fail    atomic.Bool
+	refuse  string // a batch with an event of this tool is refused
 }
 
 func newSink() *sink { return &sink{Ring: &audit.Ring{Cap: 1 << 20}} }
@@ -35,6 +38,11 @@ func (s *sink) WriteBatch(ctx context.Context, events []audit.Event) error {
 	}
 	if s.fail.Load() {
 		return errors.New("store down")
+	}
+	for _, e := range events {
+		if s.refuse != "" && e.Tool == s.refuse {
+			return fmt.Errorf("write: %w", audit.ErrRejected)
+		}
 	}
 	s.mu.Lock()
 	s.batches = append(s.batches, len(events))
@@ -238,6 +246,38 @@ func TestFailedWriteIsCountedAndLaterEventsStillWrite(t *testing.T) {
 	_ = b.Flush(ctx)
 	if s.written() != 1 {
 		t.Errorf("store recovered but wrote %d events, want 1", s.written())
+	}
+}
+
+func TestARefusedEventDoesNotTakeOthersWithIt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		bad  []int // positions of the refused events in a batch of 100
+	}{{"first", []int{0}}, {"middle", []int{41}}, {"last", []int{99}}, {"several", []int{3, 4, 77}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSink()
+			s.refuse = "bad"
+			o := &obsRec{}
+			b := mustBatcher(t, s, audit.BatcherConfig{Queue: 100, BatchSize: 100, FlushInterval: time.Hour, Observer: o})
+			for i := 0; i < 100; i++ {
+				tool := "t" + strconv.Itoa(i)
+				if slices.Contains(tc.bad, i) {
+					tool = "bad"
+				}
+				b.Record(context.Background(), ev(tool))
+			}
+			_ = b.Flush(context.Background())
+			if s.written() != 100-len(tc.bad) || o.drops(audit.DropWriteError) != len(tc.bad) {
+				t.Fatalf("wrote %d and dropped %d, want %d and %d", s.written(), o.drops(audit.DropWriteError), 100-len(tc.bad), len(tc.bad))
+			}
+			for i, last := 0, -1; i < len(s.order); i++ {
+				n, _ := strconv.Atoi(s.order[i][1:])
+				if n <= last {
+					t.Fatalf("order lost at %d: %v", i, s.order)
+				}
+				last = n
+			}
+		})
 	}
 }
 

@@ -65,16 +65,17 @@ that can leave the player's hands in a day.
 | Social actions (invites, messages) | `per_day_calls` low, and think about `confirm` |
 | Claim or collect actions | `cooldown_seconds` that matches the game's own timer |
 
-**Use a cooldown for actions that are only useful once in a while.** A call that fails does not
-start a cooldown, so a retry after a failure is free.
+**Use a cooldown for actions that are only useful once in a while.** A call that your game refuses
+does not start a cooldown, so a corrected retry is free.
 
 **Know the limits of the numbers.** The caps count units of an argument, not the value in coins.
 The per-minute rate limit is built in (120 reads and 30 actions) and cannot be changed by flag.
 Caps reset on UTC days.
 
-A call that is cut off after it may have reached your game (`outcome_unknown`) releases its cap, so
-the cap can be overshot by at most the amount of those calls. That is a deliberate choice, see
-[DECISIONS.md](../DECISIONS.md).
+A call that is cut off after it may have reached your game (`outcome_unknown`) counts: it keeps its
+cap, uses its approval and starts the cooldown, because your game may have applied it. A `5xx` counts
+too. So answer `4xx` whenever you know that nothing happened, and keep `5xx` for real faults. The
+[table](../PROTOCOL.md#when-a-call-counts) lists every case.
 
 ## Confirmation: ask for what cannot be undone
 

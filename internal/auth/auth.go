@@ -88,7 +88,10 @@ type Code struct {
 	Scope       Scope
 	Tenant      string
 	Player      string
-	Expires     time.Time
+	// GrantID is the grant the code gives tokens for. v0.5.1 and earlier leave it empty; such a code
+	// belongs to the active grant of its tenant, player, client and resource.
+	GrantID string
+	Expires time.Time
 }
 
 // Errors returned by stores.
@@ -123,8 +126,9 @@ type Store interface {
 	Client(ctx context.Context, id string) (Client, error)
 
 	PutCode(ctx context.Context, c Code) error
-	// TakeCode returns the code and marks it used. A second take, an unknown hash and
-	// an expired code are all ErrNotFound. Exactly one concurrent caller wins.
+	// TakeCode returns the code and marks it used. GrantID is always set and Scope is the present
+	// scope of that grant. A second take, an unknown hash, an expired code and a code whose grant
+	// is not active any more are all ErrNotFound. Exactly one concurrent caller wins.
 	TakeCode(ctx context.Context, hash string) (Code, error)
 
 	// UpsertGrant returns the active grant for (tenant, player, client, resource),
@@ -143,10 +147,10 @@ type Store interface {
 	// grant is ErrNotFound. The link goes when the grant is deleted.
 	LinkOIDC(ctx context.Context, grantID string, l OIDCLink) error
 	// RevokeOIDC revokes, atomically, the tenant's active grants linked to issuer and: when
-	// subject is not empty, that subject (every session); otherwise that session. It returns how
-	// many grants it revoked. Grants with no link (link code consents) are never touched. Both
+	// subject is not empty, that subject (every session); otherwise that session. It returns the
+	// grants it revoked. Grants with no link (link code consents) are never touched. Both
 	// subject and session empty is ErrNoIdentity.
-	RevokeOIDC(ctx context.Context, tenant, issuer, subject, session string) (int, error)
+	RevokeOIDC(ctx context.Context, tenant, issuer, subject, session string) ([]Grant, error)
 
 	PutAccess(ctx context.Context, hash, grantID string, expires time.Time) error
 	// Access returns the grant behind an access token. Unknown, expired and revoked are ErrNotFound.
@@ -154,7 +158,7 @@ type Store interface {
 	PutRefresh(ctx context.Context, hash, grantID string, expires time.Time) error
 	// RotateRefresh retires oldHash and stores newHash for the same grant. Unknown, expired
 	// or revoked is ErrNotFound. A token that was already rotated is ErrReuse and revokes the
-	// grant. Exactly one concurrent caller can rotate a token.
+	// grant, which is returned with the error. Exactly one concurrent caller can rotate a token.
 	RotateRefresh(ctx context.Context, oldHash, newHash string, newExpires time.Time) (Grant, error)
 
 	// Prune deletes expired tickets, codes and tokens, grants revoked more than RevokedRetention

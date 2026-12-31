@@ -10,8 +10,8 @@ design docs. For what the endpoints accept, see [PROTOCOL.md](PROTOCOL.md); for 
 |---|---|---|
 | Gateway (this binary) | everything | no tools for any agent |
 | Redis (`--redis-addr`) | shared rate limits, caps, cooldowns, kill switches, relay routing, the studio replay cache, and the link code and registration limits across replicas | each replica keeps its own limits and replay cache in memory, so a captured signed studio request is accepted once per replica and each replica grants its own link code and registration budget; the relay only works within one replica |
-| Postgres (`--postgres-url`) | player confirmations, OAuth clients and grants, manifest versions, audit feed | the same stores live in memory, per process, lost on restart |
-| Game backend (`--backend-url`) | REST tools | those calls fail with `backend_unavailable` |
+| Postgres (`--postgres-url`) | player confirmations, OAuth clients and grants, manifest versions, audit feed, the lasting record of kill switches | the same stores live in memory, per process, lost on restart. Kill switches are then only as lasting as Redis |
+| Game backend (`--backend-url`) | REST tools | those calls fail with `backend_unavailable`, or with `outcome_unknown` when it fails after the request |
 | Game clients (relay) | tools with `backend: relay` | calls answer `client_offline` |
 
 Run more than one replica only with both Redis and Postgres configured.
@@ -60,7 +60,7 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--relay-ticket-ttl` | `60s` | relay ticket lifetime |
 | `--register-per-hour`, `--max-clients` | `10`, `10000` | OAuth client registration limits. The rate is per client address (shared through Redis with `--redis-addr`). The cap counts live clients in the auth store, so replicas on one Postgres share it |
 | `--client-grace` | `24h` | how long a new OAuth client counts against `--max-clients` without a grant. The hourly prune deletes older clients that have no active grant |
-| `--client-ip-header` | none | trusted proxy header with the client address. Set it only behind a proxy that overwrites it |
+| `--client-ip-header` | none | trusted proxy header with the client address. Set it only behind a proxy that overwrites it (nginx: `proxy_set_header X-Forwarded-For $remote_addr`, not `$proxy_add_x_forwarded_for`): the first value counts. IPv6 addresses count per /64 |
 
 Secrets are environment variables, never flags:
 
@@ -151,7 +151,7 @@ On the ops port:
 
 | Metric | Labels | Meaning |
 |---|---|---|
-| `gateway_calls_total` | `tool`, `outcome` | calls; `outcome` is `ok` or the denial code |
+| `gateway_calls_total` | `tool`, `outcome` | calls; `outcome` is `ok` or the denial code. Codes that a game client makes up count as `client_error` |
 | `gateway_call_duration_seconds` | `tool` | histogram of whole-call latency |
 | `relay_connections` | none | sockets held by this replica |
 | `relay_calls_total` | `result` | `ok`, `denied`, `offline`, `busy`, `error` |
@@ -161,7 +161,7 @@ On the ops port:
 | `gamewarden_build_info` | `version` | always 1 |
 
 "Failure" outcomes mean infrastructure trouble, not a refused player: `backend_unavailable`,
-`outcome_unknown` (the call was cut off and may or may not have happened), `policy_unavailable`
+`outcome_unknown` (the call was cut off or answered with 5xx, and may or may not have happened), `policy_unavailable`
 and `confirmation_unavailable`. Everything else that is not `ok` is a normal denial (rate limit,
 cap, cooldown, validation, scope, kill switch).
 
@@ -222,7 +222,7 @@ To keep the links the confirmation store holds two `traceparent` values (Postgre
 `ask_trace` and `decision_trace`), set only when the span was recorded and never returned by the
 confirmation APIs. A sampled-out ask leaves nothing to link to.
 
-**In spans:** tool name (`unknown` for a name not in the manifest), tier, tenant, player id (the
+**In spans:** tool name (`(unknown)` for a name not in the manifest), tier, tenant, player id (the
 audit log stores it too), outcome and result code, `gamewarden.args_sha256` (the audit hash, so
 a trace can be matched with its audit event), HTTP method, route pattern, the manifest URL
 template and status code. **Never in spans:** arguments, results, backend bodies, result
@@ -377,10 +377,10 @@ news every 30 seconds.
 
 | Symptom or alert | Likely cause | Do this |
 |---|---|---|
-| `GamewardenPolicyStoreDown`, many `policy_unavailable` | Redis down or unreachable | Restore Redis. Calls fail closed meanwhile and nothing is lost. Limits and cooldowns live in Redis, so a Redis that lost its data starts everyone with fresh budgets |
+| `GamewardenPolicyStoreDown`, many `policy_unavailable` | Redis down or unreachable | Restore Redis. Calls fail closed meanwhile and nothing is lost. Limits and cooldowns live in Redis, so a Redis that lost its data starts everyone with fresh budgets. Kill switches come back from Postgres |
 | `confirmation_unavailable` | Postgres down, for tools with `confirm: true` | Restore Postgres. Those calls are refused with "nothing was changed"; other tools still work |
-| `GamewardenBackendUnavailable`, `backend_unavailable` | backend down, refusing signatures, or the URL is private and `--backend-allow-private` is off | Check the backend and its clock (signatures allow a 5 minute skew). Reservations are released and no cooldown starts, so players can retry |
-| `outcome_unknown` | the backend was slow (10 s connector timeout) or the caller cancelled mid-call | Check the backend for whether the action happened before telling the player to retry. Audit shows the event |
+| `GamewardenBackendUnavailable`, `backend_unavailable` | backend down, or the URL is private and `--backend-allow-private` is off | Check the backend. Nothing was sent, so reservations are released, no cooldown starts, and players can retry |
+| `outcome_unknown` | the backend answered 5xx or was slow (10 s connector timeout), the connection broke, or the caller cancelled mid-call | Check the backend for whether the action happened before telling the player to retry. Audit shows the event. The daily cap is kept, the approval is used and the cooldown starts, so after a backend that failed for a while players may have to wait or approve again |
 | `GamewardenHighLatencyP99` | slow backend or saturated replica | Compare `gateway_call_duration_seconds` by tool; scale replicas if CPU is high |
 | `GamewardenReplicasNotReady` | `/readyz` failing | `curl :9090/readyz` on the pod: the `failing` list names the check |
 | `GamewardenRelayOfflineSpike`, `client_offline` | clients not connected, tickets not minted, wrong relay secret | See [Relay troubleshooting](#relay-troubleshooting) |
@@ -583,8 +583,10 @@ A rollback is also the quickest way to take a tool away from agents without a re
   off. Only one switch per target exists, and on or off twice is harmless. A switch blocks every
   tier it matches, reads included. The agent gets `switched_off`. Each change is an audit event
   (`admin.switch.on` or `admin.switch.off`, with the admin in `player`) in the admin activity feed,
-  and a `kill switch changed` warning in the log carries the reason. Switches live in Redis, so
-  without `--redis-addr` they are per process and lost on restart. The endpoint exists only when an
+  and a `kill switch changed` warning in the log carries the reason. With
+  Postgres a switch lasts until somebody turns it off, whatever happens to Redis or to the gateway
+  (see [Backup and retention](#backup-and-retention)). Without `--redis-addr` other replicas follow
+  within 5 seconds instead of on the next call. The endpoint exists only when an
   admin key is set. The dev admin API (`/v1/admin/switches`) is for demos only.
 - Other ways to cut access: upload a manifest without the tool (or
   roll back), or revoke a player's agents with `DELETE /v1/studio/grants/{id}` or
@@ -616,15 +618,34 @@ A rollback is also the quickest way to take a tool away from agents without a re
   OAuth token checks fail so MCP calls are refused, studio endpoints answer 503
   `temporarily_unavailable`, and audit writes are logged as errors (`audit store write failed`)
   while the stdout audit line still records the call. `/readyz` fails the `postgres` check.
-- **Backend down:** see the symptom table. Failed backend calls release their reservation and
-  start no cooldown.
+  Kill switches keep working as they are, but cannot be changed (`503`).
+- **Both, one after the other:** when Redis comes back empty while Postgres is down, calls answer
+  `policy_unavailable` until the kill switches can be read again.
+- **A store that fails while a call ends:** the log has `a call was not settled` with the store and the
+  tool. With `keep=false` the player's cap or approval was not given back, with `keep=true` the cooldown
+  may not have started or the approval stays `confirmation_in_use` until it expires. The call itself is in
+  the audit log.
+- **Backend down:** see the symptom table. A call that never reached the backend releases its
+  reservation and starts no cooldown. One that may have reached it counts.
 
 ## Backup and retention
 
 - Postgres holds everything durable: manifest versions, OAuth clients and grants, confirmations
   and the audit feed. Back it up with your usual `pg_dump` or snapshots. The tables are
-  `manifest_versions`, `manifest_active`, `audit_events` and the confirmation and auth tables.
-- Redis holds limits, cooldowns and switches only. It is safe to lose; counters start fresh.
+  `manifest_versions`, `manifest_active`, `audit_events`, `kill_switches` and the confirmation and auth
+  tables.
+- **With Postgres**, Redis is safe to lose: rate limits, daily caps and cooldowns start fresh, and kill
+  switches come back from Postgres before the next call is allowed. A Redis that comes back with an
+  old copy (an old snapshot, or a failover to a replica that was behind) is corrected within 5 seconds, or
+  as soon as Postgres answers again. Until then a tool that was stopped after that copy was made can run, so
+  look for `kill switches are not compared with their record` in the log after a failover. A lost Redis does give every player
+  the caps of the day again, so give it persistence if your caps protect something of value.
+- **Without Postgres**, Redis is the only place that has the kill switches, and the gateway says so at
+  start. Give it persistence (`appendonly yes`, on a volume) and `maxmemory-policy noeviction`. Without
+  them a restart of Redis starts every tool that staff stopped. After Redis lost data, set the switches
+  again.
+- Set `maxmemory-policy noeviction` in every case. A Redis that evicts keys lifts daily caps and
+  cooldowns without a word.
 - `--audit-retention` (default 30 days) prunes `audit_events` hourly, 10,000 rows at a time; the log line
   `pruned audit store` shows the row count. Keep a longer copy in your log pipeline if you need
   it, since the gateway also writes every audit event to stdout as JSON.

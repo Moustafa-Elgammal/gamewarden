@@ -1,6 +1,6 @@
 # Tutorial 4: Link a player
 
-Verified against gamewarden v0.5.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden main (commit 6ce829f and later). About 15 minutes.
 The script [`04-link-a-player.sh`](04-link-a-player.sh) runs every command below against a
 throwaway Docker project, and CI runs that script.
 
@@ -162,7 +162,8 @@ mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sell_resour
 {"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"unknown tool \"sell_resource\""}}
 ```
 
-The backend never saw the call. The scope check happens in the gateway, before anything else.
+The backend never saw the call. The scope check happens in the gateway. The attempt still counts against the rate
+limit and is in the audit log as `scope_insufficient`.
 
 ## 7. Link again as an operator
 

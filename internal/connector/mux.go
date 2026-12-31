@@ -8,7 +8,7 @@ import (
 )
 
 // Mux sends a tool to the connector for its backend. Tools with no backend use HTTP.
-// A tool whose backend has no connector configured is a transport error, so the call fails
+// A tool whose backend has no connector configured is an ErrNotSent, so the call fails
 // closed and its reservation is released.
 type Mux struct {
 	HTTP  Connector
@@ -25,7 +25,7 @@ func (m Mux) Call(ctx context.Context, p core.Principal, t core.Tool, args map[s
 		c = m.Relay
 	}
 	if c == nil {
-		return core.Result{}, fmt.Errorf("connector: no connector for backend %q (tool %s)", t.Backend, t.Name)
+		return core.Result{}, fmt.Errorf("connector: no connector for backend %q (tool %s): %w", t.Backend, t.Name, ErrNotSent)
 	}
 	return c.Call(ctx, p, t, args, idem)
 }

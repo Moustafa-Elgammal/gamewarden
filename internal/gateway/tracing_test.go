@@ -19,6 +19,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
@@ -173,7 +174,7 @@ func TestCallSpans(t *testing.T) {
 		{name: "confirmation required", status: 200, tool: "build", args: `{"note":"` + secretValue + `"}`,
 			code: "confirmation_required", outcome: "denied",
 			children: []string{"gamewarden.admit", "gamewarden.validate", "gamewarden.confirm", "gamewarden.audit"}},
-		{name: "backend failure", status: 500, tool: "sell_resource", args: sell, code: "backend_unavailable", outcome: "error", errStatus: true,
+		{name: "backend failure", status: 500, tool: "sell_resource", args: sell, code: "outcome_unknown", outcome: "error", errStatus: true,
 			children: []string{"gamewarden.admit", "gamewarden.validate", "gamewarden.reserve", "gamewarden.backend", "gamewarden.settle", "gamewarden.audit"}, httpStatus: 500},
 		{name: "backend rejected", status: 400, tool: "sell_resource", args: sell, code: "backend_rejected", outcome: "denied",
 			children: []string{"gamewarden.admit", "gamewarden.validate", "gamewarden.reserve", "gamewarden.backend", "gamewarden.settle", "gamewarden.audit"}, httpStatus: 400},
@@ -238,12 +239,17 @@ func TestCallSpans(t *testing.T) {
 				}
 			}
 			if tc.name == "backend failure" {
+				if st := spanNamed(all, "gamewarden.settle"); !attrs(st)["gamewarden.kept"].AsBool() {
+					t.Error("a call that may have acted must keep its reservation (kept=true)")
+				}
+			}
+			if tc.name == "backend rejected" {
 				if st := spanNamed(all, "gamewarden.settle"); attrs(st)["gamewarden.kept"].AsBool() {
-					t.Error("a failed call must release its reservation (kept=false)")
+					t.Error("a refused call must release its reservation (kept=false)")
 				}
 				e.setStatus(200)
 				if r := e.svc.Call(context.Background(), player, tc.tool, json.RawMessage(tc.args)); !r.OK {
-					t.Fatalf("the failed call must not consume the daily cap: %+v", r)
+					t.Fatalf("the refused call must not consume the daily cap: %+v", r)
 				}
 			}
 		})
@@ -257,8 +263,8 @@ func TestUnknownToolNameStaysOutOfSpans(t *testing.T) {
 		t.Fatal(res)
 	}
 	root, _, _ := e.lastCall(t)
-	if got := attrs(root)["gamewarden.tool"].AsString(); got != "unknown" {
-		t.Fatalf("tool = %q, want unknown", got)
+	if got := attrs(root)["gamewarden.tool"].AsString(); got != core.UnknownTool {
+		t.Fatalf("tool = %q, want (unknown)", got)
 	}
 	assertNoSecrets(t, e.rec.Ended(), secretValue)
 }

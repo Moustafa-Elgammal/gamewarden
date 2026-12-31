@@ -25,7 +25,7 @@ func Decide(ctx context.Context, s Store, p core.Principal, id string, approve b
 		name, move = "gamewarden.confirm.approve", s.Approve
 	}
 	ctx, span := tracing.Tracer(ctx).Start(ctx, name, trace.WithAttributes(
-		tracing.AttrTenant.String(p.TenantID), tracing.AttrPlayer.String(p.PlayerID), tracing.AttrTool.String("unknown")))
+		tracing.AttrTenant.String(p.TenantID), tracing.AttrPlayer.String(p.PlayerID), tracing.AttrTool.String(core.UnknownTool)))
 	defer span.End()
 	c, err := move(ctx, p, id, tracing.RecordingTraceparent(span))
 	outcome := "ok"

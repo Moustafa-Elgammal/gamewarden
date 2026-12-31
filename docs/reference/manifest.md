@@ -39,7 +39,7 @@ Optional per-tool limits. Zero or absent means not set. Read tools take no daily
 |---|---|---|---|
 | `per_day_calls` | integer | no | Most successful calls per player per day. |
 | `per_day_amount` | integer | no | Most units per player per day. Needs `amount_param`. |
-| `amount_param` | string | with per_day_amount | Name of an integer param whose value is added to the daily amount. |
+| `amount_param` | string | with per_day_amount | Name of an integer param whose value is added to the daily amount. It needs a `min` of 0 or more and must not be `optional`. |
 | `cooldown_seconds` | integer | no | Seconds a player must wait after a successful call. |
 
 ## http
@@ -49,7 +49,7 @@ Maps a tool onto a REST endpoint.
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `method` | string | yes | HTTP method. |
-| `url` | string | yes | A path starting with `/`. `{name}` placeholders take their value from the param of the same name. |
+| `url` | string | yes | A path starting with `/`, without `?` or `#`. `{name}` placeholders take their value from the param of the same name. |
 
 ## params.<name>
 
@@ -83,9 +83,9 @@ One tool argument. The key in `params` is the argument name.
 
 - Tool names match `^[a-z][a-z0-9_]{1,63}$` (lowercase, digits and underscores, 2 to 64 characters, starting with a letter) and are unique.
 - `http.method` is one of `DELETE`, `GET`, `PATCH`, `POST`, `PUT`.
-- `http.url` starts with `/`. Every `{name}` placeholder needs a param of that name. Placeholder values that are empty, `.` or `..` are refused at call time.
+- `http.url` starts with `/` and has no `?` or `#`. Params that are not in the path become the query of a `GET` or `DELETE`. Every `{name}` placeholder needs a param of that name. Placeholder values that are missing, empty, `.` or `..` are refused at call time.
 - Param `type` is one of `boolean`, `integer`, `number`, `string`. `enum` applies to `string` params only. `min` and `max` apply to `integer` and `number` params only, and `min` must not exceed `max`.
-- `caps.per_day_amount` needs `caps.amount_param` naming an `integer` param.
+- `caps.per_day_amount` needs `caps.amount_param` naming an `integer` param with a `min` of 0 or more that is not `optional`.
 - `caps` values must not be negative.
 - `read` tools cannot set `confirm` and take no `per_day_amount` or `per_day_calls`.
 - `relay` tools take no `http` binding.

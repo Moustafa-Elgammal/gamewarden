@@ -55,7 +55,7 @@ func TestObserverSeesEveryCallOnce(t *testing.T) {
 		wantTool, want   string
 	}{
 		{"ok", "get_state", `{}`, false, "get_state", "ok"},
-		{"unknown tool is bounded", "made_up_by_attacker", `{}`, false, "unknown", "unknown_tool"},
+		{"unknown tool is bounded", "made_up_by_attacker", `{}`, false, "(unknown)", "unknown_tool"},
 		{"invalid arguments", "sell_resource", `{"resource":"gold","quantity":1}`, false, "sell_resource", "invalid_arguments"},
 		{"backend refuses", "get_state", `{}`, true, "get_state", ""}, // code is whatever the backend path yields; checked below
 	}

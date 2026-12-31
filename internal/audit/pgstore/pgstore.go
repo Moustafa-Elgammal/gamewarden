@@ -4,6 +4,7 @@ package pgstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
@@ -70,10 +72,24 @@ func (s *Store) Record(ctx context.Context, e audit.Event) {
 	defer cancel()
 	_, err := s.db.Exec(ctx, `INSERT INTO audit_events (tenant, player, tool, tier, outcome, code, args_sha, time)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		e.Tenant, e.Player, e.Tool, e.Tier, e.Outcome, e.Code, e.ArgsSHA, e.Time.UTC())
+		columns(e)...)
 	if err != nil && s.OnError != nil {
 		s.OnError(fmt.Errorf("audit pgstore: record: %w", err))
 	}
+}
+
+// columns are the values of one row. Text that Postgres would refuse (invalid UTF-8, NUL) loses those
+// bytes, so that the event is kept.
+func columns(e audit.Event) []any {
+	text := func(s string) string { return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "") }
+	return []any{text(e.Tenant), text(e.Player), text(e.Tool), text(e.Tier), text(e.Outcome), text(e.Code), text(e.ArgsSHA), e.Time.UTC()}
+}
+
+// refused reports whether Postgres did not take the data itself (classes 22, data exception, and 23,
+// integrity constraint violation).
+func refused(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (strings.HasPrefix(pe.Code, "22") || strings.HasPrefix(pe.Code, "23"))
 }
 
 // WriteBatch implements audit.BatchWriter. It writes every event with one COPY, which is one
@@ -85,10 +101,13 @@ func (s *Store) WriteBatch(ctx context.Context, events []audit.Event) error {
 	}
 	rows := make([][]any, len(events))
 	for i, e := range events {
-		rows[i] = []any{e.Tenant, e.Player, e.Tool, e.Tier, e.Outcome, e.Code, e.ArgsSHA, e.Time.UTC()}
+		rows[i] = columns(e)
 	}
 	_, err := s.db.CopyFrom(ctx, pgx.Identifier{"audit_events"},
 		[]string{"tenant", "player", "tool", "tier", "outcome", "code", "args_sha", "time"}, pgx.CopyFromRows(rows))
+	if refused(err) {
+		return fmt.Errorf("audit pgstore: write batch: %w: %w", audit.ErrRejected, err)
+	}
 	if err != nil {
 		return fmt.Errorf("audit pgstore: write batch: %w", err)
 	}
@@ -148,8 +167,8 @@ const outcomeCounts = `count(*) FILTER (WHERE outcome = 'ok'), count(*) FILTER (
 // ActivePlayers implements audit.Store.
 func (s *Store) ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]audit.PlayerActivity, error) {
 	rows, err := s.db.Query(ctx, `SELECT player, max(time), `+outcomeCounts+`, array_agg(DISTINCT tool)
-		FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> $3
-		GROUP BY player ORDER BY max(time) DESC, player LIMIT $4`, tenant, since.UTC(), audit.AdminTier, limit)
+		FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> ALL($3)
+		GROUP BY player ORDER BY max(time) DESC, player LIMIT $4`, tenant, since.UTC(), audit.NotCalls, limit)
 	if err != nil {
 		return nil, fmt.Errorf("audit pgstore: active players: %w", err)
 	}
@@ -171,9 +190,9 @@ func (s *Store) ActivePlayers(ctx context.Context, tenant string, since time.Tim
 func (s *Store) Usage(ctx context.Context, tenant string, since time.Time) ([]audit.ToolUsage, error) {
 	rows, err := s.db.Query(ctx, `SELECT tool, sum(ok)::bigint, sum(denied)::bigint, sum(error)::bigint, count(*)
 		FROM (SELECT tool, count(*), `+outcomeCounts+`
-			FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> $3
+			FROM audit_events WHERE tenant = $1 AND time >= $2 AND tier <> ALL($3)
 			GROUP BY tool, player) AS per_player (tool, calls, ok, denied, error)
-		GROUP BY tool ORDER BY sum(calls) DESC, tool`, tenant, since.UTC(), audit.AdminTier)
+		GROUP BY tool ORDER BY sum(calls) DESC, tool`, tenant, since.UTC(), audit.NotCalls)
 	if err != nil {
 		return nil, fmt.Errorf("audit pgstore: usage: %w", err)
 	}

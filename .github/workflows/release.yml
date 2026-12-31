@@ -63,7 +63,7 @@ jobs:
       - name: Binaries, checksums, archive SBOMs and signatures
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "~> v2"
+          version: v2.20.2 # exact, because this job signs. Dependabot does not raise it: change docker-compose.yml with it
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

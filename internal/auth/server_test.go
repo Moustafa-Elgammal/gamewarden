@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -405,7 +406,7 @@ func TestConsentPageHeadersAndEscaping(t *testing.T) {
 	if strings.Contains(csp, "script-src") {
 		t.Errorf("no scripts may be allowed: %q", csp)
 	}
-	for k, want := range map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"} {
+	for k, want := range map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"} {
 		if h.Get(k) != want {
 			t.Errorf("%s = %q, want %q", k, h.Get(k), want)
 		}
@@ -782,4 +783,25 @@ func TestRefresh(t *testing.T) {
 			t.Error("access token must die with the grant")
 		}
 	})
+}
+
+// "Log out" also ends a consent whose code the agent has not redeemed yet.
+func TestRevokedGrantEndsItsPendingCode(t *testing.T) {
+	e := newEnv(t)
+	id := e.client("Agent", cb)
+	code, verifier := e.obtainCode(id, cb, "p1", auth.ScopeOperator)
+	grants, err := e.store.Grants(context.Background(), "t1", "p1")
+	if err != nil || len(grants) != 1 {
+		t.Fatalf("grants = %+v, %v", grants, err)
+	}
+	if err := e.store.RevokeGrant(context.Background(), "t1", "p1", grants[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	w, m := e.tokenPost(url.Values{"grant_type": {"authorization_code"}, "client_id": {id}, "redirect_uri": {cb}, "code": {code}, "code_verifier": {verifier}})
+	if w.Code != http.StatusBadRequest || m["error"] != "invalid_grant" {
+		t.Fatalf("exchange after revocation = %d %v", w.Code, m)
+	}
+	if grants, _ := e.store.Grants(context.Background(), "t1", "p1"); len(grants) != 0 {
+		t.Fatalf("the grant came back: %+v", grants)
+	}
 }

@@ -85,8 +85,9 @@ Flow, in pipeline order: Admit, validate, **confirmation gate**, Reserve, backen
 2. The player approves or denies. Only the owning player can.
 3. The agent repeats the identical call. The gateway claims the approval (approved to claimed,
    atomic, single use), then runs Reserve and the backend call. On success the confirmation is
-   consumed. If the call fails the claim returns to approved, so a backend outage does not cost
-   the player a fresh approval. While a claim is executing, an identical call gets
+   consumed. If the call certainly did not happen the claim returns to approved, so an unreachable
+   backend does not cost the player a fresh approval. If it may have happened, the confirmation is
+   consumed (see "A call that may have happened counts"). While a claim is executing, an identical call gets
    `confirmation_in_use`. A denial answers `confirmation_denied` until it expires, so a denied
    call cannot nag the player. An expired confirmation is simply replaced by a new pending one.
 4. Arguments are hashed from the validated, key-sorted JSON, so whitespace and key order do not
@@ -135,10 +136,11 @@ its context with the HTTP request context (`joinCancel`). Stateless mode has one
 so the request context ends exactly when the client disconnects or gives up.
 
 Bookkeeping after a cancel: the release of the reservation, the confirmation claim settle and
-the audit event use a context detached from cancellation (values kept) with a 5 second
-deadline. Otherwise a networked store (Redis, Postgres) would refuse the release on a cancelled
+the audit event use a context detached from cancellation (values kept). Each step has its own
+5 second deadline that starts with the step, because the call itself may take 10 seconds. Otherwise a networked store (Redis, Postgres) would refuse the release on a cancelled
 context and leak the cap, and the audit event would be lost. A failed or cancelled call never
-starts a cooldown (unchanged rule). Exactly one audit event is written per call.
+starts a cooldown (reversed for calls that may have happened, see "A call that may have happened
+counts"). Exactly one audit event is written per call.
 
 **What a cancel means for a call that reached the backend.** The outcome is ambiguous: the
 backend may or may not have applied the action. The gateway cannot know. It releases the
@@ -150,6 +152,7 @@ timeout fires mid-request. A refused connection stays `backend_unavailable` ("no
 changed") because nothing was sent. Releasing means the cap can be claimed again even if the
 backend did apply the action, so the cap can be overshot by at most the amount of the cut off
 calls. We accept that over locking the cap for an unknown outcome.
+**Reversed:** see "A call that may have happened counts" below.
 
 **What the idempotency key is for.** Each gateway attempt sends one fresh key
 (`X-AG-Idempotency-Key`). It lets a backend de-duplicate transport level repeats of that same
@@ -327,7 +330,8 @@ down that socket.
   back to the caller's inbox. Delivery is at most once. A lost message surfaces as a timeout,
   which fails closed. The `Bus` interface keeps NATS possible later.
 - **Offline player.** No owner is an expected result `client_offline`, not a Go error. A timeout
-  or bus failure is a Go error, so the pipeline releases the reservation.
+  or a frame that was not sent in full is a Go error, and the call counts (see "A call that may have
+  happened counts"). Only a failed lookup of the owner releases the reservation.
 - **Wire protocol v1** is JSON text frames: `hello`, `call` (gateway to client), `result` (client
   to gateway). Results are validated no more than the HTTP connector's are: the game is the
   authority, the gateway still limits what may be asked.
@@ -367,7 +371,7 @@ Hardening for a Unity client. All additive: a v1 client works unchanged.
   counters, gauges and fixed-bucket histograms. The client library would add a dependency tree for
   a few hundred lines of code. Revisit if OpenTelemetry metrics are needed.
 - **Cardinality is capped.** One metric keeps at most 1000 label sets; more fold into a series
-  whose label values are all `other`. The `tool` label uses the manifest name or `unknown`, so an
+  whose label values are all `other`. The `tool` label uses the manifest name or `(unknown)`, so an
   agent cannot mint series by inventing tool names. HTTP metrics use the mux pattern (the route
   table), never the raw path; no match is `unmatched`.
 - **Metrics.** `gateway_calls_total{tool,outcome}` (outcome is `ok` or the denial code, so a failed
@@ -488,7 +492,7 @@ loopback. The studio needs a real one for incidents.
   hash. The `Event` model is unchanged. The reason is only logged (`kill switch changed`), because
   the audit store keeps hashes, not text.
 - **Replicas.** With Redis the switch applies to every replica on the next call. Without Redis it is
-  per process and lost on restart, like every other policy state.
+  per process. Postgres keeps the lasting record since "Kill switches are recorded in Postgres".
 
 ## Coach cap and request limits (M10)
 
@@ -788,7 +792,7 @@ own logs. ARCHITECTURE.md listed tracing as planned.
   signed bytes do not change and backends verify as before. Incoming `tracestate` and baggage
   are dropped too: they are opaque values chosen by the caller.
 
-**Privacy rules for spans.** A span may carry the tool name (`unknown` for a name not in the
+**Privacy rules for spans.** A span may carry the tool name (`(unknown)` for a name not in the
 manifest, as in metrics), tier, tenant, the outcome and result code, the hex SHA-256 of the
 arguments (the audit `args_sha256`), the player id (the audit log already stores it, so this is
 parity, not more), the HTTP method, the manifest URL template (never the filled path or query)
@@ -1282,3 +1286,129 @@ front.
 
 **Compatibility.** A client that sends more than 32 KiB of headers, or more than eight large bodies at the
 same moment, is refused. No known MCP client does.
+
+## A call that may have happened counts
+
+Reverses the release rule of "MCP results: structuredContent, outputSchema, cancellation".
+
+**Problem.** A call that was cut off gave back its daily cap and its approval and started no cooldown.
+The old entry accepted an overshoot of "at most the amount of the cut off calls", which is not a fixed
+limit. Also, only a timeout or a cancel was seen as unknown. A dropped relay socket, a cut answer and a
+`5xx` told the agent "nothing was changed", although the game may have acted.
+
+**Decision.**
+
+- A call that may have reached the game counts: the daily cap is kept, the approval is used and the
+  cooldown starts. The result is `outcome_unknown`, the audit event has the outcome `error`.
+- A call that certainly did not happen does not count: nothing was sent (`backend_unavailable`), or the
+  game refused it (`4xx`, or a relay result with `ok: false`). Every other `error` or `denied` event
+  releases too.
+- The certain cases are the marked ones. A connector wraps `connector.ErrNotSent` when it knows that
+  nothing left the gateway. For HTTP that is an error before there was a connection. Every other error is
+  unknown, so a new kind of error is on the safe side until somebody decides otherwise. The full table is
+  in [PROTOCOL.md](PROTOCOL.md#when-a-call-counts).
+- A `5xx` is unknown. A game can fail after it has committed, and a proxy in front of it answers `502` or
+  `504` for a game that acted. A game that knows it did nothing answers `4xx`.
+- A read tool cannot act, so a failed read is `backend_unavailable` and never counts.
+
+**Considered.** Let the call to the game finish apart from the caller, and settle on the real result. It
+stops hanging up, but a timeout, a cut answer and a dropped socket still need this rule, so it would be
+one more mechanism and not a replacement.
+
+**Cost.** A game that fails with `5xx` uses up its players' caps and approvals. That is the price of not
+running an irreversible action twice.
+
+**Compatibility.** No format changes. Agents see `outcome_unknown` where they saw `backend_unavailable`
+for `5xx`, redirects, cut answers and lost relay sockets on action tools. While old and new replicas run
+side by side, each applies its own rule to the calls it serves.
+
+## Every attempt counts, and a player's decisions are audited
+
+**Problem.** A call to a tool that does not exist, or outside the grant, was free: it did not count against
+the rate limit. Over MCP the SDK answered it before the gateway saw it, so it was not in the audit log
+either. The log also said what agents did, but not who approved a call or linked an agent.
+
+**Decision.**
+
+- Admit is the first step for every attempt. A name that is not in the manifest, a sensitive tool and a
+  tool outside the grant all count as a read of an unknown tool. So over MCP a hidden tool and one that
+  does not exist get the same answers: the protocol's unknown tool error, and `rate_limited` once the
+  budget is used up. A kill switch for a hidden tool shows in no answer either. The audit event has the
+  real name and the reason (`tier_disabled` or `scope_insufficient`).
+- A call stopped by a kill switch still costs no budget. The game stopped it, not the agent.
+- Events, metrics and spans use `(unknown)` for a name that is not in the manifest, never the name itself.
+  Before, metrics said `unknown`, which a manifest may use as the name of a real tool. It cannot use
+  parentheses.
+- Approvals, denials, links and their end are audit events with the tier `player`. A repeat of the same
+  decision changes nothing and is not another event. They sit next to `admin`:
+  `audit.NotCalls` lists the tiers that are not calls, and whoever counts calls or active players leaves
+  them out.
+- The change and its event both happen when the caller hangs up in between.
+
+**Compatibility.** No format changes. Dashboards and alerts that select `tool="unknown"` need
+`tool="(unknown)"`. While old and new replicas run side by side, an old one shows the new events correctly
+in the feeds, but counts them as calls in the usage and active player views. That ends with the upgrade.
+
+## Kill switches are recorded in Postgres
+
+**Problem.** Switches were only in Redis, and the runbook called Redis safe to lose. A restart of a Redis
+without persistence silently started every tool that staff had stopped in an incident.
+
+**Decision.**
+
+- Redis still answers every call, so a switch acts on every replica on the next one. Postgres has the
+  lasting record (table `kill_switches`), one per tenant. A change is made in both, under a lock in
+  Postgres that all replicas share, or it fails with `503`.
+- The set in Redis has a mark that says it is complete. The same script that checks the switches checks the
+  mark. When Redis lost the set, the mark is gone too, so the script refuses, and the gateway writes the
+  recorded switches back before it lets the call through. So a stopped tool does not run after Redis
+  lost its data. If Postgres cannot be read then, the answer is `policy_unavailable`.
+- Every 5 seconds and at start the two are compared. **A switch that is on in either place is on in both
+  afterwards.** That takes over the switches of an earlier version, and repairs a Redis that came back with
+  an old copy (an old snapshot, or a failover to a replica that was behind). Until that comparison, up to
+  5 seconds or as soon as Postgres answers again, a tool that was stopped after the copy was made can run:
+  the old copy has its mark.
+  The price: a switch can come back on, never off, by itself.
+- With the in-process policy store the record is right: it is read at start and every 5 seconds.
+- Without Postgres nothing changes, except a warning at start. Redis then needs persistence and
+  `noeviction`. The gateway cannot tell a lost set from an empty one without a second place to look.
+- The dev API can set a switch without a tenant. It is not recorded.
+- The Helm chart refuses more than one replica without a Redis address.
+
+**Considered.** Close the 5 seconds with a version number in both places. A gateway would have to know the
+latest number without asking Postgres on each call, so a replica that has not heard of the last change
+would still trust the old copy. That is more machinery and still a gap.
+Check Postgres for every call. That adds a query to each call and makes Postgres a part of
+the hot path. Require persistence of Redis: the gateway cannot check it on managed services, and a
+failover can still lose the last write.
+
+**Compatibility.** The table is made at start. During a rolling upgrade old and new replicas obey each
+other's switches at once, because both use the same set in Redis. A
+switch that a replica of 0.5.1 turns **off** comes back on, because the record still has it: turn switches
+off after the upgrade is done. The same holds after going back to 0.5.1 and upgrading again.
+
+## Manifest rules for counted amounts and URLs
+
+**Problem.** The validator accepted two kinds of manifest that do not do what they seem to: a counted param
+without a lower limit or that can be left out, and a placeholder in the query of `http.url`, where a value
+was not encoded as one value.
+
+**Decision.** The param named by `amount_param` needs a `min` of 0 or more and must not be `optional`.
+`http.url` must not contain `?` or `#`: params outside the path become the query of a `GET` or `DELETE`
+already, encoded one by one.
+
+**What is already in use keeps running.** An upgrade must not stop a gateway or take its tools away. So the
+new rules are errors for what is new (`gwctl validate`, `POST /v1/studio/manifest/validate`, uploads, and
+rollbacks, which validate again as before) and warnings for the stored active manifest and for the file a
+gateway starts with. Every older rule is an error everywhere, as before.
+
+**The gateway does not rely on the rules.** On every call, whatever the manifest says: a counted amount that
+is missing or negative is `invalid_arguments`, `Reserve` refuses a negative amount in every store and a
+large one cannot overflow, and a placeholder in a query is encoded as one value.
+
+**Considered.** Refuse such a manifest at start: a rolling update would stop at the first pod, but a
+gateway that restarts for another reason would not come back. Rewrite it: the studio, not the gateway,
+knows what the tool should do.
+
+**Compatibility.** A manifest that breaks a new rule cannot be uploaded or rolled back to until it is
+changed. Agents that left out an optional counted amount now get `invalid_arguments`.

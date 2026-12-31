@@ -72,9 +72,10 @@ func expect(t *testing.T, ch chan string, what string) {
 	}
 }
 
-// TestCancelledCallStopsBackendAndReleasesEverything covers a client that gives up on an
-// in-flight call, by cancelling its context or by hitting a deadline.
-func TestCancelledCallStopsBackendAndReleasesEverything(t *testing.T) {
+// TestCancelledCallStopsBackendAndCounts covers a client that gives up on an
+// in-flight call, by cancelling its context or by hitting a deadline. The game had the request, so
+// the call counts: hanging up must not be a way around a cap or a cooldown.
+func TestCancelledCallStopsBackendAndCounts(t *testing.T) {
 	modes := []struct {
 		name string
 		ctx  func() (context.Context, context.CancelFunc, func())
@@ -91,9 +92,10 @@ func TestCancelledCallStopsBackendAndReleasesEverything(t *testing.T) {
 	tools := []struct {
 		name, path string
 		args       map[string]any
+		next       string
 	}{
-		{"sell_resource", "/api/v1/market/sell", sell(300)},
-		{"collect_taxes", "/api/v1/taxes/collect", nil},
+		{"sell_resource", "/api/v1/market/sell", sell(300), "daily_amount_cap"},
+		{"collect_taxes", "/api/v1/taxes/collect", nil, "cooldown"},
 	}
 	for _, mode := range modes {
 		for _, tl := range tools {
@@ -135,30 +137,20 @@ func TestCancelledCallStopsBackendAndReleasesEverything(t *testing.T) {
 					t.Fatalf("want exactly one outcome_unknown audit event, got %+v", ev)
 				}
 
-				// Reservation released and no cooldown: the same call goes through at once.
+				// The cap of 300 is spent and the cooldown runs, for this client and for a new one.
 				b.unblock()
 				cs2 := g.client(t, "p1")
 				res, err := cs2.CallTool(context.Background(), &mcp.CallToolParams{Name: tl.name, Arguments: tl.args})
-				if err != nil || res.IsError {
-					t.Fatalf("follow-up call must succeed after a cancel: %v %+v", err, res)
+				if err != nil {
+					t.Fatal(err)
 				}
-				if tl.name == "sell_resource" { // the whole cap of 300 was free again, now it is spent
-					res, _ := cs2.CallTool(context.Background(), &mcp.CallToolParams{Name: tl.name, Arguments: sell(1)})
-					var body map[string]any
-					_ = json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &body)
-					if body["code"] != "daily_amount_cap" {
-						t.Fatalf("cap must be spent by the follow-up only, got %v", body)
-					}
-				} else {
-					res, _ := cs2.CallTool(context.Background(), &mcp.CallToolParams{Name: tl.name})
-					var body map[string]any
-					_ = json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &body)
-					if body["code"] != "cooldown" {
-						t.Fatalf("cooldown must start only after the success, got %v", body)
-					}
+				var body map[string]any
+				_ = json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &body)
+				if body["code"] != tl.next {
+					t.Fatalf("the follow-up call must be refused with %s, got %v", tl.next, body)
 				}
-				if n := len(a.Events()); n != 3 {
-					t.Errorf("want 3 audit events in total, got %d", n)
+				if n := len(a.Events()); n != 2 {
+					t.Errorf("want 2 audit events in total, got %d", n)
 				}
 
 				_ = cs.Close()

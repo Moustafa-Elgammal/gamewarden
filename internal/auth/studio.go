@@ -84,9 +84,13 @@ func (s *Server) studioRevokeOne(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := s.cfg.Store.RevokeGrant(r.Context(), s.cfg.Tenant, player, r.PathValue("id"))
+	ctx, cancel := finish(r.Context())
+	defer cancel()
+	id := r.PathValue("id")
+	err := s.cfg.Store.RevokeGrant(ctx, s.cfg.Tenant, player, id)
 	switch {
 	case err == nil:
+		s.record(ctx, AuditGrantRevoke, Grant{ID: id, Tenant: s.cfg.Tenant, Player: player})
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, ErrNotFound):
@@ -101,14 +105,16 @@ func (s *Server) studioRevokeAll(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	grants, err := s.cfg.Store.Grants(r.Context(), s.cfg.Tenant, player)
+	ctx, cancel := finish(r.Context())
+	defer cancel()
+	grants, err := s.cfg.Store.Grants(ctx, s.cfg.Tenant, player)
 	if err != nil {
 		studioError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 		return
 	}
 	n := 0
 	for _, g := range grants {
-		err := s.cfg.Store.RevokeGrant(r.Context(), s.cfg.Tenant, player, g.ID)
+		err := s.cfg.Store.RevokeGrant(ctx, s.cfg.Tenant, player, g.ID)
 		if errors.Is(err, ErrNotFound) {
 			continue // revoked concurrently, nothing left to do
 		}
@@ -117,6 +123,7 @@ func (s *Server) studioRevokeAll(w http.ResponseWriter, r *http.Request) {
 			studioError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 			return
 		}
+		s.record(ctx, AuditGrantRevoke, g)
 		n++
 	}
 	studioJSON(w, http.StatusOK, map[string]int{"revoked": n})

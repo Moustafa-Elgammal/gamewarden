@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
@@ -52,6 +53,20 @@ const (
 // from a store failure.
 var ErrInvalid = errors.New("manifeststore: invalid manifest")
 
+// inUse reads a document that a gateway already runs with. One that breaks only a rule that came later is
+// served, because an upgrade must not stop the gateway. The log says what to change.
+func (g *Manager) inUse(raw []byte, f Format, version int64) (*manifest.Manifest, error) {
+	m, breaks, err := manifest.ParseInUse(bytes.NewReader(raw), f == YAML)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if len(breaks) > 0 {
+		slog.Warn("the manifest in use breaks newer rules. It is served, but it cannot be uploaded or activated again until this is changed",
+			"tenant", g.tenant, "version", version, "problems", breaks)
+	}
+	return m, nil
+}
+
 func parse(raw []byte, f Format) (*manifest.Manifest, error) {
 	var m *manifest.Manifest
 	var err error
@@ -95,6 +110,10 @@ func (g *Manager) Upload(ctx context.Context, actor string, raw []byte, f Format
 	if err != nil {
 		return Version{}, err
 	}
+	return g.put(ctx, actor, m)
+}
+
+func (g *Manager) put(ctx context.Context, actor string, m *manifest.Manifest) (Version, error) {
 	doc, err := m.Marshal()
 	if err != nil {
 		return Version{}, err
@@ -141,7 +160,11 @@ func (g *Manager) Bootstrap(ctx context.Context, actor string, raw []byte, f For
 	case err == nil:
 		return v, false, g.Sync(ctx)
 	case errors.Is(err, ErrNotFound):
-		v, err := g.Upload(ctx, actor, raw, f)
+		m, err := g.inUse(raw, f, 0)
+		if err != nil {
+			return Version{}, true, err
+		}
+		v, err := g.put(ctx, actor, m)
 		return v, true, err
 	default:
 		return Version{}, false, err
@@ -165,7 +188,7 @@ func (g *Manager) Sync(ctx context.Context) error {
 	if same {
 		return nil
 	}
-	m, err := parse(doc, JSON)
+	m, err := g.inUse(doc, JSON, v.ID)
 	if err != nil {
 		return err
 	}

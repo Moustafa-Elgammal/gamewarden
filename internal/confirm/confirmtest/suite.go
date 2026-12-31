@@ -62,6 +62,7 @@ func Run(t *testing.T, f Factory) {
 		{"BoundToPlayerToolAndArguments", bindings},
 		{"OnlyTheOwnerCanApproveDenyOrList", ownership},
 		{"ApproveAndDenyAreIdempotent", idempotent},
+		{"OnlyAMoveIsAChange", changes},
 		{"SettleIsANoOpWhenNotClaimed", settleNoOp},
 		{"ConcurrentGatesClaimExactlyOnce", concurrentClaim},
 		{"PendingListsOldestFirst", pendingList},
@@ -402,5 +403,21 @@ func denyTrace(t *testing.T, f Factory) {
 	}
 	if c, err := s.Approve(ctx, alice, g.ID, approveTP); !errors.Is(err, confirm.ErrState) || c != (confirm.Confirmation{}) {
 		t.Fatalf("a refused approve must return nothing: %+v %v", c, err)
+	}
+}
+
+// Changed says whether a decision moved the confirmation, so that a repeat is not recorded as another one.
+func changes(t *testing.T, f Factory) {
+	s := f(t, newClock().now)
+	g := gate(t, s, alice, tool, sha)
+	for _, step := range []struct {
+		name   string
+		decide func(context.Context, core.Principal, string, string) (confirm.Confirmation, error)
+		want   bool
+	}{{"approve", s.Approve, true}, {"approve again", s.Approve, false}, {"deny", s.Deny, true}, {"deny again", s.Deny, false}} {
+		c, err := step.decide(ctx, alice, g.ID, "")
+		if err != nil || c.Changed != step.want {
+			t.Fatalf("%s: changed = %v, %v; want %v", step.name, c.Changed, err, step.want)
+		}
 	}
 }

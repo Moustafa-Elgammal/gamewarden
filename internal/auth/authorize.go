@@ -134,10 +134,17 @@ func (s *Server) authorizeSubmit(w http.ResponseWriter, r *http.Request) {
 // provider account for an OIDC sign-in (nil for a link code); it is recorded before the code is
 // minted, so a back-channel logout can find every grant an agent could hold a token for.
 func (s *Server) grantAndCode(ctx context.Context, req *authzRequest, tenant, player string, scope Scope, link *OIDCLink) (string, error) {
+	ctx, cancel := finish(ctx)
+	defer cancel()
 	g, err := s.cfg.Store.UpsertGrant(ctx, Grant{Tenant: tenant, Player: player, ClientID: req.client.ID, Resource: req.resource, Scope: scope})
 	if err != nil {
 		return "", err
 	}
+	what := AuditGrantCoach
+	if scope == ScopeOperator {
+		what = AuditGrantOperator
+	}
+	s.record(ctx, what, g)
 	if link != nil {
 		if err := s.cfg.Store.LinkOIDC(ctx, g.ID, *link); err != nil {
 			return "", err
@@ -146,7 +153,7 @@ func (s *Server) grantAndCode(ctx context.Context, req *authzRequest, tenant, pl
 	plain, hash := NewToken()
 	if err := s.cfg.Store.PutCode(ctx, Code{
 		Hash: hash, ClientID: req.client.ID, RedirectURI: req.redirectURI, Challenge: req.challenge,
-		Resource: req.resource, Scope: g.Scope, Tenant: tenant, Player: player, Expires: s.cfg.Now().Add(CodeTTL),
+		Resource: req.resource, Scope: g.Scope, Tenant: tenant, Player: player, GrantID: g.ID, Expires: s.cfg.Now().Add(CodeTTL),
 	}); err != nil {
 		return "", err
 	}
@@ -265,6 +272,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, req 
 		}
 	}
 	securityHeaders(w, req.redirectURI, extra...)
+	// With no-referrer a browser sends "Origin: null" with the form, and one that knows no Sec-Fetch-Site
+	// (or is on plain http) would be refused by ownPage. Other sites still see no referrer.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = consentTmpl.Execute(w, map[string]any{

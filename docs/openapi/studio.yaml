@@ -1049,7 +1049,7 @@ components:
         time: {type: string, format: date-time}
         player: {type: string, description: "Admin feed only."}
         tool: {type: string}
-        tier: {type: string}
+        tier: {type: string, description: "The tool's tier. `player` for a player's own decisions (approvals and links), `admin` for changes by staff, absent or empty for an unknown tool."}
         outcome: {type: string, enum: [ok, denied, error]}
         code: {type: string, description: "The result code of a denial or error."}
         args_sha256: {type: string, description: "Hex SHA-256 of the validated arguments. The arguments are never stored."}

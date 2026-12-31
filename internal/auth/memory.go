@@ -172,19 +172,36 @@ func (m *Memory) TakeCode(_ context.Context, hash string) (Code, error) {
 	if !ok || e.used || !m.now().Before(e.Expires) {
 		return Code{}, ErrNotFound
 	}
+	g, ok := m.liveGrant(e.GrantID)
+	if e.GrantID == "" {
+		g, ok = m.activeGrant(e.Tenant, e.Player, e.ClientID, e.Resource)
+	}
+	if !ok {
+		return Code{}, ErrNotFound
+	}
 	e.used = true
-	return e.Code, nil
+	c := e.Code
+	c.GrantID, c.Scope = g.ID, g.Scope
+	return c, nil
+}
+
+// activeGrant finds the active grant of a consent. The caller holds mu.
+func (m *Memory) activeGrant(tenant, player, client, resource string) (Grant, bool) {
+	for _, e := range m.grants {
+		if !e.revoked && e.Tenant == tenant && e.Player == player && e.ClientID == client && e.Resource == resource {
+			return e.Grant, true
+		}
+	}
+	return Grant{}, false
 }
 
 // UpsertGrant implements Store.
 func (m *Memory) UpsertGrant(_ context.Context, g Grant) (Grant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, e := range m.grants {
-		if !e.revoked && e.Tenant == g.Tenant && e.Player == g.Player && e.ClientID == g.ClientID && e.Resource == g.Resource {
-			e.Scope = g.Scope
-			return e.Grant, nil
-		}
+	if old, ok := m.activeGrant(g.Tenant, g.Player, g.ClientID, g.Resource); ok {
+		m.grants[old.ID].Scope = g.Scope
+		return m.grants[old.ID].Grant, nil
 	}
 	if g.ID == "" {
 		g.ID = NewID()
@@ -263,13 +280,13 @@ func (m *Memory) LinkOIDC(_ context.Context, grantID string, l OIDCLink) error {
 }
 
 // RevokeOIDC implements Store.
-func (m *Memory) RevokeOIDC(_ context.Context, tenant, issuer, subject, session string) (int, error) {
+func (m *Memory) RevokeOIDC(_ context.Context, tenant, issuer, subject, session string) ([]Grant, error) {
 	if subject == "" && session == "" {
-		return 0, ErrNoIdentity
+		return nil, ErrNoIdentity
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n := 0
+	var out []Grant
 	for id, l := range m.links {
 		switch {
 		case l.Issuer != issuer:
@@ -284,9 +301,9 @@ func (m *Memory) RevokeOIDC(_ context.Context, tenant, issuer, subject, session 
 			continue
 		}
 		e.revoked, e.revokedAt = true, m.now()
-		n++
+		out = append(out, e.Grant)
 	}
-	return n, nil
+	return out, nil
 }
 
 // PutAccess implements Store.
@@ -343,7 +360,7 @@ func (m *Memory) RotateRefresh(_ context.Context, oldHash, newHash string, newEx
 	if r.rotated {
 		e := m.grants[r.grantID] // a stolen token was replayed: kill the grant
 		e.revoked, e.revokedAt = true, m.now()
-		return Grant{}, ErrReuse
+		return g, ErrReuse
 	}
 	if !m.now().Before(r.expires) {
 		return Grant{}, ErrNotFound

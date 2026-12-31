@@ -14,7 +14,7 @@ What is built today and where it lives in the code. The roadmap is in [ROADMAP.m
 | Call pipeline: lookup, admit, validate, reserve, call, settle, audit | `internal/gateway` |
 | Dev HTTP API around the pipeline | `internal/httpapi`, `cmd/gateway` |
 | Player confirmations for tools marked `confirm` (approve or deny, single use, memory or Postgres) | `internal/confirm`, `internal/confirm/pgstore` |
-| Policy store in Redis (shared across replicas, fails closed) and kill switches | `internal/policy/redisstore`, `internal/policy` |
+| Policy store in Redis (shared across replicas, fails closed) and kill switches, recorded in Postgres so they outlive Redis | `internal/policy/redisstore`, `internal/policy`, `internal/policy/pgswitch` |
 | Studio kill switch API: switch a tool, a player or the game off and on, audited (admin-signed) | `internal/switchapi` |
 | MCP endpoint: tools from the manifest, one server per authenticated request, sensitive tools hidden | `internal/mcpserver` |
 | OAuth 2.1 resource server and embedded authorization server (PKCE, DCR, link tickets, consent, grants, revocation) | `internal/auth` |

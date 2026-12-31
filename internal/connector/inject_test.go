@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -161,5 +162,40 @@ func TestBodyArgsAreOnlyData(t *testing.T) {
 	}
 	if strings.Contains(body, `"admin":true`) || !strings.Contains(body, `\"}, \"admin\": true`) {
 		t.Fatalf("body = %s", body)
+	}
+}
+
+// A manifest of 0.5.1 or earlier may have placeholders in a query. There too an argument is one value.
+func TestQueryPlaceholdersStayValues(t *testing.T) {
+	tests := []struct {
+		name, url string
+		args      map[string]any
+		want      url.Values // nil: refused before anything is sent
+	}{
+		{"plain", "/items?kind={kind}&owner=self", map[string]any{"kind": "sword"}, url.Values{"kind": {"sword"}, "owner": {"self"}}},
+		{"ampersand and equals", "/items?kind={kind}&owner=self", map[string]any{"kind": "x&owner=other"}, url.Values{"kind": {"x&owner=other"}, "owner": {"self"}}},
+		{"hash, plus and percent", "/items?kind={kind}&owner=self", map[string]any{"kind": "a#b+c%26d"}, url.Values{"kind": {"a#b+c%26d"}, "owner": {"self"}}},
+		{"other params are added", "/items?owner=self", map[string]any{"kind": "x&owner=other"}, url.Values{"kind": {"x&owner=other"}, "owner": {"self"}}},
+		{"in path and query", "/items/{kind}?k={kind}", map[string]any{"kind": "a&b"}, url.Values{"k": {"a&b"}}},
+		{"missing", "/items/{kind}", map[string]any{}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, last := capture(t)
+			tool := core.Tool{Name: "q", HTTP: core.HTTPBinding{Method: "GET", URL: tt.url}}
+			res, err := c.Call(context.Background(), player, tool, tt.args, "i1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.want == nil {
+				if res.OK || res.Code != "invalid_arguments" || last().header != nil {
+					t.Fatalf("want a refusal, got %+v", res)
+				}
+				return
+			}
+			if got, err := url.ParseQuery(last().rawQuery); err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("query %q = %v, %v; want %v", last().rawQuery, got, err, tt.want)
+			}
+		})
 	}
 }

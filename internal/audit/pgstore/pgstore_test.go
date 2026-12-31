@@ -210,3 +210,45 @@ func TestPruneStopsWithTheGateway(t *testing.T) {
 		t.Fatalf("pruned %d (%v), %d left", n, err, rows(t, s))
 	}
 }
+
+// Text that Postgres does not take is cleaned, and an event it refuses for another reason is lost alone.
+func TestOneBadEventIsNotABadBatch(t *testing.T) {
+	at := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	good := audit.Event{Time: at, Tenant: "t1", Player: "bob", Tool: "build", Tier: "medium", Outcome: "ok"}
+	tests := []struct {
+		name string
+		bad  func(e *audit.Event)
+		want int // events kept of 11
+	}{
+		{"NUL in the code", func(e *audit.Event) { e.Code = "a\x00b" }, 11},
+		{"invalid UTF-8 in the tool", func(e *audit.Event) { e.Tool = "a\xffb" }, 11},
+		{"NUL in the player", func(e *audit.Event) { e.Player = "\x00" }, 11},
+		{"a time Postgres cannot hold", func(e *audit.Event) { e.Time = at.AddDate(294_000, 0, 0) }, 10},
+	}
+	for _, tc := range tests {
+		for _, mode := range []string{"batched", "one by one"} {
+			t.Run(tc.name+"/"+mode, func(t *testing.T) {
+				var s audit.Store = testStore(t)
+				if mode == "batched" {
+					b, err := audit.NewBatcher(s, audit.BatcherConfig{Queue: 100, BatchSize: 100, FlushInterval: time.Hour})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer func() { _ = b.Close(context.Background()) }()
+					s = b
+				}
+				for i := 0; i < 11; i++ {
+					e := good
+					if i == 5 {
+						tc.bad(&e)
+					}
+					s.Record(context.Background(), e)
+				}
+				got, err := s.Query(context.Background(), audit.Query{Tenant: "t1", Limit: 100})
+				if err != nil || len(got) != tc.want {
+					t.Fatalf("%d events kept (%v), want %d", len(got), err, tc.want)
+				}
+			})
+		}
+	}
+}

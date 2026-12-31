@@ -91,21 +91,21 @@ func TestMaxScopeClampsTokensAndRefresh(t *testing.T) {
 	e := coachEnv(t, auth.ScopeCoach)
 	id := e.client("A", cb)
 	verifier, ch := pkce()
-	// Mint the code the way an older, uncapped gateway would have: operator in the code.
+	// Mint the grant and the code the way an uncapped gateway would have: operator in both.
+	g, err := e.store.UpsertGrant(context.Background(), auth.Grant{Tenant: "t1", Player: "p1", ClientID: id, Resource: testResource, Scope: auth.ScopeOperator})
+	if err != nil {
+		t.Fatal(err)
+	}
 	code, hash := auth.NewToken()
 	if err := e.store.PutCode(context.Background(), auth.Code{
 		Hash: hash, ClientID: id, RedirectURI: cb, Challenge: ch, Resource: testResource,
-		Scope: auth.ScopeOperator, Tenant: "t1", Player: "p1", Expires: e.clk.now().Add(time.Minute),
+		Scope: auth.ScopeOperator, Tenant: "t1", Player: "p1", GrantID: g.ID, Expires: e.clk.now().Add(time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	tok := e.exchange(id, cb, code, verifier)
 	if tok["scope"] != "coach" {
 		t.Fatalf("exchange scope = %v, want coach", tok["scope"])
-	}
-	grants, _ := e.store.Grants(context.Background(), "t1", "p1")
-	if len(grants) != 1 || grants[0].Scope != auth.ScopeCoach {
-		t.Fatalf("stored grant = %+v, want one coach grant", grants)
 	}
 	w, m := e.tokenPost(url.Values{"grant_type": {"refresh_token"}, "client_id": {id}, "refresh_token": {tok["refresh_token"].(string)}})
 	if w.Code != 200 || m["scope"] != "coach" {

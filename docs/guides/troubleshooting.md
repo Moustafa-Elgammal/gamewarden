@@ -13,14 +13,14 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Symptom:** Agent says the tool does not exist.
 - **Likely cause:** The name is not in the active manifest: a typo, a tool removed by a newer version, or a rollback.
 - **Check:** `GET /v1/studio/manifest` shows the active version. Compare with the tool name the agent used.
-- **Fix:** Have the agent list tools again. If the tool should exist, upload a manifest that has it. It is not charged to the rate limit.
+- **Fix:** Have the agent list tools again. If the tool should exist, upload a manifest that has it. Each attempt counts as a read against the rate limit. Audit events and metrics show `(unknown)`, never the name the agent sent.
 
 ### `scope_insufficient`
 
 - **Symptom:** An action tool is refused for one player but works for others.
 - **Likely cause:** The player linked the agent as coach (read only).
 - **Check:** The player's grants: `GET /v1/studio/grants` shows the scope.
-- **Fix:** The player links again as operator. Do not retry. The scope check is not charged to the rate limit.
+- **Fix:** The player links again as operator. Do not retry: each attempt counts against the rate limit.
 
 ### `switched_off`
 
@@ -69,7 +69,7 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Symptom:** A repeated call is refused while another runs.
 - **Likely cause:** The approved call is already being executed.
 - **Check:** Is the first call still running? Look for a slow backend.
-- **Fix:** Wait for the first call to finish. If it fails, the approval returns to the player.
+- **Fix:** Wait for the first call to finish. If the game refuses it, the approval can be used again.
 
 ### `confirmation_unavailable`
 
@@ -104,7 +104,7 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Symptom:** Every call fails, reads included.
 - **Likely cause:** The policy store (Redis) is unreachable. Calls fail closed.
 - **Check:** `/readyz` fails the `redis` check. Check the Redis address and network.
-- **Fix:** Restore Redis. Nothing was changed. If Redis lost its data, counters start fresh.
+- **Fix:** Restore Redis. Nothing was changed. If Redis lost its data, counters start fresh and kill switches come back from Postgres. When this code goes on with Redis up, look for `switches are missing in Redis` in the log: Postgres is down too.
 
 ### `invalid_principal`
 
@@ -123,16 +123,16 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 ### `backend_unavailable`
 
 - **Symptom:** Calls to the game fail, and nothing changed.
-- **Likely cause:** The backend could not be reached, answered 5xx, or the URL is on a private address while `--backend-allow-private` is off. Redirects are not followed, so a 3xx is also a failure.
+- **Likely cause:** The backend could not be reached, or the URL is on a private address while `--backend-allow-private` is off. For a read tool also a 5xx, a timeout or a redirect (redirects are not followed).
 - **Check:** Is the backend up? `curl` it from the gateway's network. Check `--backend-url`.
 - **Fix:** Fix the backend or its route. Set `--backend-allow-private` only if the backend is yours and on a private network. The cap and the approval are released.
 
 ### `outcome_unknown`
 
 - **Symptom:** The agent is told the call may or may not have happened.
-- **Likely cause:** The call timed out (10 second connector timeout) or the agent cancelled after the request may have been sent.
+- **Likely cause:** The call timed out (10 second connector timeout), the connection broke, the agent cancelled, or the backend answered 5xx or with a redirect, after the request may have been sent.
 - **Check:** Your backend log and the audit event show whether it was applied.
-- **Fix:** The agent must read the game state before repeating. Make the backend faster, or give the agent a read tool for the effect.
+- **Fix:** The agent must read the game state before repeating. The call counts toward the daily cap and the cooldown, and its approval is used, so a repeat may need a new approval. Make the backend faster, answer 4xx when nothing happened, and give the agent a read tool for the effect.
 
 ### `client_offline`
 

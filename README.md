@@ -25,8 +25,9 @@ runs in the client can use a WebSocket relay instead.
 
 - **Every attempt counts.** Rate limits run before argument checks, so an agent that keeps sending
   bad calls is throttled like any other.
-- **Failures cost nothing.** A backend call that fails releases its reserved cap and starts no
-  cooldown.
+- **Refusals cost nothing, hanging up does.** A call that never reached the game, or that the game
+  refused, gives its cap back and starts no cooldown. A call that was cut off counts, because the game
+  may have acted.
 - **The player approves risky actions.** Tools marked `confirm: true` wait for the player.
 - **The studio has an off switch.** Kill switches per tool, per player or for the whole game,
   signed with an admin key.

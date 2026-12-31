@@ -124,19 +124,6 @@ func TestDailyCapUsesAmountParam(t *testing.T) {
 	}
 }
 
-func TestBackendFailureReleasesReservation(t *testing.T) {
-	f := setup(t, policy.DefaultLimits)
-	*f.fail = true
-	res := call(f, "sell_resource", `{"resource":"food","quantity":90}`)
-	if res.Code != "backend_unavailable" {
-		t.Fatalf("got %+v", res)
-	}
-	*f.fail = false
-	if res := call(f, "sell_resource", `{"resource":"food","quantity":90}`); !res.OK {
-		t.Fatalf("the failed call must not consume the daily cap: %+v", res)
-	}
-}
-
 func TestCooldownAfterSuccessOnly(t *testing.T) {
 	f := setup(t, policy.DefaultLimits)
 	if res := call(f, "collect", `{}`); !res.OK {

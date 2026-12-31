@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -14,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -46,6 +46,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/mcpserver"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/obs"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/pgswitch"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/redisstore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay/redisbus"
@@ -369,7 +370,16 @@ func main() {
 		log.Error("usage: redis", "err", err)
 		os.Exit(2)
 	}
-	m, err := manifest.LoadFile(*manifestPath)
+	seedFmt := manifeststore.JSON
+	if manifest.IsYAML(*manifestPath) {
+		seedFmt = manifeststore.YAML
+	}
+	seed, err := os.ReadFile(*manifestPath)
+	if err != nil {
+		log.Error("manifest", "err", err)
+		os.Exit(1)
+	}
+	m, _, err := manifest.ParseInUse(bytes.NewReader(seed), seedFmt == manifeststore.YAML) // Bootstrap logs what it breaks, when it is used
 	if err != nil {
 		log.Error("manifest", "err", err)
 		os.Exit(1)
@@ -463,6 +473,9 @@ func main() {
 			cs, as := pgstore.New(pool, nil), authpg.New(pool, nil)
 			as.ClientGrace = *clientGrace
 			ms := mspg.New(pool, nil)
+			sws := pol.(policy.SwitchSyncer) // Memory and Redis both implement it
+			swr := pgswitch.New(pool, *tenant)
+			sws.RecordSwitches(swr)
 			aus := auditpg.New(pool)
 			aus.OnError = func(err error) { log.Error("audit store write failed", "err", err) }
 			staffQueries = int(pool.Config().MaxConns) / 4 // the rest is for the calls of players
@@ -470,12 +483,13 @@ func main() {
 			// for the lock and migrating are one attempt, retried within the startup budget.
 			err = waitForDependency(ctx0, startupLeft(), 10*time.Second, func(ctx context.Context) error {
 				return withMigrationLock(ctx, pool, func() error {
-					for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate} {
+					for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate, swr.Migrate} {
 						if err := m(ctx); err != nil {
 							return err
 						}
 					}
-					return nil
+					// Before the first call: what staff stopped stays stopped.
+					return sws.SyncSwitches(ctx)
 				})
 			}, retryLog("postgres"))
 			if err == nil {
@@ -512,7 +526,8 @@ func main() {
 				}
 				ready = append(ready, obs.Check{Name: "postgres", Fn: pool.Ping})
 				go pruneLoop(ctx0, log, as)
-				log.Info("stores", "confirmations", "postgres", "auth", "postgres", "manifests", "postgres", "audit", "postgres")
+				go switchLoop(ctx0, log, sws, switchSyncEvery)
+				log.Info("stores", "confirmations", "postgres", "auth", "postgres", "manifests", "postgres", "audit", "postgres", "switches", "postgres")
 			}
 		}
 		if err != nil {
@@ -522,6 +537,9 @@ func main() {
 	} else {
 		log.Warn("confirmation and auth stores", "kind", "memory", "note", "approvals, clients and grants are per process and lost on restart")
 		go pruneLoop(ctx0, log, authStore)
+		if redisOpts != nil {
+			log.Warn("kill switches", "kind", "redis", "note", "without --postgres-url Redis is the only place that has them: give it persistence and maxmemory-policy noeviction, or a stopped tool starts again when Redis loses its data")
+		}
 	}
 	relayHub := relay.NewHub(relayBus, relay.WithObserver(metrics), relay.WithExtObserver(obs.NewRelayExt(metrics.Reg)),
 		relay.WithMaxInFlight(*relayInFlight), relay.WithMaxFramesPerSecond(*relayFrames))
@@ -539,10 +557,12 @@ func main() {
 	if *backendKey != "" && !reloadBackendKey(log, backendConn, *backendKey, keyReloads, &reloaders) {
 		os.Exit(1)
 	}
+	events := audit.Multi{audit.Slog{L: log}, auditStore}
+	confirmations = confirm.Audited(confirmations, events)
 	svc := gateway.New(m,
 		pol,
 		connector.Mux{HTTP: backendConn, Relay: relay.NewConnector(relayHub)},
-		audit.Multi{audit.Slog{L: log}, auditStore},
+		events,
 		gateway.WithConfirmations(confirmations),
 		gateway.WithObserver(metrics),
 		gateway.WithMaxScope(scopeCap),
@@ -559,15 +579,6 @@ func main() {
 	}
 
 	mgr := manifeststore.NewManager(manifests, *tenant, svc)
-	seedFmt := manifeststore.JSON
-	if ext := strings.ToLower(filepath.Ext(*manifestPath)); ext == ".yaml" || ext == ".yml" {
-		seedFmt = manifeststore.YAML
-	}
-	seed, err := os.ReadFile(*manifestPath)
-	if err != nil {
-		log.Error("manifest", "err", err)
-		os.Exit(1)
-	}
 	bctx, bcancel := context.WithTimeout(context.Background(), 10*time.Second)
 	av, seeded, err := mgr.Bootstrap(bctx, "bootstrap", seed, seedFmt)
 	bcancel()
@@ -613,7 +624,7 @@ func main() {
 		}
 		as := auth.NewServer(auth.ServerConfig{
 			OIDC: oidcLogin, OIDCLogout: oidcLogout,
-			Log:   log,
+			Log: log, Audit: events,
 			Store: authStore, Issuer: issuer, Resource: rs.Resource, Tenant: *tenant, MaxScope: scopeCap,
 			StudioKeyID: *studioKeyID, StudioSecret: []byte(secret), Verifier: sv,
 			RegisterPerHour: *registerHour, MaxClients: *maxClients, ClientIPHeader: *clientIPHdr,
@@ -644,8 +655,7 @@ func main() {
 			if !reloadKeys(log, av, "admin", *adminKeyID, []byte(adminSecret), *adminKeys, *adminOnly, keyReloads, &reloaders) {
 				os.Exit(1)
 			}
-			adminAudit := audit.Multi{audit.Slog{L: log}, auditStore}
-			mh := manifeststore.Handler(mgr, av, adminAudit)
+			mh := manifeststore.Handler(mgr, av, events)
 			mux.Handle("/v1/studio/manifest", mh)
 			mux.Handle("/v1/studio/manifest/", mh)
 			// 20 seconds, so that a slow query gives a clean 503 before the server's write timeout.
@@ -656,8 +666,8 @@ func main() {
 				clients = relayHub
 			}
 			mux.Handle("/v1/studio/admin/", adminapi.Handler(adminapi.Config{Tenant: *tenant, Verifier: av,
-				Grants: authStore, Activity: forStaff, Relay: clients, Audit: adminAudit}))
-			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, adminAudit))
+				Grants: authStore, Activity: forStaff, Relay: clients, Audit: events}))
+			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, events))
 		} else {
 			log.Info("manifest endpoints not mounted", "reason", "neither GAMEWARDEN_ADMIN_SECRET nor --admin-keys-file is set")
 		}

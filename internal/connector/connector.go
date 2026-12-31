@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"regexp"
 	"strings"
@@ -25,7 +26,13 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
 
-// Connector performs the backend call for a validated tool invocation.
+// ErrNotSent marks an error from before anything went to the game: the action certainly did not
+// happen. Every other error of a Connector means that the outcome is unknown, because the game may
+// have acted. When a connector cannot tell, it must not use ErrNotSent.
+var ErrNotSent = errors.New("nothing was sent to the game")
+
+// Connector performs the backend call for a validated tool invocation. An error wraps ErrNotSent
+// only when it is certain that nothing was sent.
 type Connector interface {
 	Call(ctx context.Context, p core.Principal, t core.Tool, args map[string]any, idem string) (core.Result, error)
 }
@@ -93,8 +100,9 @@ func NewHTTP(baseURL, keyID string, secret []byte, opts ...Option) *HTTP {
 	return c
 }
 
-// Call sends the request. A transport failure is a Go error (the caller fails
-// closed and releases its reservation). A backend 4xx is a normal denied Result.
+// Call sends the request. A backend 4xx is a refusal: a normal denied Result. Anything else that is
+// not a complete 2xx answer is a Go error. It wraps ErrNotSent when no connection was made, so that
+// the caller may release its reservation. Otherwise the game may have acted.
 //
 // When ctx carries a span, the request gets a client span and a W3C traceparent header. The
 // header is not signed and does not change the signed bytes (method, path with query, player,
@@ -128,19 +136,32 @@ func (c *HTTP) call(ctx context.Context, p core.Principal, t core.Tool, args map
 		rest[k] = v
 	}
 	var badSegment string
-	path := placeholder.ReplaceAllStringFunc(t.HTTP.URL, func(m string) string {
+	fill := func(m string, escape func(string) string) string {
 		name := m[1 : len(m)-1]
-		v := fmt.Sprint(rest[name])
-		delete(rest, name)
+		v := ""
+		if a, ok := rest[name]; ok { // an optional param may be missing
+			v = fmt.Sprint(a)
+		}
 		// PathEscape leaves "." and ".." alone, and an empty value makes an empty segment.
 		// Either would let an argument move the request to another path.
 		if v == "" || v == "." || v == ".." {
 			badSegment = name
 		}
-		return url.PathEscape(v)
-	})
+		return escape(v)
+	}
+	// The manifest rules refuse a query in the URL, but a manifest from 0.5.1 or earlier may still be in use. There
+	// an argument is one value: PathEscape would let it add parameters with & and =.
+	path, query, hasQuery := strings.Cut(t.HTTP.URL, "?")
+	path = placeholder.ReplaceAllStringFunc(path, func(m string) string { return fill(m, url.PathEscape) })
+	query = placeholder.ReplaceAllStringFunc(query, func(m string) string { return fill(m, url.QueryEscape) })
+	for _, m := range placeholder.FindAllStringSubmatch(t.HTTP.URL, -1) {
+		delete(rest, m[1])
+	}
+	if hasQuery {
+		path += "?" + query
+	}
 	if badSegment != "" {
-		return core.Denied("invalid_arguments", fmt.Sprintf("argument %q cannot be used in a path (empty, \".\" or \"..\")", badSegment)), 0, nil
+		return core.Denied("invalid_arguments", fmt.Sprintf("argument %q cannot be used in a path (missing, empty, \".\" or \"..\")", badSegment)), 0, nil
 	}
 
 	var body []byte
@@ -152,19 +173,29 @@ func (c *HTTP) call(ctx context.Context, p core.Principal, t core.Tool, args map
 			q.Set(k, fmt.Sprint(v))
 		}
 		if len(q) > 0 {
-			target += "?" + q.Encode() // Encode sorts keys, so the signed path is stable
+			sep := "?"
+			if hasQuery {
+				sep = "&"
+			}
+			target += sep + q.Encode() // Encode sorts keys, so the signed path is stable
 		}
 	default:
 		b, err := json.Marshal(rest)
 		if err != nil {
-			return core.Result{}, 0, err
+			return core.Result{}, 0, fmt.Errorf("%w: %w", ErrNotSent, err)
 		}
 		body = b
 	}
 
+	// Until the transport hands out a connection (dialed, and TLS agreed) no byte of the request can
+	// have left. From then on it may have, whatever the error says.
+	var connected atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+	})
 	req, err := http.NewRequestWithContext(ctx, t.HTTP.Method, target, bytes.NewReader(body))
 	if err != nil {
-		return core.Result{}, 0, err
+		return core.Result{}, 0, fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -176,11 +207,15 @@ func (c *HTTP) call(ctx context.Context, p core.Principal, t core.Tool, args map
 
 	resp, err := c.Client.Do(req)
 	if err != nil {
-		return core.Result{}, 0, fmt.Errorf("backend unreachable: %w", err)
+		if !connected.Load() {
+			return core.Result{}, 0, fmt.Errorf("backend unreachable: %w: %w", ErrNotSent, err)
+		}
+		return core.Result{}, 0, fmt.Errorf("backend did not answer: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
-	if err != nil {
+	refused := resp.StatusCode >= 400 && resp.StatusCode < 500
+	if err != nil && !refused { // the status alone says that the game refused
 		return core.Result{}, resp.StatusCode, fmt.Errorf("reading backend response: %w", err)
 	}
 
@@ -193,7 +228,7 @@ func (c *HTTP) call(ctx context.Context, p core.Principal, t core.Tool, args map
 			res.Data, _ = json.Marshal(string(data))
 		}
 		return res, resp.StatusCode, nil
-	case resp.StatusCode >= 400 && resp.StatusCode < 500:
+	case refused:
 		return core.Denied("backend_rejected", truncate(string(data), 500)), resp.StatusCode, nil
 	default:
 		return core.Result{}, resp.StatusCode, fmt.Errorf("backend error: status %d", resp.StatusCode)

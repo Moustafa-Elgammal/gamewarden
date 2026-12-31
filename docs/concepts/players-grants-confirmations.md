@@ -15,7 +15,7 @@ The studio can also cap every grant with `--max-scope coach`, which makes the wh
 only. That is how a first pilot starts. The consent page then offers only Coach and an existing
 operator grant is treated as coach until the cap is raised (see the runbook, "Pilot rollout").
 
-The scope is checked before the rate limit and cannot be talked around. Under `--dev-auth` no
+The gateway checks the scope of every call, and an attempt outside it counts against the rate limit. Under `--dev-auth` no
 scope applies, which is one more reason the demo mode is for local use only.
 
 ## Linking an agent
@@ -38,7 +38,8 @@ A grant is one linked agent for one player. Your game can show the list and let 
 remove agents, using studio-signed endpoints:
 
 - `GET /v1/studio/grants` lists the player's active grants.
-- `DELETE /v1/studio/grants/{id}` revokes one grant and every token it holds.
+- `DELETE /v1/studio/grants/{id}` revokes one grant, every token it holds and any code the agent
+  has not redeemed yet.
 - `DELETE /v1/studio/grants` revokes all of the player's grants ("log out all agents").
 
 Revocation takes effect on the agent's next request, because every request looks the token up.
@@ -63,7 +64,8 @@ Details worth knowing:
   new approval.
 - It is used once. A second identical call asks again.
 - It expires after 10 minutes.
-- If the call then fails, the approval goes back to the player.
+- If the game refuses the call or cannot be reached, the approval can be used again. If the call is cut
+  off, the game may have acted, so the approval is used up.
 - The gateway stores only a hash of the arguments. Show the player your own description of the
   action, not the hash. The protocol document explains how to match a pending confirmation to
   something you know.

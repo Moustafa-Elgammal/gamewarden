@@ -94,9 +94,9 @@ func (s *Server) oidcBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 		reject("token", err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), storeTimeout)
 	defer cancel()
-	n, err := s.cfg.Store.RevokeOIDC(ctx, s.cfg.Tenant, l.Issuer, l.Subject, l.SessionID)
+	ended, err := s.cfg.Store.RevokeOIDC(ctx, s.cfg.Tenant, l.Issuer, l.Subject, l.SessionID)
 	if err != nil {
 		// Nothing was revoked, so forget the jti: the provider's retry of this token must run, or
 		// the player's agents would stay linked. Without a release the retry is refused as a replay.
@@ -107,8 +107,11 @@ func (s *Server) oidcBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 		logoutAnswer(w, http.StatusBadRequest, "temporarily_unavailable")
 		return
 	}
+	for _, g := range ended {
+		s.record(ctx, AuditGrantLogout, g)
+	}
 	// sub and sid are opaque identifiers at the provider, logged so an operator can match the
 	// provider's own logout record.
-	s.cfg.Log.Info("oidc back-channel logout", "sub", l.Subject, "sid", l.SessionID, "grants_revoked", n)
+	s.cfg.Log.Info("oidc back-channel logout", "sub", l.Subject, "sid", l.SessionID, "grants_revoked", len(ended))
 	logoutAnswer(w, http.StatusOK, "")
 }

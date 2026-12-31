@@ -219,6 +219,7 @@ echo "first registration from 203.0.113.8: HTTP $CODE"
 [ "$CODE" = 201 ] || fail "want 201, got $CODE"
 
 step "10. Redis goes away: the gateway fails closed and says it is not ready"
+admin --player ops-alice --expect 200 --body '{"tool":"collect_taxes","reason":"demo: outlives Redis"}' PUT /v1/studio/switches
 dc stop redis
 RES=$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'); echo "$RES"
 expect "$RES" 'policy_unavailable'
@@ -229,6 +230,9 @@ dc start redis
 for _ in $(seq 1 30); do curl -sf http://127.0.0.1:$OPS/readyz >/dev/null && break; sleep 1; done
 RES=$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}')
 expect "$RES" '\"ok\":true'
+RES=$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"collect_taxes","arguments":{}}}'); echo "$RES"
+expect "$RES" 'switched_off'
+admin --player ops-alice --expect 200 --body '{"tool":"collect_taxes"}' DELETE /v1/studio/switches
 
 step "11. Metrics now show the calls"
 METRICS=$(curl -s http://127.0.0.1:$OPS/metrics | grep -E '^gateway_calls_total' | head -n 5); echo "$METRICS"

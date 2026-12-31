@@ -139,3 +139,66 @@ func TestSyncPicksUpOtherManager(t *testing.T) {
 		t.Errorf("bad sync: %v tools=%d", err, apB.tools())
 	}
 }
+
+// A manifest that breaks only a rule newer than itself goes on being served after an upgrade: the active one,
+// one that a replica of the earlier version activates, and the file of a first start. Nothing new may break it.
+func TestAManifestOfTheEarlierVersion(t *testing.T) {
+	ctx := context.Background()
+	const old = `{"version":1,"tools":[{"name":"find","description":"d","tier":"read","http":{"method":"GET","url":"/items?owner=self"}}]}`
+	const never = `{"version":1,"tools":[{"name":"find","description":"d","tier":"read","http":{"method":"GET","url":"items"}}]}`
+	stored := func(t *testing.T, doc string) (*manifeststore.Memory, int64) {
+		st := manifeststore.NewMemory(nil)
+		v, err := st.Put(ctx, "t", "studio", []byte(doc), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Activate(ctx, "t", v.ID); err != nil {
+			t.Fatal(err)
+		}
+		return st, v.ID
+	}
+	tests := []struct {
+		name string
+		do   func(t *testing.T, ap *applier) error
+		ok   bool
+	}{
+		{"active at start", func(t *testing.T, ap *applier) error {
+			st, _ := stored(t, old)
+			_, _, err := manifeststore.NewManager(st, "t", ap).Bootstrap(ctx, "bootstrap", []byte(jsonA), manifeststore.JSON)
+			return err
+		}, true},
+		{"activated by an earlier replica", func(t *testing.T, ap *applier) error {
+			st, _ := stored(t, old)
+			return manifeststore.NewManager(st, "t", ap).Sync(ctx)
+		}, true},
+		{"the file of a first start", func(_ *testing.T, ap *applier) error {
+			_, _, err := manifeststore.NewManager(manifeststore.NewMemory(nil), "t", ap).Bootstrap(ctx, "bootstrap", []byte(old), manifeststore.JSON)
+			return err
+		}, true},
+		{"upload", func(_ *testing.T, ap *applier) error {
+			_, err := manifeststore.NewManager(manifeststore.NewMemory(nil), "t", ap).Upload(ctx, "studio", []byte(old), manifeststore.JSON)
+			return err
+		}, false},
+		{"rollback", func(t *testing.T, ap *applier) error {
+			st, id := stored(t, old)
+			_, err := manifeststore.NewManager(st, "t", ap).Rollback(ctx, id)
+			return err
+		}, false},
+		{"broken by every rule", func(t *testing.T, ap *applier) error {
+			st, _ := stored(t, never)
+			return manifeststore.NewManager(st, "t", ap).Sync(ctx)
+		}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ap := &applier{}
+			err := tc.do(t, ap)
+			if tc.ok && (err != nil || ap.tools() != 1) {
+				t.Fatalf("err = %v, tools = %d; want it served", err, ap.tools())
+			}
+			if !tc.ok && (!errors.Is(err, manifeststore.ErrInvalid) || ap.tools() != 0) {
+				t.Fatalf("err = %v, tools = %d; want it refused", err, ap.tools())
+			}
+		})
+	}
+}

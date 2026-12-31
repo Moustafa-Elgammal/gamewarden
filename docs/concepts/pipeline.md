@@ -6,21 +6,25 @@ Only transport problems are Go errors, so a caller fails closed.
 
 ```mermaid
 flowchart TD
-  A[Agent calls a tool] --> B{Tool in the manifest?}
+  A[Agent calls a tool] --> D[Admit: kill switch, rate limit]
+  D -- refused --> X3[switched_off, rate_limited]
+  D -- allowed --> B{Tool in the manifest?}
   B -- no --> X1[unknown_tool]
-  B -- yes --> C{Grant scope allows the tier?}
+  B -- yes --> T{Sensitive tier?}
+  T -- yes --> X9[tier_disabled]
+  T -- no --> C{Grant scope allows the tier?}
   C -- no --> X2[scope_insufficient]
-  C -- yes --> D[Admit: tier, kill switch, rate limit]
-  D -- refused --> X3[tier_disabled, switched_off, rate_limited]
-  D -- allowed --> E{Arguments valid?}
+  C -- yes --> E{Arguments valid?}
   E -- no --> X4[invalid_arguments]
   E -- yes --> F{Tool needs confirmation?}
   F -- yes, not approved --> X5[confirmation_required or confirmation_denied]
   F -- approved or not needed --> G[Reserve: cooldown and daily caps]
   G -- refused --> X6[cooldown, daily_call_cap, daily_amount_cap]
   G -- reserved --> H[Signed call to the game]
-  H -- transport error --> R[Release the reservation]
-  R --> X7[backend_unavailable or outcome_unknown]
+  H -- nothing was sent --> R[Release the reservation]
+  R --> X7[backend_unavailable]
+  H -- cut off, timed out or 5xx --> K[Keep the reservation]
+  K --> X8[outcome_unknown]
   H -- answered --> S[Settle: keep on success, release on a denial]
   S --> Z[Result to the agent]
   X1 --> L[Audit event]
@@ -30,22 +34,27 @@ flowchart TD
   X5 --> L
   X6 --> L
   X7 --> L
+  X8 --> L
+  X9 --> L
   Z --> L
 ```
 
 ## The steps
 
-1. **Lookup.** The tool must exist in the active manifest. Otherwise `unknown_tool`.
-2. **Scope.** A coach grant cannot call action tools, even if the agent guesses a name. This is a
-   cheap, permanent answer, so it is not charged to the rate limit.
-3. **Admit.** Checks the tier (sensitive tools are disabled), kill switches, and the per-minute
-   rate limit. Every attempt that gets here is counted.
+1. **Admit.** Checks the kill switches and the per-minute rate limit. Every attempt is counted, whatever
+   comes of it. A call that a kill switch stops is the one exception.
+2. **Lookup.** The tool must exist in the active manifest. Otherwise `unknown_tool`, counted as a read.
+   A sensitive tool is `tier_disabled`, counted the same way.
+3. **Scope.** A coach grant cannot call action tools, even if the agent guesses a name. The attempt
+   counts as a read, like one for a name that does not exist, so the limit gives no hint.
 4. **Validate.** Types, ranges, enums, required arguments, string length, no trailing data.
 5. **Confirmation gate.** Only for tools with `confirm: true`. Without the player's approval the
    call stops here.
-6. **Reserve.** Claims the cooldown and the daily caps before the call.
+6. **Reserve.** Claims the cooldown and the daily caps before the call. So a tool with a cooldown runs one
+   call at a time for each player.
 7. **Signed call.** The connector sends a signed request to your backend (or down the relay socket).
-8. **Settle.** A successful call keeps the claim. A failure releases it.
+8. **Settle.** A call that worked, or may have, keeps the claim. A refusal, or a call that was never
+   sent, releases it.
 9. **Audit.** One event per attempt, whatever the outcome, with a hash of the arguments.
 
 ## Why this order
@@ -56,18 +65,22 @@ flowchart TD
 - **Validate before Reserve.** A call with bad arguments must not use up a cap or start a cooldown.
 - **Reserve before the call.** Two calls at the same moment cannot both pass a cap, because the
   claim is made first. This is why concurrent calls cannot exceed a daily amount.
-- **Release on failure.** If the game could not be reached, or said no, the player gets the cap and
-  the approval back and no cooldown starts. Only a call that worked costs anything.
-- **The approval is one use.** It is bound to the exact tool and arguments, and it is returned if
-  the call fails.
+- **Release when nothing happened.** If the game could not be reached, or said no, the player gets the
+  cap and the approval back and no cooldown starts.
+- **Count what may have happened.** When a call is cut off, the game may have acted. If such a call were
+  free, an agent could repeat an action by hanging up each time. The
+  [table](../PROTOCOL.md#when-a-call-counts) lists every case.
+- **The approval is one use.** It is bound to the exact tool and arguments. It is returned only if the
+  call certainly did not happen.
 - **Audit always.** Bookkeeping (release, settle, audit) runs even if the agent disconnects, with
-  its own 5 second limit, so a cancelled request still leaves a record and gives its claim back.
+  a 5 second limit of its own that starts when the call is over, so a cancelled request still leaves a record and is counted.
 
 ## Two answers worth knowing
 
-- **`backend_unavailable`**: the gateway could not reach the game. Nothing was changed.
-- **`outcome_unknown`**: the call was cut off (cancelled or timed out) after it may have reached the
-  game. The game may or may not have applied it. The agent should check state before trying again.
+- **`backend_unavailable`**: the gateway could not reach the game, or a read failed. Nothing was changed.
+- **`outcome_unknown`**: the call was cut off after it may have reached the game, or the game answered
+  5xx. The game may or may not have applied it, so it counts. The agent should check state before trying
+  again, and a tool with `confirm` needs a new approval.
 
 ## Policy outages fail closed
 

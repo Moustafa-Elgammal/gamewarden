@@ -242,7 +242,7 @@ func (h *handler) revoke(w http.ResponseWriter, r *http.Request, actor string) {
 	slog.Warn("grant revoked by admin", "actor", actor, "player", player, "grant", id)
 	if h.Audit != nil {
 		sum := sha256.Sum256([]byte(player + "\n" + id))
-		h.Audit.Record(ctx, audit.Event{Time: h.Now().UTC(), Tenant: h.Tenant, Player: actor,
+		audit.RecordDetached(ctx, h.Audit, audit.Event{Time: h.Now().UTC(), Tenant: h.Tenant, Player: actor,
 			Tool: AuditGrantRevoke, Tier: audit.AdminTier, Outcome: "ok", ArgsSHA: hex.EncodeToString(sum[:])})
 	}
 	w.Header().Set("Cache-Control", "no-store")

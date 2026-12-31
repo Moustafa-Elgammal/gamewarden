@@ -45,8 +45,32 @@ v1
 - `4xx`: expected rejection. The body text (truncated to 500 characters) becomes the
   message with code `backend_rejected`. Use a short code plus a hint, for example
   `not_enough_coins: need 60, have 20`.
-- `5xx` or timeout: the gateway reports `backend_unavailable` and releases its reservation.
-  Backend details are not shown to the agent.
+- `5xx`, a redirect, a timeout, or an answer that is cut off: the gateway cannot know whether the
+  action happened. It reports `outcome_unknown` and the call counts. Backend details are not shown to
+  the agent. When you know that you did nothing, answer `4xx`.
+
+## When a call counts
+
+A call that counts keeps its daily cap, uses up the player's approval and starts the cooldown. A call
+that does not count gives all three back. The rule: only when it is certain that nothing happened does
+a call not count.
+
+| What happened | Agent sees | Counts |
+|---|---|---|
+| `2xx` with a complete answer, or a relay result with `ok: true` | `ok: true` | yes |
+| `4xx`, also when its text is cut off | `backend_rejected` | no, the game refused |
+| Relay result with `ok: false` | the client's code, or `client_error` | no, the game refused |
+| Relay client not connected, or already busy | `client_offline`, `client_busy` | no, nothing was sent |
+| Name not resolved, connection refused, blocked address, TLS failure, timeout or cancel before there was a connection | `backend_unavailable` | no, nothing was sent |
+| Relay: the player's socket could not be looked up | `backend_unavailable` | no, nothing was sent |
+| Connection cut, timeout or cancel once there was a connection, before or after the request was written | `outcome_unknown` | yes |
+| `2xx` whose answer is cut off | `outcome_unknown` | yes |
+| `5xx` or `3xx` | `outcome_unknown` | yes |
+| Relay: timeout, socket dropped or replaced, `bye` before the answer, frame not written or not passed on in full | `outcome_unknown` | yes |
+| Relay: the agent cancelled | `outcome_unknown` | yes |
+
+A tool in the `read` tier changes nothing. When a read fails in any of the ways that would be unknown
+for an action, the agent sees `backend_unavailable` and nothing counts.
 
 ## Test vector
 
@@ -129,8 +153,8 @@ empty if the client is gone.
 {"grants":[{"id":"9f2c...","client_id":"c1","client_name":"Claude on the laptop","scope":"operator","resource":"https://gw.example/mcp","created_at":"2026-01-02T03:04:05Z"}]}
 ```
 
-`DELETE /v1/studio/grants/{id}` revokes one grant and every token of it, effective on the
-next token lookup. It returns `204`. A grant that does not exist, is already revoked or
+`DELETE /v1/studio/grants/{id}` revokes one grant, every token of it and every
+authorization code nobody has redeemed yet, effective on the next lookup. It returns `204`. A grant that does not exist, is already revoked or
 belongs to another player gives the same `404 {"error":"not_found"}`, so ids cannot be probed.
 
 `DELETE /v1/studio/grants` revokes all of the player's grants (a "log out all agents"
@@ -297,6 +321,9 @@ moment it sent the frame (a relative time, so client clocks do not matter). The 
 timeout is 10 s. After the deadline the gateway has given up, the agent sees `outcome_unknown`, and a late
 result is dropped, so a client may stop work it has not started. A result for an unknown or expired id is
 dropped. A failed `result` should carry a `code`; without one the agent sees `client_error`.
+A `code` is 1 to 64 letters, digits, `_`, `-` or `.`. Another form becomes `client_error`, and so do
+`backend_unavailable`, `outcome_unknown`, `policy_unavailable` and `confirmation_unavailable`, which say that
+the gateway itself failed. A `message` is cut after 500 characters.
 `retry_after_ms` (on a failed result only) says when a retry makes sense. The gateway clamps it to
 one hour and adds "retry after N ms" to the message the agent reads.
 
@@ -363,7 +390,9 @@ Events come newest first. When more remain, the response carries `next_before`: 
 An admin row also has `"player":"alice"`. `outcome` and `code` are the audit event's: `ok`,
 `denied` (with the denial code) or `error` (for example `backend_unavailable`). Rows carry the
 SHA-256 of the arguments, never the arguments, so match an entry to a game action by the
-timestamp and tool, or by the hash if you can compute it. Gateways keep events for
+timestamp and tool, or by the hash if you can compute it. Rows with the tier `player` are the player's own
+decisions, for example `player.approve.sell_resource` or `player.grant.revoke`. They are not calls. The
+names are listed in [audit events](reference/audit-events.md). Gateways keep events for
 `--audit-retention` (default 30 days; `0` keeps them forever).
 
 ## Rotating studio keys

@@ -1,6 +1,6 @@
 # Tutorial 6: Go live
 
-Verified against gamewarden v0.5.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against gamewarden main (commit 6ce829f and later). About 20 minutes.
 The script [`06-go-live.sh`](06-go-live.sh) runs every command below against a throwaway Docker
 project, and CI runs that script.
 
@@ -380,7 +380,8 @@ hourly.
 
 Something is wrong with one tool: it duplicates items, or an exploit is being tried. A kill switch
 stops it now, with no restart and without touching the manifest. It is signed with the admin key
-and works across every replica (the switches live in Redis):
+and works across every replica (the switches are in Redis, and recorded
+in Postgres so that they outlive it):
 
 ```bash
 admin --player ops-alice --expect 200 \
@@ -469,14 +470,18 @@ curl -s -o /dev/null -w '1st from .8: %{http_code}\n' -H 'X-Forwarded-For: 203.0
 ```
 
 **Set this flag only when a proxy you control overwrites the header.** If clients can send their
-own `X-Forwarded-For`, they can pick a fresh address for every request and walk around the limit.
+own `X-Forwarded-For`, they can pick a fresh address for every request and walk around the limit. The gateway takes the first
+value, so a proxy that only appends its own (in nginx `$proxy_add_x_forwarded_for`) is not enough. Set the
+header to the address of the connection (`$remote_addr`). An IPv6 address counts as its /64 network.
 Terminate TLS at the proxy too, and set `--public-url` to its HTTPS address.
 
 ## 10. Redis goes away: the gateway fails closed
 
-Safety limits live in Redis. If the gateway cannot check them it does not guess. Stop Redis:
+Safety limits live in Redis. If the gateway cannot check them it does not guess. Switch one tool off, to
+see later what becomes of it, and stop Redis:
 
 ```bash
+admin --player ops-alice --expect 200 --body '{"tool":"collect_taxes","reason":"demo: outlives Redis"}' PUT /v1/studio/switches
 dc stop redis
 mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'
 curl -s -w '\nHTTP %{http_code}\n' http://127.0.0.1:9091/readyz
@@ -497,6 +502,18 @@ dc start redis
 mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_city_state","arguments":{}}}'
 ```
 
+The Redis of this stack keeps nothing on disk, so it came back empty. The limits of the day start fresh.
+The tool you switched off is still off, because Postgres has the record of the kill switches:
+
+```bash
+mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"collect_taxes","arguments":{}}}'
+admin --player ops-alice --expect 200 --body '{"tool":"collect_taxes"}' DELETE /v1/studio/switches
+```
+
+```text
+... "code":"switched_off" ...
+```
+
 If Postgres goes away instead, calls to `confirm` tools and OAuth token checks fail closed, and
 studio endpoints answer `503 temporarily_unavailable`. The outage table is in the
 [runbook](../RUNBOOK.md#redis-and-postgres-outages).
@@ -508,6 +525,7 @@ curl -s http://127.0.0.1:9091/metrics | grep -E '^gateway_calls_total'
 ```
 
 ```text
+gateway_calls_total{tool="collect_taxes",outcome="switched_off"} 1
 gateway_calls_total{tool="get_city_state",outcome="ok"} 2
 gateway_calls_total{tool="get_city_state",outcome="policy_unavailable"} 1
 gateway_calls_total{tool="sell_resource",outcome="invalid_arguments"} 1

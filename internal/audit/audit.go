@@ -54,6 +54,17 @@ func (m *Memory) Events() []Event {
 	return append([]Event(nil), m.events...)
 }
 
+// recordDetachedTimeout bounds one event of RecordDetached.
+const recordDetachedTimeout = 5 * time.Second
+
+// RecordDetached records e with time of its own, although the caller of ctx left or the change that e is
+// about used up the deadline of ctx.
+func RecordDetached(ctx context.Context, a Auditor, e Event) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordDetachedTimeout)
+	defer cancel()
+	a.Record(ctx, e)
+}
+
 // Slog writes events as structured log lines.
 type Slog struct{ L *slog.Logger }
 

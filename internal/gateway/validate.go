@@ -64,10 +64,16 @@ func Validate(t core.Tool, raw json.RawMessage) (map[string]any, int64, error) {
 	}
 
 	var amount int64
-	if t.Caps.AmountParam != "" {
-		if v, ok := out[t.Caps.AmountParam].(int64); ok {
-			amount = v
+	if t.Caps.PerDayAmount > 0 {
+		// The manifest rules ask for the same, but a manifest from 0.5.1 or earlier may still be in use.
+		v, ok := out[t.Caps.AmountParam].(int64)
+		if !ok {
+			return nil, 0, fmt.Errorf("missing argument %q: it counts against the daily limit", t.Caps.AmountParam)
 		}
+		if v < 0 {
+			return nil, 0, fmt.Errorf("argument %q must be at least 0", t.Caps.AmountParam)
+		}
+		amount = v
 	}
 	return out, amount, nil
 }

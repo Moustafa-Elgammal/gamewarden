@@ -54,6 +54,7 @@ func Run(t *testing.T, f Factory) {
 		{"CodeIsSingleUse", codeSingleUse},
 		{"CodeExpires", codeExpires},
 		{"ConcurrentTakeCodeHasOneWinner", codeConcurrent},
+		{"CodeEndsWithItsGrant", codeEndsWithGrant},
 		{"UpsertGrantReusesTheActiveGrant", grantUpsert},
 		{"GrantsAreScopedAndListedOldestFirst", grantList},
 		{"AllGrantsPagesNewestFirst", grantListAll},
@@ -138,9 +139,89 @@ func code(c *clock, hash string) auth.Code {
 		Resource: "https://gw/mcp", Scope: auth.ScopeOperator, Tenant: "t", Player: "alice", Expires: c.now().Add(auth.CodeTTL)}
 }
 
+// consent makes the grant that the codes made by code belong to.
+func consent(t *testing.T, s auth.Store, client string) auth.Grant {
+	t.Helper()
+	g, err := s.UpsertGrant(ctx, grant("alice", client, "https://gw/mcp", auth.ScopeOperator))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// Every way to end a grant also ends the codes nobody has redeemed yet, whether the code names its
+// grant or was made by a version that did not write it down.
+func codeEndsWithGrant(t *testing.T, f Factory) {
+	revoke := func(s auth.Store, g auth.Grant) error { return s.RevokeGrant(ctx, "t", "alice", g.ID) }
+	tests := []struct {
+		name  string
+		end   func(s auth.Store, g auth.Grant) error
+		again bool // the player consents again before the code comes back
+	}{
+		{"revoked", revoke, false},
+		{"revoked and consented again", revoke, true},
+		{"logged out at the provider", func(s auth.Store, g auth.Grant) error {
+			_ = s.LinkOIDC(ctx, g.ID, auth.OIDCLink{Issuer: idp, Subject: "sub-a"})
+			_, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", "")
+			return err
+		}, false},
+		{"refresh token reused", func(s auth.Store, g auth.Grant) error {
+			exp := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+			_ = s.PutRefresh(ctx, "r1", g.ID, exp)
+			_, _ = s.RotateRefresh(ctx, "r1", "r2", exp)
+			if _, err := s.RotateRefresh(ctx, "r1", "r3", exp); !errors.Is(err, auth.ErrReuse) {
+				return errors.New("reuse not detected")
+			}
+			return nil
+		}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newClock()
+			s := f(t, c.now)
+			g := consent(t, s, "c1")
+			named, old := code(c, "named"), code(c, "old")
+			named.GrantID = g.ID
+			if err := errors.Join(s.PutCode(ctx, named), s.PutCode(ctx, old), tc.end(s, g)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.again {
+				consent(t, s, "c1")
+			}
+			_, err := s.TakeCode(ctx, "named")
+			mustNotFound(t, err, "code of an ended grant")
+			if tc.again {
+				return // a code without a grant belongs to whatever grant is active
+			}
+			_, err = s.TakeCode(ctx, "old")
+			mustNotFound(t, err, "code without a grant id")
+			if list, _ := s.Grants(ctx, "t", "alice"); len(list) != 0 {
+				t.Fatalf("the grant came back: %+v", list)
+			}
+		})
+	}
+
+	// While the grant is active, a code gives the grant as it is now.
+	c := newClock()
+	s := f(t, c.now)
+	g := consent(t, s, "c1")
+	named, old := code(c, "named"), code(c, "old")
+	named.GrantID = g.ID
+	_ = errors.Join(s.PutCode(ctx, named), s.PutCode(ctx, old))
+	if _, err := s.UpsertGrant(ctx, grant("alice", "c1", "https://gw/mcp", auth.ScopeCoach)); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"named", "old"} {
+		if got, err := s.TakeCode(ctx, h); err != nil || got.GrantID != g.ID || got.Scope != auth.ScopeCoach {
+			t.Fatalf("take %s = %+v, %v; want grant %s with its present scope", h, got, err, g.ID)
+		}
+	}
+}
+
 func codeSingleUse(t *testing.T, f Factory) {
 	c := newClock()
 	s := f(t, c.now)
+	consent(t, s, "c1")
 	if err := s.PutCode(ctx, code(c, "h1")); err != nil {
 		t.Fatal(err)
 	}
@@ -157,6 +238,7 @@ func codeSingleUse(t *testing.T, f Factory) {
 func codeExpires(t *testing.T, f Factory) {
 	c := newClock()
 	s := f(t, c.now)
+	consent(t, s, "c1")
 	_ = s.PutCode(ctx, code(c, "h1"))
 	c.advance(auth.CodeTTL + time.Second)
 	_, err := s.TakeCode(ctx, "h1")
@@ -166,6 +248,7 @@ func codeExpires(t *testing.T, f Factory) {
 func codeConcurrent(t *testing.T, f Factory) {
 	c := newClock()
 	s := f(t, c.now)
+	consent(t, s, "c1")
 	_ = s.PutCode(ctx, code(c, "h1"))
 	var wg sync.WaitGroup
 	var won atomic.Int32
@@ -399,8 +482,8 @@ func oidcLinkNeedsGrant(t *testing.T, f Factory) {
 	g, _ := s.UpsertGrant(ctx, grant("alice", "c1", "r", auth.ScopeCoach))
 	_ = s.RevokeGrant(ctx, "t", "alice", g.ID)
 	mustNotFound(t, s.LinkOIDC(ctx, g.ID, link), "link of a revoked grant")
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || n != 0 {
-		t.Fatalf("revoke = %d, %v; nothing was linked", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || len(n) != 0 {
+		t.Fatalf("revoke = %d, %v; nothing was linked", len(n), err)
 	}
 	if _, err := s.RevokeOIDC(ctx, "t", idp, "", ""); !errors.Is(err, auth.ErrNoIdentity) {
 		t.Fatalf("no subject and no session: want ErrNoIdentity, got %v", err)
@@ -444,15 +527,15 @@ func revokeOIDC(t *testing.T, f Factory) {
 	otherTenant := mk("t2", "alice", "c1", &auth.OIDCLink{Issuer: idp, Subject: "sub-a", Session: "sid-1"})
 
 	// A session only logout ends the grants made in that session.
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || n != 1 {
-		t.Fatalf("revoke by session = %d, %v; want 1", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || len(n) != 1 {
+		t.Fatalf("revoke by session = %d, %v; want 1", len(n), err)
 	}
 	if active(t, s, aliceS2) || !active(t, s, aliceS1) || !active(t, s, aliceNoSid) {
 		t.Fatal("a session logout must end that session's grant and only that one")
 	}
 	// A subject logout ends every grant of the subject, whatever session made it.
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", "sid-unrelated"); err != nil || n != 2 {
-		t.Fatalf("revoke by subject = %d, %v; want 2", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", "sid-unrelated"); err != nil || len(n) != 2 {
+		t.Fatalf("revoke by subject = %d, %v; want 2", len(n), err)
 	}
 	if active(t, s, aliceS1) || active(t, s, aliceNoSid) {
 		t.Fatal("the subject's grants must be revoked")
@@ -465,12 +548,12 @@ func revokeOIDC(t *testing.T, f Factory) {
 	if list, _ := s.Grants(ctx, "t", "alice"); len(list) != 2 {
 		t.Fatalf("alice keeps her link code grant and the other issuer's: %+v", list)
 	}
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || n != 0 {
-		t.Fatalf("revoking again = %d, %v; want 0", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); err != nil || len(n) != 0 {
+		t.Fatalf("revoking again = %d, %v; want 0", len(n), err)
 	}
 	// Consenting again after a logout makes a fresh grant that has no link until one is made.
 	fresh := mk("t", "alice", "c1", nil)
-	if n, _ := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); n != 0 || !active(t, s, fresh) {
+	if n, _ := s.RevokeOIDC(ctx, "t", idp, "sub-a", ""); len(n) != 0 || !active(t, s, fresh) {
 		t.Fatal("a new grant after a logout must not inherit the old link")
 	}
 }
@@ -484,11 +567,11 @@ func revokeOIDCRelink(t *testing.T, f Factory) {
 	if err := s.LinkOIDC(ctx, g.ID, auth.OIDCLink{Issuer: idp, Subject: "sub-a", Session: "sid-2"}); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := s.RevokeOIDC(ctx, "t", idp, "", "sid-1"); n != 0 {
+	if n, _ := s.RevokeOIDC(ctx, "t", idp, "", "sid-1"); len(n) != 0 {
 		t.Fatal("the earlier session no longer owns the grant")
 	}
-	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || n != 1 {
-		t.Fatalf("revoke by the latest session = %d, %v; want 1", n, err)
+	if n, err := s.RevokeOIDC(ctx, "t", idp, "", "sid-2"); err != nil || len(n) != 1 || n[0] != g {
+		t.Fatalf("revoke by the latest session = %d, %v; want 1", len(n), err)
 	}
 }
 
@@ -629,7 +712,7 @@ func pruneClients(t *testing.T, f Factory) {
 	dc := code(c, "dead-code")
 	dc.ClientID = "dead"
 	gc := code(c, "granted-code")
-	gc.ClientID = "granted"
+	gc.ClientID, gc.GrantID = "granted", consent(t, s, "granted").ID
 	if err := s.PutCode(ctx, dc); err != nil {
 		t.Fatal(err)
 	}

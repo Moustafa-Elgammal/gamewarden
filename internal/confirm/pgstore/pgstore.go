@@ -178,6 +178,7 @@ func (s *Store) decide(ctx context.Context, p core.Principal, id, decisionTrace,
 		RETURNING `+columns,
 		id, p.TenantID, p.PlayerID, now, to, from, decisionTrace))
 	if err == nil {
+		c.Changed = true
 		return c, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {

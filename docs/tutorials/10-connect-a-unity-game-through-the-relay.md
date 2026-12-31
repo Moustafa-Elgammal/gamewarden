@@ -1,6 +1,6 @@
 # Tutorial 10: Connect a Unity game through the relay
 
-Verified against gamewarden v0.5.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
+Verified against gamewarden main (commit 6ce829f and later). About 25 minutes.
 The script [`10-connect-a-unity-game-through-the-relay.sh`](10-connect-a-unity-game-through-the-relay.sh)
 runs every command below against a throwaway Docker project, and CI can run that script.
 
@@ -300,7 +300,7 @@ Rules that keep a handler honest:
   started.
 - **Validate again.** The gateway checks arguments against the manifest, but the game owns its rules.
 - **The gateway never resends a call.** `call.Idem` is for your own bookkeeping. If a call was running
-  when the socket dropped, the agent was told `outcome_unknown`, so keep your state consistent either way.
+  when the socket dropped, the agent was told `outcome_unknown` and the call counts, so keep your state consistent either way.
 - **Read arguments from `call.Args`**, a Newtonsoft `JObject`: `(int?)call.Args["count"]`, or
   `call.Args.ToObject<MyArgs>()`.
 - On IL2CPP, reflection used by `CallResult.Success(object)` can be stripped. If a build fails to

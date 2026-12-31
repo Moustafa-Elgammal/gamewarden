@@ -44,17 +44,19 @@ tools:
       quantity: {type: integer, min: 1, max: 1000}
 ```
 
-- `per_day_calls` limits how many calls succeed in a day (`daily_call_cap`).
+- `per_day_calls` limits how many calls succeed, or may have, in a day (`daily_call_cap`).
 - `per_day_amount` limits a total, taken from an integer argument named by `amount_param`
   (`daily_amount_cap`). The message says how much is left.
 - Days are UTC days. Caps are per player and per tool.
 
-**Cooldowns.** `cooldown_seconds` is the wait after a successful call of that tool. A call that
-fails does not start one (`cooldown` says how many seconds remain).
+**Cooldowns.** `cooldown_seconds` is the wait after a call of that tool that worked or may have. A call
+that the game refused, or that never reached it, does not start one (`cooldown` says how many seconds
+remain). While a call runs it holds the cooldown, so a second call of that tool at the same moment gets
+`cooldown` too. If a gateway stops in the middle of a call, the hold ends by itself after 30 seconds.
 
-**Reserve and settle.** Caps are claimed before the call and released if the call fails, so a
-failed call costs nothing and concurrent calls cannot go over a cap. See
-[how a call flows](pipeline.md).
+**Reserve and settle.** Caps are claimed before the call and released if the call certainly did not
+happen, so a refusal costs nothing and concurrent calls cannot go over a cap. A call that was cut off
+counts. See [how a call flows](pipeline.md).
 
 ## Kill switches
 
@@ -65,7 +67,8 @@ tools by name. Switches are checked first, and are not charged to the rate limit
 
 The studio sets and clears switches with `PUT` and `DELETE /v1/studio/switches`, signed with the
 admin key, and lists them with `GET`. Changes take effect on the next call on every replica, and
-each one is an audit event. The dev admin API (`/v1/admin/switches`) is for demos. You can also
+each one is an audit event. With Postgres a switch lasts until somebody turns it off, also when Redis
+loses its data. The dev admin API (`/v1/admin/switches`) is for demos. You can also
 remove a tool by uploading or rolling back a manifest, and a player can revoke an agent. See the
 [runbook](../RUNBOOK.md).
 
@@ -75,7 +78,8 @@ If a store the safety checks depend on is unreachable, the answer is no.
 
 - Redis down: `policy_unavailable`, for reads and actions.
 - Confirmation store down: `confirmation_unavailable`, nothing is changed.
-- A failed backend call: `backend_unavailable`, the reservation is released.
+- The game cannot be reached: `backend_unavailable`, the reservation is released.
+- The game gives no clear answer: `outcome_unknown`, the reservation is kept.
 
 ## Who controls what
 
@@ -84,6 +88,7 @@ If a store the safety checks depend on is unreachable, the answer is no.
 | **Manifest** (uploaded, versioned, rolled back without a restart) | Tools, tiers, argument types and ranges, `confirm`, caps, cooldowns | `per_day_amount`, `confirm: true` |
 | **Gateway flags and environment** | Stores, keys, listeners, retention, the relay | `--redis-addr`, `--postgres-url`, `--audit-retention`, `GAMEWARDEN_SIGNING_SECRET` |
 | **Redis** (live state) | Counters, cooldown clocks, kill switches, shared by every replica | rate windows, daily usage |
+| **Postgres** (lasting state) | Grants, approvals, manifest versions, audit events, and the record of kill switches | a stopped tool stays stopped when Redis loses its data |
 | **The player** | Scope of each grant, approvals, revocation | coach or operator |
 | **Your backend** | The game rules themselves | prices, energy, legality |
 

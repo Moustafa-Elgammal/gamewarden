@@ -44,11 +44,31 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Changed
 
+- A call that may have happened now counts: when a call to an action tool is cut off after the request may
+  have reached the game, or the game answers `5xx`, the daily cap is kept, the approval is used and the
+  cooldown starts, and the agent gets `outcome_unknown`. Before, all three were given back. **Before you
+  upgrade, make sure that your backend answers `4xx`, not `5xx`, when it knows that nothing happened.**
+  Dropped relay sockets, relay timeouts and cut answers are also `outcome_unknown` now, not
+  `backend_unavailable`. See [when a call counts](docs/PROTOCOL.md#when-a-call-counts). The alert
+  `GamewardenBackendUnavailable` watches both codes.
+- A tool with `cooldown_seconds` runs one call at a time for each player: a call holds the cooldown while
+  it runs, so a second one at the same moment gets `cooldown`. Before, calls that overlapped all passed.
 - A manifest in YAML has limits: 50,000 values, 20 levels of nesting, and 1 MiB with every alias written
   out. An upload in YAML can have 256 KiB. JSON may still have 1 MiB. See
   [DECISIONS.md](docs/DECISIONS.md#manifests-in-yaml-have-limits).
 - Request headers can have 32 KiB, and eight requests at a time may send more than 64 KiB of body. The
   others wait, and get `503` after 5 seconds. See the [runbook](docs/RUNBOOK.md#request-limits).
+- Every attempt counts against the rate limit, also one for a tool that does not exist, is disabled or is
+  outside the grant. All three count as a read, and over MCP get the same answers.
+  Metrics, audit events and traces show `(unknown)` for a tool that is not in the
+  manifest. **Change dashboards and alerts that select `tool="unknown"`.**
+- The activity feeds also show what players decide: approvals, denials, links and their end, with the tier
+  `player`. They are not counted as calls. During a rolling upgrade a replica of 0.5.1 does count them.
+- The manifest has two new rules: a param that counts against `per_day_amount` needs a `min` of 0 or more and
+  must not be `optional`, and `http.url` must not contain `?` or `#`. Uploads, rollbacks and
+  `gwctl validate` refuse a manifest that breaks them. One that is already in use keeps running and is
+  named in a warning at start: **look for `breaks newer rules` in the log after the upgrade.** See
+  [MANIFEST.md](docs/MANIFEST.md#rules-added-after-051).
 
 ### Security
 
@@ -56,6 +76,33 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   Upgrade soon when players reach yours without a proxy that limits headers and connections.
 - Holders of the admin key can no longer stop the gateway with a small YAML manifest, or keep others from
   the kill switch and slow down players' calls by reading too much.
+- Revoking a grant, by a player, the studio, staff or a back-channel logout, also ends authorization codes
+  that the agent has not redeemed yet. A code no longer makes or changes a grant. The table `oauth_codes`
+  gets a column `grant_id` at start. Until every replica is upgraded, a code redeemed at an old replica still
+  follows the old rule.
+- A browser can send the consent form only from the consent page. A form that another site sends to
+  `/authorize` or `/authorize/oidc` gets `403`. Programs, the token and registration endpoints, the sign-in
+  callback and back-channel logout are not affected. Behind a proxy, `--public-url` must be the address
+  players see.
+- The limits per client address count an IPv6 address as its /64 network. Players behind one IPv6 network
+  now share a budget, as they do behind one IPv4 address. **If you use `--client-ip-header`, check that your
+  proxy replaces the header.** The nginx example appended to it, and now sets it to the address of the
+  connection.
+- What a game client answers through the relay is checked before it is stored or counted. A `code` is 1 to 64
+  letters, digits, `_`, `-` or `.`; anything else becomes `client_error`, and so do the codes that say the
+  gateway itself failed. In `gateway_calls_total` every code that only the game client knows counts as
+  `client_error`; the audit log keeps the code. **Change dashboards that select your client's own codes.**
+- One audit event that Postgres refuses no longer takes the rest of its batch with it (`--audit-queue`), and
+  text that Postgres cannot hold is cleaned instead of refused.
+- A tool, player or game that staff switched off stays off when Redis loses its data. With `--postgres-url`
+  kill switches are recorded in the new table `kill_switches`, and existing ones are taken over at start.
+  **Turn switches off only when every replica is upgraded**: one that 0.5.1 turns off comes back on.
+  Without Postgres, Redis needs persistence and `noeviction`, see the
+  [runbook](docs/RUNBOOK.md#backup-and-retention).
+- The Helm chart refuses more than one replica without `config.redisAddr`. **An install that ran two replicas
+  without Redis has to set `config.redisAddr`, or `replicaCount: 1`, before the upgrade.**
+- Release images and binaries are built from inputs with fixed versions: base images by digest, and
+  GoReleaser and the Go tools by version. Dependabot raises them.
 
 ### Fixed
 
@@ -74,6 +121,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - The docs site is built with `domutils` 4.1.2, which fixes six advisories. Nothing of it is in a release.
 - Diagrams on the docs site have an accessible name again, taken from the heading above them.
   Mermaid 13 draws them as images without one.
+- When a game took more than 5 seconds to answer, the cooldown did not start, a refusal did not give the daily
+  cap back, and an approved call stayed `confirmation_in_use`. The time for this work now starts when
+  the call is over. A store that fails then is logged as `a call was not settled`.
 
 ## [0.5.1] - 2026-12-16
 

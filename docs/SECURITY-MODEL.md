@@ -18,7 +18,9 @@ another's data, and runaway agents.
 1. **Same rules as a player.** The backend stays authoritative for energy, cooldowns and
    the economy. The agent never gets a side door.
 2. **Every attempt counts.** Rate limits are charged before validation.
-3. **Reserve, then settle.** Caps are claimed before the call and released if it fails.
+3. **Reserve, then settle.** Caps are claimed before the call and released only if the game certainly
+   did not act. A call that was cut off counts: its cap is kept, its approval is used and its cooldown
+   starts ([table](PROTOCOL.md#when-a-call-counts)).
 4. **Fail closed.** If the policy store is unavailable, calls are refused.
 5. **Static tool descriptions.** They come from the uploaded manifest, never from runtime data.
 6. **Untrusted results.** Backend output and player-written text are data, size-limited
@@ -48,6 +50,8 @@ header-trusting dev API is not mounted.
 
 - Tokens are opaque and stored as SHA-256. Access tokens last 15 minutes, refresh tokens rotate, and
   replaying a rotated refresh token revokes the whole grant.
+- An authorization code belongs to the grant of the consent and never makes a new one. When the grant is
+  revoked, a code that was not redeemed yet is worth nothing.
 - PKCE S256 is mandatory. Codes are single use, last 60 seconds, and are bound to client,
   redirect URI and challenge. A failed exchange still burns the code.
 - Audience binding: `resource` must equal the gateway's MCP URL at authorize and token time, and
@@ -58,7 +62,9 @@ header-trusting dev API is not mounted.
   with `state` and `iss` (RFC 9207, mix-up defence).
 - Consent page: the client name is HTML escaped, the page sets `X-Frame-Options: DENY`,
   `frame-ancestors 'none'`, a CSP with no scripts, `form-action` limited to the page and the
-  client's redirect origin, `no-store` and `no-referrer`. A missing or unknown decision is a denial.
+  client's redirect origin, `no-store` and a `same-origin` referrer policy. A missing or unknown
+  decision is a denial. A browser can send the form only from this page: the two form posts
+  (`/authorize` and `/authorize/oidc`) answer `403` when `Sec-Fetch-Site` or `Origin` names another site.
 - Link tickets (`XXXX-XXXX`, 40 bits, 5 minutes, single use) are minted by the studio backend
   with a signed request (`agentsig`, replays refused). Guessing is limited to 10 attempts a minute
   per address, and every failure looks the same.
@@ -112,6 +118,12 @@ header-trusting dev API is not mounted.
   key, so a leaked studio key cannot read other players' activity.
 - Rows hold the argument hash, never the arguments, and no tenant. Replays are refused and
   responses are `no-store`.
+- The log holds who allowed what, not only what agents did: each approval and denial, each new link and
+  each end of one is an event with the tier `player` (`TestDecisionsAreRecorded`, `TestLinksAreRecorded`).
+  They hold no link code, token or argument.
+- Every attempt is counted and recorded, also for a tool that does not exist, is disabled or is outside
+  the grant (`TestEveryAttemptIsCountedAndRecorded`). The name an agent makes up is not stored: events and
+  metrics say `(unknown)`, which no manifest can use as a name.
 - Events are deleted after `--audit-retention`. The in memory store holds only the newest 10000.
 
 ## Staff endpoints (M14)
@@ -168,7 +180,7 @@ they are untrusted. What the gateway does:
   `--backend-allow-private` turns the check off for a backend on a private network (the compose
   demo does). Keep it off in production unless the backend host is yours.
 - **No redirects.** A 3xx from the backend is not followed, so a signed request cannot be bounced
-  to another host. The call fails as a backend error.
+  to another host. The call ends as `outcome_unknown`.
 - **Path placeholders.** Values are percent encoded as one path segment. Empty, `.` and `..`
   values are refused, because encoding leaves dots alone and they would move the request.
 - **Query and body.** Values are encoded or JSON encoded, never concatenated.
@@ -189,7 +201,9 @@ they are untrusted. What the gateway does:
 | Oversized request body | Front door cap before any handler reads (1 MiB, 64 KiB for OAuth and studio, manifest upload its own), clean 413 | `internal/bodylimit` tests |
 | Many large requests from anybody | Headers up to 32 KiB. Bodies above 64 KiB take turns: eight at a time, and four manifests, only for a key id that exists | `TestLargeBodiesTakeTurns`, `TestLargeBodiesBeforeTheSignature`, `TestServerRefusesHugeHeaders` |
 | A small manifest that is huge once it is read | Limits on YAML aliases, nesting and values, one manifest at a time | `internal/manifest/hostile_test.go` |
+| A stopped tool that starts by itself | Kill switches are recorded in Postgres. When Redis loses them, calls wait until they are back | `TestSwitchesOutliveRedis`, `TestRecordDown` |
 | Staff who read too much | Their queries take turns and leave most database connections to players' calls. Reads leave room for the kill switch | `internal/audit/throttled_test.go`, `TestReadsLeaveRoomForChanges` |
+| An action whose result is not known | A call that may have reached the game counts | `TestWhatCountsWhenTheGameFails` |
 | A pilot that must not act yet | `--max-scope coach` caps every grant at read only, at the consent page, token issue and call time | `internal/auth/maxscope_test.go`, `internal/mcpserver` |
 
 Not covered here: a circuit breaker per backend.
@@ -215,5 +229,6 @@ See [SECURITY.md](../SECURITY.md).
   Set it ONLY when the proxy overwrites that header on every request and clients cannot reach the
   gateway directly. Otherwise any client can choose its own address and evade the limits entirely.
   A missing or unparsable header falls back to the connection address.
+- An IPv6 address counts as its /64 network, because one customer has at least that many addresses.
 - CORS (`Access-Control-Allow-Origin: *`, no credentials) exists only on the discovery metadata,
   `/register` and `/token`. `/authorize`, `/v1/studio/*` and `/mcp` send no CORS headers.

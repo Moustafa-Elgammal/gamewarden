@@ -42,7 +42,7 @@ type backend struct {
 	srv   *httptest.Server
 	mu    sync.Mutex
 	calls []backendCall
-	fail  atomic.Bool
+	fail  atomic.Int32 // status of every answer, 0 for a normal one
 }
 
 func newBackend(t *testing.T) *backend {
@@ -60,8 +60,8 @@ func newBackend(t *testing.T) *backend {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
 		}
-		if b.fail.Load() {
-			w.WriteHeader(http.StatusInternalServerError)
+		if code := int(b.fail.Load()); code != 0 {
+			w.WriteHeader(code)
 			return
 		}
 		b.mu.Lock()
@@ -219,37 +219,34 @@ func TestInvalidAttemptsCountAgainstRateLimit(t *testing.T) {
 	}
 }
 
-func TestFailedBackendCallReleasesReservation(t *testing.T) {
-	g := newRig(t, policy.DefaultLimits)
-	cs := g.client(t, "p1")
-
-	// Daily cap is 300 coins' worth of quantity: a failed call must not consume it.
-	g.b.fail.Store(true)
-	if body, isErr := call(t, cs, "sell_resource", sell(300)); !isErr || body["code"] != "backend_unavailable" {
-		t.Fatalf("want backend_unavailable, got %v", body)
+// The game answers 409 (a refusal) or 500 (it may have acted). Only the refusal gives the cap back and
+// starts no cooldown.
+func TestFailedBackendCall(t *testing.T) {
+	tests := []struct {
+		name, tool string
+		args       map[string]any
+		status     int32
+		code, next string // next: the code of the same call once the game works again
+	}{
+		{"refusal releases the cap", "sell_resource", sell(300), 409, "backend_rejected", ""},
+		{"fault keeps the cap", "sell_resource", sell(300), 500, "outcome_unknown", "daily_amount_cap"},
+		{"refusal starts no cooldown", "collect_taxes", nil, 409, "backend_rejected", ""},
+		{"fault starts the cooldown", "collect_taxes", nil, 500, "outcome_unknown", "cooldown"},
 	}
-	g.b.fail.Store(false)
-	if body, isErr := call(t, cs, "sell_resource", sell(300)); isErr {
-		t.Fatalf("cap must be released after a failed call, got %v", body)
-	}
-	if body, isErr := call(t, cs, "sell_resource", sell(1)); !isErr || body["code"] != "daily_amount_cap" {
-		t.Fatalf("cap must now be spent, got %v", body)
-	}
-}
-
-func TestFailedBackendCallDoesNotStartCooldown(t *testing.T) {
-	g := newRig(t, policy.DefaultLimits)
-	cs := g.client(t, "p1")
-	g.b.fail.Store(true)
-	if _, isErr := call(t, cs, "collect_taxes", nil); !isErr {
-		t.Fatal("expected failure")
-	}
-	g.b.fail.Store(false)
-	if body, isErr := call(t, cs, "collect_taxes", nil); isErr {
-		t.Fatalf("no cooldown after a failed call, got %v", body)
-	}
-	if body, isErr := call(t, cs, "collect_taxes", nil); !isErr || body["code"] != "cooldown" {
-		t.Fatalf("cooldown must follow a success, got %v", body)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(t, policy.DefaultLimits)
+			cs := g.client(t, "p1")
+			g.b.fail.Store(tc.status)
+			if body, isErr := call(t, cs, tc.tool, tc.args); !isErr || body["code"] != tc.code {
+				t.Fatalf("want %s, got %v", tc.code, body)
+			}
+			g.b.fail.Store(0)
+			body, isErr := call(t, cs, tc.tool, tc.args)
+			if isErr != (tc.next != "") || (isErr && body["code"] != tc.next) {
+				t.Fatalf("next call: want code %q, got %v", tc.next, body)
+			}
+		})
 	}
 }
 

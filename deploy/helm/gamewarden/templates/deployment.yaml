@@ -1,4 +1,9 @@
 {{- $_ := required "set existingSecret to a Secret with the key signing-secret" .Values.existingSecret -}}
+{{- $replicas := int .Values.replicaCount -}}
+{{- if .Values.autoscaling.enabled }}{{- $replicas = int .Values.autoscaling.maxReplicas }}{{- end -}}
+{{- if and (gt $replicas 1) (not .Values.config.redisAddr) (not (contains "--redis-addr" (join " " .Values.config.extraArgs))) -}}
+{{- fail "more than one replica needs a shared Redis: set config.redisAddr, or replicaCount to 1 and autoscaling off. Without it each replica has its own limits, caps and kill switches" }}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
