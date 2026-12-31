@@ -9,7 +9,7 @@ this project's Apache-2.0 license. The generator fails the run otherwise.
 |---|---|---|
 | github.com/cenkalti/backoff/v7 | v7.0.3 | MIT |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
-| github.com/coder/websocket | v1.8.16 | ISC |
+| github.com/coder/websocket | v1.8.17 | ISC |
 | github.com/coreos/go-oidc/v3/oidc | v3.22.0 | Apache-2.0 |
 | github.com/go-jose/go-jose/v4 | v4.1.9 | Apache-2.0 |
 | github.com/go-jose/go-jose/v4/json | v4.1.9 | BSD-3-Clause |
@@ -21,7 +21,7 @@ this project's Apache-2.0 license. The generator fails the run otherwise.
 | github.com/grpc-ecosystem/grpc-gateway/v2 | v2.34.0 | BSD-3-Clause |
 | github.com/jackc/pgpassfile | v1.0.0 | MIT |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT |
-| github.com/jackc/pgx/v5 | v5.13.0 | MIT |
+| github.com/jackc/pgx/v5 | v5.14.1 | MIT |
 | github.com/jackc/puddle/v2 | v2.2.4 | MIT |
 | github.com/modelcontextprotocol/go-sdk | v1.9.1 | Apache-2.0 |
 | github.com/redis/go-redis/v9 | v9.24.1 | BSD-2-Clause |

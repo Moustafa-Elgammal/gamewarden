@@ -23,7 +23,7 @@ settings, documentation and launch tasks are not milestones: they are in
 | M16 Portal monitoring | Overview, tools, activity, and the three player views | A team lead finds who used a tool today | Done |
 | M17 Portal tool management | Stop and start, upload, form editor, compare, publish, rollback, optional second approval | A tool is changed and rolled back without a command line | Done |
 | M18 Portal local accounts | Email and password with required two-factor, reset links made by an admin, custom roles | A studio without an identity provider can run the portal | Done |
-| M19 Portal hardening | Security review, accessibility audit, load test, tutorial, runbook | The portal ships in a release | Ready, ships with the next release |
+| M19 Portal hardening | Security review, accessibility audit, load test, tutorial, runbook | The portal ships in a release | Done, ships since v0.6.0 |
 
 ## M13 notes
 

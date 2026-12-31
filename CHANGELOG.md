@@ -7,6 +7,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
+The first release with the studio portal. It also has fixes that matter for every gateway of 0.5.1 or
+earlier, so upgrade soon. Read the steps in bold under "Changed" and "Security" first.
+
 ### Added
 
 - Studio portal (`cmd/portal`, `web/portal`, image `gamewarden-portal`): staff sign in
@@ -500,7 +505,8 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.3.0...v0.4.0

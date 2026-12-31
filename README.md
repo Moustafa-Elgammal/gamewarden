@@ -36,8 +36,8 @@ runs in the client can use a WebSocket relay instead.
 ## A portal for your staff
 
 The studio portal shows what agents do in each game. Staff stop a tool, change a limit, publish and roll back
-in the browser, with a role for each person and game. It is a separate service, and optional. It ships with
-the release after 0.5.1, and is on the main branch today.
+in the browser, with a role for each person and game. It is a separate service, and optional. It ships since
+v0.6.0.
 
 [![The Tools page of the studio portal: four tools with their state, risk, limits, and calls in the last hour](docs/images/portal/tools.webp)](docs/tutorials/13-run-the-studio-portal.md)
 
@@ -107,7 +107,7 @@ Run the tests: `docker compose run --rm dev make test`. To connect Claude Deskto
 
 ## Status and compatibility
 
-Version `0.5` (before 1.0; latest release `v0.5.1`, see the [CHANGELOG](CHANGELOG.md) and the [road to 1.0](docs/ROADMAP.md#road-to-10)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
+Version `0.6` (before 1.0; latest release `v0.6.0`, see the [CHANGELOG](CHANGELOG.md) and the [road to 1.0](docs/ROADMAP.md#road-to-10)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
 manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optional OIDC sign-in
 at consent, the studio portal, the project site and seventeen tutorials are built. The tutorial scripts run in CI,
 except the two Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,

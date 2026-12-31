@@ -104,10 +104,10 @@ transport is stateless on purpose: identity is resolved per request, never carri
 9. Anything that needs a service or tool gets a Dockerfile target or compose service. Never ask
    the user to install it on the host.
 
-## Current focus: M13 (pilot readiness); the studio portal (M14 to M19) ships with the next release
+## Current focus: M13 (pilot readiness)
 
-Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.5.1. M12
-is done: audit partitioning is closed as not needed yet (measured at 30 days in
+Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.6.0, the first
+with the studio portal (M14 to M19). M12 is done: audit partitioning is closed as not needed yet (measured at 30 days in
 `docs/design/audit-partitioning.md`; rerun it with the hand-started `audit-volume` workflow). M13: OIDC
 against one hosted identity provider, the Unity relay client in Windows and Android players, the
 audit prune at a 30-day volume, and a one page go-live checklist. The first two need access this
