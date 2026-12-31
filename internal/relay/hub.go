@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -188,6 +189,20 @@ func randID() string {
 }
 
 func key(tenant, player string) string { return tenant + "/" + player }
+
+// Players returns the tenant's players whose game client is connected to any replica, sorted, at
+// most limit of them.
+func (h *Hub) Players(ctx context.Context, tenant string, limit int) ([]string, error) {
+	prefix := key(tenant, "")
+	keys, err := h.bus.Keys(ctx, prefix, limit)
+	if err != nil {
+		return nil, err
+	}
+	for i, k := range keys {
+		keys[i] = strings.TrimPrefix(k, prefix)
+	}
+	return keys, nil
+}
 
 // Node is this replica's id on the bus.
 func (h *Hub) Node() string { return h.node }

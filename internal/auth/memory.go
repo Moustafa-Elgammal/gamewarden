@@ -215,6 +215,30 @@ func (m *Memory) Grants(_ context.Context, tenant, player string) ([]Grant, erro
 	return out, nil
 }
 
+// AllGrants implements Store.
+func (m *Memory) AllGrants(_ context.Context, tenant string, q GrantQuery) ([]Grant, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// before reports whether a sorts before b: newest first, then by descending id.
+	before := func(at time.Time, aid string, bt time.Time, bid string) bool {
+		if !at.Equal(bt) {
+			return at.After(bt)
+		}
+		return aid > bid
+	}
+	var out []Grant
+	for _, e := range m.grants {
+		if e.revoked || e.Tenant != tenant || (q.Player != "" && e.Player != q.Player) {
+			continue
+		}
+		if q.BeforeTime.IsZero() || before(q.BeforeTime, q.BeforeID, e.CreatedAt, e.ID) {
+			out = append(out, e.Grant)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return before(out[i].CreatedAt, out[i].ID, out[j].CreatedAt, out[j].ID) })
+	return out[:min(len(out), q.Limit)], nil
+}
+
 // RevokeGrant implements Store.
 func (m *Memory) RevokeGrant(_ context.Context, tenant, player, grantID string) error {
 	m.mu.Lock()

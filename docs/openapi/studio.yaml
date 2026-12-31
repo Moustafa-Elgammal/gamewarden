@@ -28,6 +28,8 @@ tags:
     description: Turn a tool, a player or the whole game off and on during an incident. Signed with the admin key.
   - name: Activity
     description: What a player's agents did, read from the audit log.
+  - name: Staff
+    description: What a studio's staff see across all players, for a portal or an on-call script. Signed with the admin key.
   - name: Relay
     description: Connect a game client that holds its own game state.
   - name: OAuth
@@ -399,6 +401,63 @@ paths:
                     items: {$ref: '#/components/schemas/ManifestVersion'}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/manifest/versions/{id}:
+    get:
+      tags: [Manifest]
+      operationId: getManifestVersion
+      summary: Read one version
+      description: |
+        Any stored version with its manifest, active or not. Use it to compare two versions before a rollback.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: id, in: path, required: true, description: "The version id.", schema: {type: integer, format: int64}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The version and its manifest.
+          content:
+            application/json:
+              schema: {type: object, required: [version, manifest], properties: {version: {$ref: '#/components/schemas/ManifestVersion'}, manifest: {type: object, description: "The manifest as canonical JSON."}}}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/manifest/validate:
+    post:
+      tags: [Manifest]
+      operationId: validateManifest
+      summary: Check a manifest without publishing it
+      description: |
+        Runs the checks of the upload and stores nothing. The answer has the manifest as it would be stored
+        and its hash, which equals the hash of the active version when an upload would change nothing.
+      security: [{adminSignature: []}]
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        description: The manifest, at most 1 MiB. JSON, or YAML with `Content-Type` of `application/yaml`.
+        content:
+          application/json:
+            schema: {type: object, description: "The manifest, see the manifest reference."}
+          application/yaml:
+            schema: {type: string}
+      responses:
+        '200':
+          description: The manifest is valid.
+          content:
+            application/json:
+              schema: {type: object, required: [tools, sha256, manifest], properties: {tools: {type: integer, description: "Number of tools."}, sha256: {type: string}, manifest: {type: object, description: "The manifest as canonical JSON."}}}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '422': {$ref: '#/components/responses/InvalidManifest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /v1/studio/manifest/versions/{id}/activate:
     post:
       tags: [Manifest]
@@ -492,6 +551,133 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Feed'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/grants:
+    get:
+      tags: [Staff]
+      operationId: listAllGrants
+      summary: List linked agents of every player
+      description: |
+        Active grants, newest first. When more remain, `next_cursor` is the value to pass as `cursor`.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: player, in: query, required: false, description: 'Only this player.', schema: {type: string}}
+        - {name: limit, in: query, required: false, description: 'Page size. Default 50, at most 200, larger values are clamped.', schema: {type: integer, minimum: 1}}
+        - {name: cursor, in: query, required: false, description: '`next_cursor` of the page before.', schema: {type: string}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: A page of linked agents.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaffGrants'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/grants/{id}:
+    delete:
+      tags: [Staff]
+      operationId: staffRevokeGrant
+      summary: Revoke a player's agent
+      description: |
+        Takes effect on the agent's next request. The player is required as well as the id, so a mixed up id
+        cannot cut off somebody else. The audit log records the acting admin.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: id, in: path, required: true, description: "The grant id from the list.", schema: {type: string}}
+        - {name: player, in: query, required: true, description: 'The player who owns the grant.', schema: {type: string}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '204': {description: "Revoked."}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/players:
+    get:
+      tags: [Staff]
+      operationId: activePlayers
+      summary: List recently active players
+      description: |
+        Players whose agents called a tool in the last `minutes`, the most recent first, with the outcomes of
+        their calls. Admin actions do not count. `more` says that the list was cut at `limit`.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: minutes, in: query, required: false, description: 'How far back. Default 15, at most 60.', schema: {type: integer, minimum: 1}}
+        - {name: limit, in: query, required: false, description: 'Page size. Default 50, at most 200, larger values are clamped.', schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The players.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivePlayers'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/relay/clients:
+    get:
+      tags: [Staff]
+      operationId: relayClients
+      summary: List connected game clients
+      description: |
+        Players whose game client holds a relay socket on any replica, sorted by name. `404` when the relay is
+        off. A client that vanished without closing its socket stays listed for up to 30 seconds.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: limit, in: query, required: false, description: 'Page size. Default 50, at most 200, larger values are clamped.', schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The players.
+          content:
+            application/json:
+              schema: {type: object, required: [players, more], properties: {players: {type: array, items: {type: string}}, more: {type: boolean}}}
+              example: {players: [alice, bob], more: false}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/usage:
+    get:
+      tags: [Staff]
+      operationId: toolUsage
+      summary: Count calls per tool
+      description: |
+        Calls of each tool in the last `hours`, the most used first. It reads every audit event of the period,
+        so ask for a long one rarely. A query that takes over 20 seconds answers `503`.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: hours, in: query, required: false, description: 'How far back. Default 1, at most 24.', schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The tools.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ToolUsage'}
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -872,6 +1058,57 @@ components:
           type: array
           items: {$ref: '#/components/schemas/FeedEvent'}
         next_before: {type: integer, format: int64, description: "Pass as `before` for the next page. Omitted on the last page."}
+    StaffGrants:
+      type: object
+      required: [grants]
+      properties:
+        grants:
+          type: array
+          items:
+            type: object
+            required: [id, player, client_id, client_name, scope, created_at]
+            properties:
+              id: {type: string}
+              player: {type: string}
+              client_id: {type: string}
+              client_name: {type: string, description: "Empty if the client is gone."}
+              scope: {type: string, enum: [coach, operator]}
+              created_at: {type: string, format: date-time}
+        next_cursor: {type: string, description: "Pass as `cursor` for the next page. Omitted on the last page."}
+    ActivePlayers:
+      type: object
+      required: [since, players, more]
+      properties:
+        since: {type: string, format: date-time}
+        more: {type: boolean}
+        players:
+          type: array
+          items:
+            type: object
+            required: [player, last_seen, ok, denied, error, tools]
+            properties:
+              player: {type: string}
+              last_seen: {type: string, format: date-time}
+              ok: {type: integer}
+              denied: {type: integer}
+              error: {type: integer}
+              tools: {type: array, items: {type: string}, description: "Names of the tools called, sorted."}
+    ToolUsage:
+      type: object
+      required: [since, tools]
+      properties:
+        since: {type: string, format: date-time}
+        tools:
+          type: array
+          items:
+            type: object
+            required: [tool, ok, denied, error, players]
+            properties:
+              tool: {type: string}
+              ok: {type: integer}
+              denied: {type: integer}
+              error: {type: integer}
+              players: {type: integer, description: "Distinct players."}
     Token:
       type: object
       required: [access_token, token_type, expires_in, refresh_token, scope]

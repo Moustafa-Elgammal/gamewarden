@@ -27,7 +27,7 @@ const MaxBody = 4 << 10
 // Audit naming for the admin activity feed. Free text (the reason) is never stored in the
 // audit event, only a hash of the target.
 const (
-	AuditTierAdmin = "admin"
+	AuditTierAdmin = audit.AdminTier
 	AuditToolOn    = "admin.switch.on"
 	AuditToolOff   = "admin.switch.off"
 )

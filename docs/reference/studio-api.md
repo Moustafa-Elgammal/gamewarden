@@ -245,6 +245,39 @@ Auth: `adminSignature`.
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
+### `GET /v1/studio/manifest/versions/{id}`
+
+**Read one version.** Any stored version with its manifest, active or not. Use it to compare two versions before a rollback.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `id` | path | integer (int64) | yes | The version id. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The version and its manifest. | object |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `404` | Does not exist, expired, or belongs to someone else. The three look the same so ids cannot be probed. | `Error`, error `not_found` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+### `POST /v1/studio/manifest/validate`
+
+**Check a manifest without publishing it.** Runs the checks of the upload and stores nothing. The answer has the manifest as it would be stored and its hash, which equals the hash of the active version when an upload would change nothing.
+
+Auth: `adminSignature`.
+
+Request body (`application/json`, `application/yaml`): The manifest, at most 1 MiB. JSON, or YAML with `Content-Type` of `application/yaml`.
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The manifest is valid. | object |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `413` | The body is over the endpoint's limit. | `Error`, error `too_large` |
+| `422` | The manifest failed validation. Nothing changed. | `Error`, error `invalid_manifest` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
 ### `POST /v1/studio/manifest/versions/{id}/activate`
 
 **Roll back (or forward) to a version.** Makes an existing version active again. The stored document is validated again with the current rules. If it no longer passes the answer is `422` and nothing changes.
@@ -422,6 +455,113 @@ Auth: `adminSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | A page of events. | `Feed` |
+| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+## Staff
+
+What a studio's staff see across all players, for a portal or an on-call script. Signed with the admin key.
+
+### `GET /v1/studio/admin/grants`
+
+**List linked agents of every player.** Active grants, newest first. When more remain, `next_cursor` is the value to pass as `cursor`.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `player` | query | string | no | Only this player. |
+| `limit` | query | integer | no | Page size. Default 50, at most 200, larger values are clamped. |
+| `cursor` | query | string | no | `next_cursor` of the page before. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | A page of linked agents. | `StaffGrants` |
+| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+### `DELETE /v1/studio/admin/grants/{id}`
+
+**Revoke a player's agent.** Takes effect on the agent's next request. The player is required as well as the id, so a mixed up id cannot cut off somebody else. The audit log records the acting admin.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `id` | path | string | yes | The grant id from the list. |
+| `player` | query | string | yes | The player who owns the grant. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `204` | Revoked. |  |
+| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `404` | Does not exist, expired, or belongs to someone else. The three look the same so ids cannot be probed. | `Error`, error `not_found` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+### `GET /v1/studio/admin/players`
+
+**List recently active players.** Players whose agents called a tool in the last `minutes`, the most recent first, with the outcomes of their calls. Admin actions do not count. `more` says that the list was cut at `limit`.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `minutes` | query | integer | no | How far back. Default 15, at most 60. |
+| `limit` | query | integer | no | Page size. Default 50, at most 200, larger values are clamped. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The players. | `ActivePlayers` |
+| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+### `GET /v1/studio/admin/relay/clients`
+
+**List connected game clients.** Players whose game client holds a relay socket on any replica, sorted by name. `404` when the relay is off. A client that vanished without closing its socket stays listed for up to 30 seconds.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `limit` | query | integer | no | Page size. Default 50, at most 200, larger values are clamped. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The players. | object |
+| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `404` | Does not exist, expired, or belongs to someone else. The three look the same so ids cannot be probed. | `Error`, error `not_found` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "players": [
+    "alice",
+    "bob"
+  ],
+  "more": false
+}
+```
+
+### `GET /v1/studio/admin/usage`
+
+**Count calls per tool.** Calls of each tool in the last `hours`, the most used first. It reads every audit event of the period, so ask for a long one rarely. A query that takes over 20 seconds answers `503`.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `hours` | query | integer | no | How far back. Default 1, at most 24. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The tools. | `ToolUsage` |
 | `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
@@ -733,6 +873,28 @@ Request body (`application/x-www-form-urlencoded`):
 |---|---|---|---|
 | `events` | array of `FeedEvent` | yes |  |
 | `next_before` | integer (int64) | no | Pass as `before` for the next page. Omitted on the last page. |
+
+### StaffGrants
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `grants` | array of object | yes |  |
+| `next_cursor` | string | no | Pass as `cursor` for the next page. Omitted on the last page. |
+
+### ActivePlayers
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `since` | string (date-time) | yes |  |
+| `more` | boolean | yes |  |
+| `players` | array of object | yes |  |
+
+### ToolUsage
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `since` | string (date-time) | yes |  |
+| `tools` | array of object | yes |  |
 
 ### Token
 

@@ -188,6 +188,21 @@ CHANGES=$(admin --player ci --expect 200 GET '/v1/studio/admin/activity?limit=10
 expect "$CHANGES" '"player":"ops-alice"'
 expect "$CHANGES" '"tool":"admin.switch.on"'
 
+step "8c. What staff can see: players, agents, usage and old versions"
+PLAYERS=$(admin --player ops-alice --expect 200 GET '/v1/studio/admin/players?minutes=15'); echo "$PLAYERS"
+expect "$PLAYERS" '"player":"alice"'
+USAGE=$(admin --player ops-alice --expect 200 GET '/v1/studio/admin/usage?hours=1'); echo "$USAGE"
+expect "$USAGE" '"tool":"get_city_state"'
+AGENTS=$(admin --player ops-alice --expect 200 GET /v1/studio/admin/grants); echo "$AGENTS"
+expect "$AGENTS" '"player":"alice"'
+VERSION=$(admin --player ops-alice --expect 200 GET /v1/studio/manifest/versions/2); echo "$VERSION" | cut -c1-200
+expect "$VERSION" '"active":false'
+CHECKED=$(admin --player ops-alice --expect 200 --content-type application/yaml \
+  --body-file examples/tutorials/city-lite.yaml POST /v1/studio/manifest/validate); echo "$CHECKED" | cut -c1-200
+expect "$CHECKED" '"tools":2'
+admin --player ops-alice --expect 404 GET /v1/studio/admin/relay/clients   # the relay is off here
+studio_b --player ops-alice --expect 401 GET /v1/studio/admin/players       # the studio key is not enough
+
 step "9. Behind a proxy the limiter must see the real client"
 CODES=$(for _ in $(seq 1 10); do
   curl -s -o /dev/null -w '%{http_code} ' -H 'X-Forwarded-For: 203.0.113.7' -H 'Content-Type: application/json' \

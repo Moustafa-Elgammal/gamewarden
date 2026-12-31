@@ -27,6 +27,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/activity"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/adminapi"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	auditpg "github.com/Moustafa-Elgammal/gamewarden/internal/audit/pgstore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
@@ -645,7 +646,14 @@ func main() {
 			mux.Handle("/v1/studio/manifest", mh)
 			mux.Handle("/v1/studio/manifest/", mh)
 			mux.Handle(activity.AdminPath, activity.AdminHandler(auditStore, *tenant, av))
-			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, audit.Multi{audit.Slog{L: log}, auditStore}))
+			adminAudit := audit.Multi{audit.Slog{L: log}, auditStore}
+			var clients adminapi.Relay // stays nil without the relay, so its endpoint says so
+			if os.Getenv("GAMEWARDEN_RELAY_SECRET") != "" {
+				clients = relayHub
+			}
+			mux.Handle("/v1/studio/admin/", adminapi.Handler(adminapi.Config{Tenant: *tenant, Verifier: av,
+				Grants: authStore, Activity: auditStore, Relay: clients, Audit: adminAudit}))
+			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, adminAudit))
 		} else {
 			log.Info("manifest endpoints not mounted", "reason", "neither GAMEWARDEN_ADMIN_SECRET nor --admin-keys-file is set")
 		}

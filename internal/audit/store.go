@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -59,8 +60,50 @@ type Store interface {
 	Auditor
 	// Query returns matching events, newest first, at most q.Clamp() of them.
 	Query(ctx context.Context, q Query) ([]Stored, error)
+	// ActivePlayers returns the players whose agents called a tool at or after since, the most
+	// recent first, at most limit of them. Admin events (AdminTier) are not calls.
+	ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]PlayerActivity, error)
+	// Usage counts the calls of each tool at or after since, the most used first, then by name.
+	// Admin events are not calls.
+	Usage(ctx context.Context, tenant string, since time.Time) ([]ToolUsage, error)
 	// Prune deletes events older than before and returns how many were removed.
 	Prune(ctx context.Context, before time.Time) (int64, error)
+}
+
+// AdminTier marks events that record an admin's action. Their Player is the admin.
+const AdminTier = "admin"
+
+// Counts are calls by outcome.
+type Counts struct {
+	OK     int64 `json:"ok"`
+	Denied int64 `json:"denied"`
+	Error  int64 `json:"error"`
+}
+
+func (c *Counts) add(outcome string) {
+	switch outcome {
+	case "ok":
+		c.OK++
+	case "denied":
+		c.Denied++
+	default:
+		c.Error++
+	}
+}
+
+// PlayerActivity is what one player's agents did in a period.
+type PlayerActivity struct {
+	Player   string    `json:"player"`
+	LastSeen time.Time `json:"last_seen"`
+	Counts
+	Tools []string `json:"tools"` // sorted names
+}
+
+// ToolUsage is how one tool was used in a period.
+type ToolUsage struct {
+	Tool string `json:"tool"`
+	Counts
+	Players int64 `json:"players"` // distinct
 }
 
 // Ring is an in-process Store that keeps the newest Cap events. For tests and single-process
@@ -99,6 +142,76 @@ func (r *Ring) Query(_ context.Context, q Query) ([]Stored, error) {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	return out, nil
+}
+
+// ActivePlayers implements Store.
+func (r *Ring) ActivePlayers(_ context.Context, tenant string, since time.Time, limit int) ([]PlayerActivity, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	by := map[string]*PlayerActivity{}
+	for _, e := range r.events {
+		if e.Tenant != tenant || e.Tier == AdminTier || e.Time.Before(since) {
+			continue
+		}
+		p := by[e.Player]
+		if p == nil {
+			p = &PlayerActivity{Player: e.Player}
+			by[e.Player] = p
+		}
+		p.add(e.Outcome)
+		if e.Time.After(p.LastSeen) {
+			p.LastSeen = e.Time.UTC()
+		}
+		if !slices.Contains(p.Tools, e.Tool) {
+			p.Tools = append(p.Tools, e.Tool)
+		}
+	}
+	out := make([]PlayerActivity, 0, len(by))
+	for _, p := range by {
+		sort.Strings(p.Tools)
+		out = append(out, *p)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].LastSeen.Equal(out[j].LastSeen) {
+			return out[i].LastSeen.After(out[j].LastSeen)
+		}
+		return out[i].Player < out[j].Player
+	})
+	return out[:min(len(out), limit)], nil
+}
+
+// Usage implements Store.
+func (r *Ring) Usage(_ context.Context, tenant string, since time.Time) ([]ToolUsage, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	by, seen := map[string]*ToolUsage{}, map[[2]string]bool{}
+	for _, e := range r.events {
+		if e.Tenant != tenant || e.Tier == AdminTier || e.Time.Before(since) {
+			continue
+		}
+		u := by[e.Tool]
+		if u == nil {
+			u = &ToolUsage{Tool: e.Tool}
+			by[e.Tool] = u
+		}
+		u.add(e.Outcome)
+		if k := [2]string{e.Tool, e.Player}; !seen[k] {
+			seen[k] = true
+			u.Players++
+		}
+	}
+	out := make([]ToolUsage, 0, len(by))
+	for _, u := range by {
+		out = append(out, *u)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].OK+out[i].Denied+out[i].Error, out[j].OK+out[j].Denied+out[j].Error
+		if a != b {
+			return a > b
+		}
+		return out[i].Tool < out[j].Tool
+	})
 	return out, nil
 }
 

@@ -22,6 +22,8 @@ const MaxUpload = 1 << 20
 //	PUT  /v1/studio/manifest                       upload and activate (JSON, or YAML with Content-Type application/yaml)
 //	GET  /v1/studio/manifest                       the active manifest
 //	GET  /v1/studio/manifest/versions              all versions, newest first
+//	GET  /v1/studio/manifest/versions/{id}         one version with its manifest
+//	POST /v1/studio/manifest/validate              check a manifest, store nothing (same body as the upload)
 //	POST /v1/studio/manifest/versions/{id}/activate  roll back (or forward) to a version
 func Handler(m *Manager, v *studiosig.Verifier) http.Handler {
 	h := &handler{m: m, v: v}
@@ -29,6 +31,8 @@ func Handler(m *Manager, v *studiosig.Verifier) http.Handler {
 	mux.HandleFunc("PUT /v1/studio/manifest", h.upload)
 	mux.HandleFunc("GET /v1/studio/manifest", h.active)
 	mux.HandleFunc("GET /v1/studio/manifest/versions", h.list)
+	mux.HandleFunc("GET /v1/studio/manifest/versions/{id}", h.version)
+	mux.HandleFunc("POST /v1/studio/manifest/validate", h.validate)
 	mux.HandleFunc("POST /v1/studio/manifest/versions/{id}/activate", h.activate)
 	return mux
 }
@@ -65,16 +69,21 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request) (string, []byte
 	return "", nil, false
 }
 
+// format picks YAML for the YAML content types and JSON for anything else.
+func format(r *http.Request) Format {
+	switch mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt {
+	case "application/yaml", "application/x-yaml", "text/yaml":
+		return YAML
+	}
+	return JSON
+}
+
 func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
 	actor, body, ok := h.verify(w, r)
 	if !ok {
 		return
 	}
-	f := JSON
-	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "application/yaml" || mt == "application/x-yaml" || mt == "text/yaml" {
-		f = YAML
-	}
-	v, err := h.m.Upload(r.Context(), actor, body, f)
+	v, err := h.m.Upload(r.Context(), actor, body, format(r))
 	switch {
 	case err == nil:
 		reply(w, http.StatusCreated, v)
@@ -98,6 +107,40 @@ func (h *handler) active(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 	}
+}
+
+// version returns any stored version, so a caller can compare two before a rollback.
+func (h *handler) version(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := h.verify(w, r); !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	v, doc, err := h.m.store.Get(r.Context(), h.m.tenant, id)
+	switch {
+	case err == nil:
+		reply(w, http.StatusOK, map[string]any{"version": v, "manifest": json.RawMessage(doc)})
+	case errors.Is(err, ErrNotFound):
+		fail(w, http.StatusNotFound, "not_found")
+	default:
+		fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
+	}
+}
+
+func (h *handler) validate(w http.ResponseWriter, r *http.Request) {
+	_, body, ok := h.verify(w, r)
+	if !ok {
+		return
+	}
+	c, err := Validate(body, format(r))
+	if err != nil {
+		reply(w, http.StatusUnprocessableEntity, map[string]string{"error": "invalid_manifest", "detail": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, c)
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {

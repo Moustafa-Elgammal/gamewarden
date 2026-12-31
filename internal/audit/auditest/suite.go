@@ -4,6 +4,7 @@ package auditest
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -43,6 +44,44 @@ func Run(t *testing.T, mk Factory) {
 			s.Record(ctx, e)
 		}
 	}
+
+	t.Run("active players and usage", func(t *testing.T) {
+		s := mk(t)
+		seed(t, s)
+		admin := ev("t1", "ops-alice", "admin.switch.on", "ok", 5*time.Minute)
+		admin.Tier = audit.AdminTier
+		s.Record(ctx, admin) // an admin is not a player and a switch is not a tool
+
+		players, err := s.ActivePlayers(ctx, "t1", base.Add(time.Minute), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []audit.PlayerActivity{
+			{Player: "alice", LastSeen: base.Add(4 * time.Minute), Counts: audit.Counts{Denied: 1, Error: 1}, Tools: []string{"build", "sell"}},
+			{Player: "bob", LastSeen: base.Add(2 * time.Minute), Counts: audit.Counts{OK: 1}, Tools: []string{"build"}},
+		}
+		if !reflect.DeepEqual(players, want) {
+			t.Errorf("players = %+v, want %+v", players, want)
+		}
+		if one, err := s.ActivePlayers(ctx, "t1", base, 1); err != nil || len(one) != 1 || one[0].Player != "alice" {
+			t.Errorf("limit 1 = %+v, %v, want only the most recent", one, err)
+		}
+		usage, err := s.Usage(ctx, "t1", base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUsage := []audit.ToolUsage{
+			{Tool: "build", Counts: audit.Counts{OK: 1, Denied: 1}, Players: 2},
+			{Tool: "get_state", Counts: audit.Counts{OK: 1}, Players: 1},
+			{Tool: "sell", Counts: audit.Counts{Error: 1}, Players: 1},
+		}
+		if !reflect.DeepEqual(usage, wantUsage) {
+			t.Errorf("usage = %+v, want %+v", usage, wantUsage)
+		}
+		if none, err := s.Usage(ctx, "t1", base.Add(time.Hour)); err != nil || len(none) != 0 {
+			t.Errorf("nothing since then: %+v, %v", none, err)
+		}
+	})
 
 	t.Run("newest first with all fields", func(t *testing.T) {
 		s := mk(t)
