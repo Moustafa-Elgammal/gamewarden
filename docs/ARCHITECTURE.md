@@ -24,7 +24,7 @@ Expected failures are results (`ok:false`, `code`, `message`), not protocol erro
 
 ```text
 cmd/gateway        dev server (M0)
-cmd/gwctl          manifest CLI
+cmd/gwctl          manifest CLI and preflight
 internal/core      shared types: Tool, Tier, Principal, Caps, Result
 internal/manifest  strict JSON and YAML manifest loader and validator
 internal/manifeststore  versioned manifests: Store, Manager (upload, rollback, bootstrap, sync), admin Handler, pgstore, storetest contract
@@ -39,6 +39,8 @@ internal/audit     Auditor and Store interfaces, Ring (memory), slog, pgstore (P
 internal/activity  activity feed endpoints: player feed (studio key) and admin feed (admin key)
 internal/tracing   OpenTelemetry setup (OTLP over HTTP, off by default), traceparent in and out, front door server span
 internal/obs       metrics registry (Prometheus text format, no dependency), HTTP route middleware, ops handler (healthz, readyz, metrics)
+internal/preflight  checks of a running setup from outside, used by gwctl preflight and test/conformance
+internal/redisconf  the --redis-* settings, shared by the gateway and gwctl
 internal/gateway   the pipeline (the tool set is swapped whole by SetManifest, safe during calls)
 internal/confirm   player confirmations: Store interface, memory store, pgstore (Postgres), confirmtest contract
 internal/auth/pgstore   auth.Store on Postgres (clients, tickets, codes, grants, token hashes); Migrate and Prune

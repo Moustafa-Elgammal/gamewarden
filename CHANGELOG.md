@@ -41,9 +41,16 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - A one page [go-live checklist](docs/guides/go-live-checklist.md) with every production setting, a
   sample production values file for the Helm chart, and `make golive-check VALUES=my-values.yaml`,
   which checks a values file against it.
+- `gwctl preflight` checks a running setup from outside before a first pilot: manifest, backend signature
+  checks, public address, identity provider and Redis. It only reads. An address that is given and whose
+  checks cannot start is a `fix`, and the last line counts the checks that did not run. The Dockerfile has a
+  `gwctl` target. New guide: [Your first pilot](docs/guides/first-pilot.md).
 
 ### Changed
 
+- `make golive-check` says that each pod counts alone when several replicas run without Redis, and asks for
+  a look when no client address header is set and the chart's Ingress is off. An error about
+  `--redis-tls-ca-file` no longer shows the path.
 - A call that may have happened now counts: when a call to an action tool is cut off after the request may
   have reached the game, or the game answers `5xx`, the daily cap is kept, the approval is used and the
   cooldown starts, and the agent gets `outcome_unknown`. Before, all three were given back. **Before you

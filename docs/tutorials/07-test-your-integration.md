@@ -1,6 +1,6 @@
 # Tutorial 7: Test your integration
 
-Verified against gamewarden v0.5.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against gamewarden main (commit 6ce829f and later). About 15 minutes.
 The script [`07-test-your-integration.sh`](07-test-your-integration.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 
@@ -8,7 +8,7 @@ Before real players or real agents touch your game, you want proof that the two 
 integration behave: the **gateway** serves the tools you described, and your **backend** accepts
 only calls signed by the gateway. You will run black-box checks against both, break each on
 purpose to see a failure, run the gateway's own conformance suite, and finish with a load smoke
-test.
+test. `gwctl preflight` then checks the whole setup with one command.
 
 ## Prerequisites
 
@@ -19,12 +19,13 @@ test.
 
 ## What exists, and what it covers
 
-There are three things, and they test different layers.
+There are four things, and they test different layers.
 
 | What | Tests | Needs |
 |---|---|---|
 | **External gateway checks** (`TestExternalGateway`) | a gateway you run, through its MCP endpoint, against the manifest you give | a URL and an identity |
 | **External backend checks** (`TestExternalBackend`) | your backend's handling of the gateway's signed requests | its URL, key id, secret and one GET path |
+| **`gwctl preflight`** | a whole setup from outside: manifest, backend, public address, identity provider, Redis. It only reads | the addresses. No Go and no repository |
 | **The gateway's own suite** (the rest of `test/conformance`) | the gateway **code**, in process, with a fake backend: rate limits, caps, reservations, audit hashes, kill switches, confirmations, OAuth | nothing; it is for people changing the gateway |
 
 The in-process suite does not look at your deployment. The external checks do, but they are
@@ -53,7 +54,7 @@ What the backend checks do, with a GET path you choose:
    timestamp, a timestamp in the future, a signed query that was changed in transit, a player
    header that differs from the signed one, and no player header.
 
-They do not test replays of one idempotency key, because what a backend must do there depends on
+`gwctl preflight` runs the same backend checks. They do not test replays of one idempotency key, because what a backend must do there depends on
 the action. See [tutorial 3](03-accept-signed-calls.md).
 
 ## 1. Start the demo
@@ -136,7 +137,7 @@ dc run --rm -T \
 ```text
 --- FAIL: TestExternalBackend (0.00s)
     --- FAIL: TestExternalBackend/a_correctly_signed_request_is_accepted (0.00s)
-        external_test.go:...: the backend answered 401 to a valid request for /api/v1/city, want 2xx (wrong key, secret or path?)
+        external_test.go:...: the backend answered 401 to a valid request, want 2xx (wrong key, secret or path?)
 FAIL
 ```
 
@@ -187,7 +188,37 @@ production player is not a good choice, because the checks call tools for that p
 A CI job for a staging environment is then one `docker run` or one `go test` line per target.
 Without the variables the external tests skip, so `go test ./...` stays green on a laptop.
 
-## 7. The gateway's own suite
+## 7. Check the whole setup with one command
+
+`gwctl preflight` runs the backend checks of step 3 and looks at the rest of the setup too. Build it
+as an image, so nobody needs Go, and run it in the demo's network:
+
+```bash
+docker build --target gwctl -t gamewarden-gwctl .
+docker run --rm --network gamewarden_default -v "$PWD/examples/city:/work:ro" \
+  -e GAMEWARDEN_SIGNING_SECRET=dev-secret \
+  gamewarden-gwctl preflight \
+  --backend-url=http://city-backend:9090 --backend-allow-private \
+  --public-url=http://gateway:8080 --redis-addr=redis:6379 --replicas=2 \
+  /work/manifest.yaml
+```
+
+```text
+pass    backend   a request with no player header is refused
+...
+pass    gateway   /mcp without a token answers 401
+fix     gateway   /mcp with only X-Dev-Player answers 401
+                  it answered 400
+                  -> remove --dev-auth from the gateway: with it, anyone can act as any player
+...
+15 pass, 3 fix, 8 review. 7 of 26 checks did not run
+```
+
+It exits with status 1, and it is right: the demo is no setup for players. It has no `https`, and it
+runs with `--dev-auth`. `review` marks what a person must look at and what did not run, here the
+identity provider, because the command names none. The [first pilot guide](../guides/first-pilot.md) uses it on a real setup.
+
+## 8. The gateway's own suite
 
 If you change the gateway itself, run the in-process suite. It needs no variables:
 
@@ -206,7 +237,7 @@ counts, the daily cap holds under concurrency, players are isolated, audit store
 the player, and the OAuth flow, refresh rotation and revocation behave. The external checks are
 also run against this in-process gateway, so the checks themselves are tested.
 
-## 8. A load smoke test
+## 9. A load smoke test
 
 `test/load` drives a running gateway (with `--dev-auth`) and exits 1 if a threshold is missed:
 
@@ -242,12 +273,13 @@ dc down -v
   and for the backend a key and a path.
 - A check you have seen fail is worth more than one you have only seen pass. Break each on
   purpose, once.
+- `gwctl preflight` checks a whole setup with one command and changes nothing.
 - The in-process suite tests gateway code and is for contributors. The external checks test your
   deployment, but only what an agent or backend can see.
 - A load smoke test belongs in CI for staging, with thresholds.
 
 ## Next
 
-You have onboarded a toy game end to end. Continue with the [runbook](../RUNBOOK.md) for
+You have onboarded a toy game end to end. Before real players, read [your first pilot](../guides/first-pilot.md). Continue with the [runbook](../RUNBOOK.md) for
 operating it, the [reference](../reference/manifest.md) for every field, and
 [CONTRIBUTING](../../CONTRIBUTING.md) if you want to improve the gateway.

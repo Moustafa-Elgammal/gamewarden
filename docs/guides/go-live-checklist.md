@@ -13,7 +13,8 @@ make golive-check VALUES=my-values.yaml
 
 It prints `fix` for what is wrong and `review` for what deserves a second look, and fails when
 there is anything to fix. Lines marked **checked** below are covered by it. It reads one file, so it
-cannot see your secrets, your databases or your identity provider.
+cannot see your secrets, your databases or your identity provider. When the setup runs,
+[`gwctl preflight`](first-pilot.md#2-check-the-setup) checks it from outside.
 
 ## 1. Shared state
 
@@ -72,7 +73,8 @@ Skip this section if players link with a code from your game only.
 - **Every tool that spends or moves something has a cap**, and what cannot be undone has
   `confirm: true`. See [best practices](best-practices.md#caps-and-cooldowns-cap-what-can-be-lost).
 - **Your backend verifies the signature and treats a repeated idempotency key as the same call.**
-  [Tutorial 7](../tutorials/07-test-your-integration.md) tests both.
+  [Tutorial 7](../tutorials/07-test-your-integration.md) and `gwctl preflight` test the signature. Test
+  the repeated key by hand: [how](first-pilot.md#3-test-one-action-by-hand).
 - **The network policy is on**, with who may call in and where the gateway may connect.
   **Checked.**
 
@@ -86,6 +88,9 @@ Skip this section if players link with a code from your game only.
   rules: they hold the player id too.
 
 ## 7. Rehearse on the real setup
+
+Run `gwctl preflight` first, with every address of your setup, until it prints no `fix` and you know why each
+check that did not run is not needed. The last line counts them.
 
 Do these before players arrive, with the people who will be on call:
 

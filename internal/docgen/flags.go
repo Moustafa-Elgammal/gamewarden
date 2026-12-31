@@ -41,9 +41,10 @@ var envText = map[string]string{ //nolint:gosec // names of secrets, not secrets
 }
 
 var ctlText = map[string]string{
-	"version":  "Print the version.",
-	"validate": "`gwctl validate <manifest>`: check a manifest (JSON, or YAML by extension) and print the tool count. Exits 1 and lists every problem when it is invalid.",
-	"tools":    "`gwctl tools <manifest>`: list tier and name of every tool.",
+	"version":   "Print the version.",
+	"validate":  "`gwctl validate <manifest>`: check a manifest (JSON, or YAML by extension) and print the tool count. Exits 1 and lists every problem when it is invalid.",
+	"tools":     "`gwctl tools <manifest>`: list tier and name of every tool.",
+	"preflight": "`gwctl preflight [flags] <manifest>`: check a running setup before the first pilot. It only reads. See below.",
 }
 
 func flagsDoc(root string) (string, error) {
@@ -90,7 +91,7 @@ func flagsDoc(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b.WriteString("## gwctl\n\nThe developer CLI. It has subcommands and no flags.\n\n")
+	b.WriteString("## gwctl\n\nThe developer CLI. It has subcommands. Only `preflight` has flags.\n\n")
 	crows := make([][]string, 0, len(cmds))
 	for _, c := range cmds {
 		t, ok := ctlText[c]
@@ -100,6 +101,11 @@ func flagsDoc(root string) (string, error) {
 		crows = append(crows, []string{code(c), t})
 	}
 	b.WriteString(mdTable([]string{"Command", "Meaning"}, crows))
+	pre, err := preflightDoc(root)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(pre)
 	return b.String(), nil
 }
 

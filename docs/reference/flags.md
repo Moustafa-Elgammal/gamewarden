@@ -120,10 +120,48 @@ Environment variables:
 
 ## gwctl
 
-The developer CLI. It has subcommands and no flags.
+The developer CLI. It has subcommands. Only `preflight` has flags.
 
 | Command | Meaning |
 |---|---|
 | `version` | Print the version. |
 | `validate` | `gwctl validate <manifest>`: check a manifest (JSON, or YAML by extension) and print the tool count. Exits 1 and lists every problem when it is invalid. |
 | `tools` | `gwctl tools <manifest>`: list tier and name of every tool. |
+| `preflight` | `gwctl preflight [flags] <manifest>`: check a running setup before the first pilot. It only reads. See below. |
+
+### gwctl preflight
+
+Checks the manifest, the backend, the gateway's public address, the identity provider, Redis and two
+settings from outside. Each check gives `pass`, `fix` (repair it before a pilot) or `review` (a person must look,
+or the check could not run). It sends `GET` for one read tool, reads public metadata, posts to `/mcp`
+without a token, and sends `PING` and `INFO` to Redis. It never calls an action.
+
+It exits 0 when nothing is `fix`, 1 when something is, and 2 for wrong usage. An address that you give and
+whose checks cannot start is a `fix`. The last line counts the checks that did not run. The
+[first pilot guide](../guides/first-pilot.md) shows how to use it.
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| `--backend-allow-private` | bool | false | allow a loopback or private backend address |
+| `--backend-url` | string | none | base URL of the game backend. Without it the backend checks do not run |
+| `--client-ip-header` | string | none | what the gateway's flag of the same name is set to |
+| `--key-id` | string | `dev-1` | key id for signed backend calls (secret: GAMEWARDEN_SIGNING_SECRET) |
+| `--max-scope` | string | `coach` | the most the gateway should offer: coach or operator |
+| `--oidc-algs` | string | `RS256,ES256` | ID token signature algorithms that the gateway accepts |
+| `--oidc-issuer` | string | none | OIDC issuer URL of the identity provider. Without it the identity checks do not run |
+| `--player` | string | `preflight` | test player id sent to the backend |
+| `--public-url` | string | none | the gateway's public address. Without it the gateway checks do not run |
+| `--read-tool` | string | none | the tool used for backend calls. It must have tier read and method GET, and need no arguments (default: the first such tool) |
+| `--redis-addr` | string | none | Redis address, host:port. Without it the Redis checks do not run |
+| `--redis-tls` | bool | false | connect to Redis over TLS (1.2 or later) and check its certificate |
+| `--redis-tls-ca-file` | string | none | PEM file with the CA that signed Redis's certificate (default: the system's CAs) |
+| `--redis-username` | string | none | Redis ACL user. The password comes from GAMEWARDEN_REDIS_PASSWORD |
+| `--replicas` | int | 0 | how many gateway replicas will run (0: not told) |
+| `--timeout` | duration | 60s | for the whole run |
+
+Environment variables:
+
+| Variable | Meaning |
+|---|---|
+| `GAMEWARDEN_REDIS_PASSWORD` | Password for Redis. |
+| `GAMEWARDEN_SIGNING_SECRET` | The secret that the gateway signs backend calls with. Without it the backend checks do not run. |

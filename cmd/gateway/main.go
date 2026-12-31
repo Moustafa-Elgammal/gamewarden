@@ -48,6 +48,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/pgswitch"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy/redisstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/redisconf"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/relay/redisbus"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
@@ -363,9 +364,9 @@ func main() {
 		log.Error("usage: --relay-allowed-origins", "err", err)
 		os.Exit(2)
 	}
-	redisOpts, err := redisConfig{
+	redisOpts, err := redisconf.Config{
 		Addr: *redisAddr, Username: *redisUser, Password: os.Getenv("GAMEWARDEN_REDIS_PASSWORD"), TLS: *redisTLS, CAFile: *redisCA,
-	}.options()
+	}.Options()
 	if err != nil {
 		log.Error("usage: redis", "err", err)
 		os.Exit(2)

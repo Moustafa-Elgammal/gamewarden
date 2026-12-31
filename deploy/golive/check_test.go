@@ -100,6 +100,39 @@ func TestRules(t *testing.T) {
 	}
 }
 
+// Without Redis the message says what several replicas do to the caps, and only one message shows.
+func TestReplicasWithoutRedis(t *testing.T) {
+	for own, alone := range map[string]bool{
+		"replicaCount: 2": true,
+		"replicaCount: 1": false,
+		"{replicaCount: 1, autoscaling: {enabled: true, minReplicas: 1}}": true,
+	} {
+		found, err := check(read(t, chart+"values.yaml"), []byte(own))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []finding
+		for _, f := range found {
+			if f.key == "config.redisAddr" {
+				got = append(got, f)
+			}
+		}
+		if len(got) != 1 || !got[0].fix || strings.Contains(got[0].message, "alone") != alone {
+			t.Errorf("%s: %v, want one fix that says \"alone\": %v", own, got, alone)
+		}
+	}
+}
+
+func TestClientIPHeaderWithoutTheIngress(t *testing.T) {
+	const key = "config.clientIPHeader"
+	if fix, review := keys(t, "ingress: {enabled: false}"); !slices.Contains(review, key) || slices.Contains(fix, key) {
+		t.Errorf("no Ingress and no header: fix %v, review %v, want it under review", fix, review)
+	}
+	if fix, review := keys(t, "config: {clientIPHeader: X-Real-IP}"); slices.Contains(append(fix, review...), key) {
+		t.Error("a named header must not be reported")
+	}
+}
+
 func TestDevAuthOffIsFine(t *testing.T) {
 	if fix, _ := keys(t, "config: {extraArgs: [--dev-auth=false]}"); slices.Contains(fix, "config.extraArgs") {
 		t.Error("--dev-auth=false must not be reported")

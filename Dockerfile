@@ -57,6 +57,13 @@ COPY --from=build /out/gwbridge /gwbridge
 USER nonroot
 ENTRYPOINT ["/gwbridge"]
 
+# ---- gwctl: manifest checks and preflight, for studios without Go (not published) ----
+# docker build --target gwctl -t gamewarden-gwctl . && docker run --rm -v "$PWD:/work:ro" -w /work gamewarden-gwctl validate manifest.yaml
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS gwctl
+COPY --from=build /out/gwctl /gwctl
+USER nonroot
+ENTRYPOINT ["/gwctl"]
+
 # ---- the portal's web pages ----
 FROM --platform=$BUILDPLATFORM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS portal-web
 WORKDIR /web

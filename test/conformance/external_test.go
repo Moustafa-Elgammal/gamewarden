@@ -26,7 +26,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -40,7 +39,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
-	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/preflight"
 )
 
 // check is one named, independent assertion. run returns nil when it holds.
@@ -368,95 +367,16 @@ func (g gatewayTarget) checkUnauthenticated(ctx context.Context) error {
 // ---------------------------------------------------------------------------------------
 // Backend checks
 
-type backendTarget struct {
-	url      string
-	keyID    string
-	secret   []byte
-	readPath string // a GET path that exists and needs no arguments
-}
+// The checks live in internal/preflight, which gwctl preflight runs too.
 
-// send signs a GET with the given parameters and returns the status. tweak may change the
-// request after signing, to model tampering.
-func (b backendTarget) send(ctx context.Context, path string, at time.Time, secret []byte, player string, tweak func(*http.Request)) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(b.url, "/")+path, nil)
-	if err != nil {
-		return 0, err
+func backendChecks(url, keyID string, secret []byte, readPath string) []check {
+	var out []check
+	for _, c := range preflight.BackendChecks(preflight.Backend{
+		URL: url, KeyID: keyID, Player: "player-1", ReadPath: readPath, Secret: secret, Client: preflight.NewClient(true),
+	}) {
+		out = append(out, check{c.Name, c.Run})
 	}
-	agentsig.Sign(req, b.keyID, secret, "player-1", "conf-"+fmt.Sprint(time.Now().UnixNano()), nil, at)
-	if player == "" {
-		req.Header.Del(agentsig.HeaderPlayer)
-	}
-	if tweak != nil {
-		tweak(req)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, nil
-}
-
-func refused(code int) bool { return code == 400 || code == 401 || code == 403 }
-
-func (b backendTarget) checks() []check {
-	refusal := func(name string, f func(ctx context.Context) (int, error)) check {
-		return check{name, func(ctx context.Context) error {
-			code, err := f(ctx)
-			if err != nil {
-				return err
-			}
-			if !refused(code) {
-				return fmt.Errorf("the backend answered %d, want 400, 401 or 403", code)
-			}
-			return nil
-		}}
-	}
-	return []check{
-		{"a correctly signed request is accepted", func(ctx context.Context) error {
-			code, err := b.send(ctx, b.readPath, time.Now(), b.secret, "player-1", nil)
-			if err != nil {
-				return err
-			}
-			if code < 200 || code > 299 {
-				return fmt.Errorf("the backend answered %d to a valid request for %s, want 2xx (wrong key, secret or path?)", code, b.readPath)
-			}
-			return nil
-		}},
-		refusal("a request with no signature is refused", func(ctx context.Context) (int, error) {
-			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(b.url, "/")+b.readPath, nil)
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				return 0, err
-			}
-			defer func() { _ = resp.Body.Close() }()
-			return resp.StatusCode, nil
-		}),
-		refusal("a request signed with the wrong secret is refused", func(ctx context.Context) (int, error) {
-			return b.send(ctx, b.readPath, time.Now(), []byte("not-the-secret"), "player-1", nil)
-		}),
-		refusal("a request with an old timestamp is refused", func(ctx context.Context) (int, error) {
-			return b.send(ctx, b.readPath, time.Now().Add(-time.Hour), b.secret, "player-1", nil)
-		}),
-		refusal("a request with a timestamp far in the future is refused", func(ctx context.Context) (int, error) {
-			return b.send(ctx, b.readPath, time.Now().Add(time.Hour), b.secret, "player-1", nil)
-		}),
-		refusal("a request whose signed query was changed in transit is refused", func(ctx context.Context) (int, error) {
-			// The path stays a real route, so a 404 cannot hide a backend that skips the check.
-			return b.send(ctx, b.readPath, time.Now(), b.secret, "player-1", func(r *http.Request) {
-				r.URL.RawQuery = "tampered=1"
-			})
-		}),
-		refusal("a request for a different player than the one signed is refused", func(ctx context.Context) (int, error) {
-			return b.send(ctx, b.readPath, time.Now(), b.secret, "player-1", func(r *http.Request) {
-				r.Header.Set(agentsig.HeaderPlayer, "player-2")
-			})
-		}),
-		refusal("a request with no player header is refused", func(ctx context.Context) (int, error) {
-			return b.send(ctx, b.readPath, time.Now(), b.secret, "", nil)
-		}),
-	}
+	return out
 }
 
 func joinProblems(p []string) error {
@@ -503,18 +423,15 @@ func TestExternalBackend(t *testing.T) {
 	if url == "" {
 		t.Skip("GAMEWARDEN_CONFORMANCE_BACKEND_URL is not set")
 	}
-	b := backendTarget{
-		url: url, keyID: os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_KEY_ID"),
-		secret:   []byte(os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_SECRET")),
-		readPath: os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH"),
+	keyID, readPath := os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_KEY_ID"), os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH")
+	secret := []byte(os.Getenv("GAMEWARDEN_CONFORMANCE_BACKEND_SECRET"))
+	if keyID == "" {
+		keyID = "dev-1"
 	}
-	if b.keyID == "" {
-		b.keyID = "dev-1"
-	}
-	if len(b.secret) == 0 || b.readPath == "" {
+	if len(secret) == 0 || readPath == "" {
 		t.Fatal("set GAMEWARDEN_CONFORMANCE_BACKEND_SECRET and GAMEWARDEN_CONFORMANCE_BACKEND_READ_PATH")
 	}
-	runChecks(t, b.checks())
+	runChecks(t, backendChecks(url, keyID, secret, readPath))
 }
 
 func runChecks(t *testing.T, cs []check) {
@@ -541,12 +458,12 @@ func TestExternalChecksPassOnTheInProcessGateway(t *testing.T) {
 
 func TestExternalChecksPassOnAReferenceBackend(t *testing.T) {
 	b := newBackend(t)
-	runChecks(t, backendTarget{url: b.srv.URL, keyID: keyID, secret: secret, readPath: "/api/v1/city"}.checks())
+	runChecks(t, backendChecks(b.srv.URL, keyID, secret, "/api/v1/city"))
 }
 
 func TestExternalBackendChecksCatchALaxBackend(t *testing.T) {
 	lax := newLaxBackend(t)
-	for _, c := range (backendTarget{url: lax, keyID: keyID, secret: secret, readPath: "/api/v1/city"}).checks() {
+	for _, c := range backendChecks(lax, keyID, secret, "/api/v1/city") {
 		err := c.run(context.Background())
 		accepts := strings.Contains(c.name, "is accepted")
 		if accepts && err != nil {
@@ -584,4 +501,46 @@ func newLaxBackend(t *testing.T) string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) }))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// gwctl preflight on the real gateway code: every backend check passes, and dev auth is caught.
+func TestPreflightCatchesDevAuth(t *testing.T) {
+	g := newRig(t, policy.Limits{ActionsPerMinute: 1000, ReadsPerMinute: 1000})
+	got := preflightStatus(t, preflight.Options{
+		Manifest: manifestPath, BackendURL: g.b.srv.URL, BackendAllowPrivate: true, KeyID: keyID, SigningSecret: secret, PublicURL: g.url,
+	})
+	for _, c := range preflight.BackendChecks(preflight.Backend{}) {
+		if got[c.Name] != preflight.Pass {
+			t.Errorf("%s: %q, want pass", c.Name, got[c.Name])
+		}
+	}
+	if got["/mcp without a token answers 401"] != preflight.Pass || got["/mcp with only X-Dev-Player answers 401"] != preflight.Fix {
+		t.Errorf("want dev auth found and nothing else about /mcp: %v", got)
+	}
+}
+
+// The same on the gateway in OAuth mode: only https is missing, because the test server has none.
+func TestPreflightPassesOnTheOAuthGateway(t *testing.T) {
+	o := newOAuthRig(t)
+	got := preflightStatus(t, preflight.Options{Manifest: manifestPath, PublicURL: o.url, MaxScope: core.ScopeOperator})
+	for name, want := range map[string]preflight.Status{
+		"the public address answers over https, with a valid certificate and no redirect": preflight.Fix,
+		"the metadata names the public address and its /mcp":                              preflight.Pass,
+		"/mcp without a token answers 401":                                                preflight.Pass,
+		"/mcp with only X-Dev-Player answers 401":                                         preflight.Pass,
+		"the offered scopes are within --max-scope":                                       preflight.Pass,
+	} {
+		if got[name] != want {
+			t.Errorf("%s: %q, want %q", name, got[name], want)
+		}
+	}
+}
+
+func preflightStatus(t *testing.T, o preflight.Options) map[string]preflight.Status {
+	t.Helper()
+	out := map[string]preflight.Status{}
+	for _, f := range preflight.Run(context.Background(), o) {
+		out[f.Check] = f.Status
+	}
+	return out
 }
