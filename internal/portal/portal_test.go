@@ -32,9 +32,11 @@ func TestAccess(t *testing.T) {
 		{"one-game admin cannot manage staff", portal.Access{"a": "admin"}, portal.PermManageStaff, "*", false},
 		{"portal admin manages staff", portal.Access{"*": "admin"}, portal.PermManageStaff, "*", true},
 		{"unknown role allows nothing", portal.Access{"*": "root"}, portal.PermView, "a", false},
+		{"a role of the studio's own", portal.Access{"a": "custom-1"}, portal.PermPublish, "a", true},
+		{"gives only what it lists", portal.Access{"a": "custom-1"}, portal.PermStop, "a", false},
 		{"no access", nil, portal.PermView, "a", false},
 	} {
-		if got := tc.access.Can(tc.perm, tc.game); got != tc.want {
+		if got := (portal.Staff{Access: tc.access, Roles: portal.Roles{"custom-1": {portal.PermView, portal.PermPublish}, "admin": nil}}).Can(tc.perm, tc.game); got != tc.want {
 			t.Errorf("%s: %v", tc.name, got)
 		}
 	}
@@ -62,6 +64,28 @@ func TestVault(t *testing.T) {
 	for i, err := range []error{e1, e2, e3, e4, e5} {
 		if err == nil {
 			t.Errorf("case %d must fail", i+1)
+		}
+	}
+}
+
+func TestCovers(t *testing.T) {
+	roles := portal.Roles{"custom-hr": {portal.PermView, portal.PermManageStaff}, "custom-pub": {portal.PermView, portal.PermPublish}}
+	for _, tc := range []struct {
+		name      string
+		who, what portal.Access
+		want      bool
+	}{
+		{"an admin covers an admin", portal.Access{"*": "admin"}, portal.Access{"*": "admin", "a": "admin"}, true},
+		{"staff manager and an admin", portal.Access{"*": "custom-hr"}, portal.Access{"*": "admin"}, false},
+		{"staff manager and an admin of one game", portal.Access{"*": "custom-hr"}, portal.Access{"a": "admin"}, false},
+		{"staff manager and a viewer", portal.Access{"*": "custom-hr"}, portal.Access{"a": "viewer", "*": "viewer"}, true},
+		{"what is held for one game", portal.Access{"*": "custom-hr", "a": "custom-pub"}, portal.Access{"a": "custom-pub"}, true},
+		{"does not count for another", portal.Access{"*": "custom-hr", "a": "custom-pub"}, portal.Access{"b": "custom-pub"}, false},
+		{"nor for all games", portal.Access{"*": "custom-hr", "a": "custom-pub"}, portal.Access{"*": "custom-pub"}, false},
+		{"nobody", portal.Access{"*": "custom-hr"}, nil, true},
+	} {
+		if got := (portal.Staff{Access: tc.who, Roles: roles}).Covers(tc.what); got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
 		}
 	}
 }

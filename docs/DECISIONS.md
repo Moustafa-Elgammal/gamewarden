@@ -1066,6 +1066,58 @@ who a person is without trusting anything they can choose themselves.
 
 **Compatibility.** A new service. Nothing changes in the gateway. No new Go dependency.
 
+## Portal local accounts: a password, an authenticator app, and no mail
+
+**Problem.** A small studio may have no identity provider. The portal can stop a live game's tools, so a
+stolen password alone must not be enough, and a forgotten one must not need a mail server.
+
+**Decision.**
+
+- Local accounts are off by default (`--local-accounts`). They work next to an identity provider or
+  without one. When they are switched off again, their sessions stop at the next request.
+- Everybody with a password needs a code from an authenticator app (TOTP, RFC 6238). The account is
+  created only after a first code, so nobody can lock themselves out while joining. Each code works
+  once, also across replicas. Ten recovery codes, each usable once, stand in for a lost phone.
+- Passwords are stored as PBKDF2-HMAC-SHA256 with 600,000 rounds, from the Go standard library.
+  Argon2id is stronger against graphics cards but needs a new dependency. The stored text names the
+  method and the rounds, so it can change later. The app's secret is encrypted like the admin keys.
+- Five wrong tries lock the account for 15 minutes. A try is counted before anything is checked, so
+  parallel guesses do not help. The answer is the same for a wrong address, password, code and a
+  locked account. At most half of the processors, and at least one, hash passwords at a time.
+- An admin makes a reset link: once, for 24 hours. It replaces password, app and recovery codes, lifts a
+  lock and ends every session. For an only admin who is locked out, the operator runs
+  `portal --reset-link EMAIL` with the same settings. Both are in the staff log. Changing the password or
+  blocking the person ends an open link.
+- An invite or reset link is checked against its maker when it is used. It stops working when the maker is
+  blocked, or when it would now give more than the maker has, for example after a promotion.
+- Nobody checks the email address of a local account. So it cannot be the one of somebody who is active,
+  takes plain ASCII only, and the staff list marks these accounts.
+- `--public-url` must be https, except on a loopback address.
+- The QR code is drawn in the page by our own encoder, about 200 lines, instead of an npm package.
+
+**Limits.** Somebody who can reach the portal and knows an address can keep that account locked. The
+portal belongs on a private network, open sessions go on, and a reset link lifts the lock. A flood of
+sign-ins can keep password sign-in busy, so give the proxy in front a rate limit per address. A person
+who may reset an account can sign in as it until its owner notices, so give staff management with care.
+
+**Compatibility.** `--oidc-issuer` is no longer required when `--local-accounts` is set. No new dependency.
+
+## Portal roles: a studio's own, never above their maker
+
+**Problem.** The four ready-made roles do not fit every studio. But whoever can hand out roles could hand
+themselves everything.
+
+**Decision.**
+
+- A role is a name and a set of permissions. It is read on every request, so a change works at once for
+  everybody who has it. Seeing the game is always part of it.
+- Nobody can give a role, change or reset a person, or make or change a role that holds a permission they
+  do not have themselves. Permissions for the whole portal count only in a role for all games.
+- A role that a person or an open invite has cannot be deleted.
+- The ready-made roles stay and cannot be changed.
+
+**Compatibility.** The ready-made roles work as before.
+
 ## Portal pages: React, and nothing else in the browser
 
 **Problem.** The portal needs forms, dialogs and later a tool editor. Until now no npm package

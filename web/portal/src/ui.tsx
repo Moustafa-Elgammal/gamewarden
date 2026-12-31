@@ -28,13 +28,13 @@ export function Problem({ text }: { text: string }) {
   return text ? <p className="problem" role="alert">{text}</p> : null;
 }
 
-export function Field(p: { label: string; value: string; set: (v: string) => void; hint?: string; type?: string; required?: boolean; disabled?: boolean }) {
+export function Field(p: { label: string; value: string; set: (v: string) => void; hint?: string; type?: string; auto?: string; required?: boolean; disabled?: boolean }) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{p.label}</label>
       <input id={id} type={p.type ?? 'text'} value={p.value} required={p.required} disabled={p.disabled}
-        autoComplete={p.type === 'password' ? 'new-password' : 'off'} spellCheck={false}
+        autoComplete={p.auto ?? (p.type === 'password' ? 'new-password' : 'off')} spellCheck={false}
         aria-describedby={p.hint ? id + 'h' : undefined} onChange={(e) => p.set(e.target.value)} />
       {p.hint && <small id={id + 'h'}>{p.hint}</small>}
     </div>

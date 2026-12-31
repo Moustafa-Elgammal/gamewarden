@@ -4,7 +4,10 @@
 // the server. See docs/DECISIONS.md, "Studio portal".
 package portal
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // Permission is one thing a role allows.
 type Permission string
@@ -40,28 +43,85 @@ var rolePerms = map[string][]Permission{
 	RoleViewer:      {PermView},
 }
 
-// ValidRole reports whether name is a known role.
-func ValidRole(name string) bool { _, ok := rolePerms[name]; return ok }
-
-// Access maps a game id, or AllGames, to a role name.
-type Access map[string]string
-
-// Can reports whether the access allows p on game. An unknown role allows nothing.
-func (a Access) Can(p Permission, game string) bool {
-	return slices.Contains(rolePerms[a[AllGames]], p) || (game != AllGames && slices.Contains(rolePerms[a[game]], p))
+// Role is a role a studio made itself.
+type Role struct {
+	ID          string // starts with customRole, so it never equals a ready-made one
+	Name        string
+	Permissions []Permission
+	CreatedAt   time.Time
 }
 
-// CanPortal reports whether the access allows p on the whole portal.
-func (a Access) CanPortal(p Permission) bool { return a.Can(p, AllGames) }
+const customRole = "custom-"
 
-// Permissions lists what the access allows on game, in a fixed order. The browser uses it to
+// Roles are the studio's own roles by id. The ready-made ones always apply.
+type Roles map[string][]Permission
+
+func (r Roles) permissions(role string) []Permission {
+	if p, ok := rolePerms[role]; ok {
+		return p
+	}
+	return r[role]
+}
+
+func (r Roles) valid(role string) bool {
+	_, ready := rolePerms[role]
+	_, own := r[role]
+	return ready || own
+}
+
+// Access maps a game id, or AllGames, to a role.
+type Access map[string]string
+
+// Can reports whether the person may do p on game. An unknown role allows nothing.
+func (s Staff) Can(p Permission, game string) bool {
+	return slices.Contains(s.Roles.permissions(s.Access[AllGames]), p) || (game != AllGames && slices.Contains(s.Roles.permissions(s.Access[game]), p))
+}
+
+// CanPortal reports whether the person may do p on the whole portal.
+func (s Staff) CanPortal(p Permission) bool { return s.Can(p, AllGames) }
+
+// Permissions lists what the person may do on game, in a fixed order. The browser uses it to
 // decide what to show. The server never trusts the browser to have done so.
-func (a Access) Permissions(game string) []Permission {
+func (s Staff) Permissions(game string) []Permission {
 	out := []Permission{}
 	for _, p := range rolePerms[RoleAdmin] {
-		if a.Can(p, game) {
+		if s.Can(p, game) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// Covers reports whether the person holds everything a gives. Only then may they give a to
+// somebody, or change somebody who has it. Without this rule, managing staff would be a way to
+// become an admin.
+func (s Staff) Covers(a Access) bool {
+	for game, role := range a {
+		for _, p := range s.Roles.permissions(role) {
+			if !s.Can(p, game) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Knows reports whether every role in a exists.
+func (r Roles) Knows(a Access) bool {
+	for _, role := range a {
+		if !r.valid(role) {
+			return false
+		}
+	}
+	return true
+}
+
+// Operator is the maker of a link made on the command line.
+const Operator = "operator"
+
+// MayStillGive reports whether a link to a that s made is still good. The link alone is enough to
+// become that person, so a maker who was blocked, or who has less than the link gives by now, must
+// not have one in the drawer.
+func (s Staff) MayStillGive(a Access) bool {
+	return !s.Disabled && s.CanPortal(PermManageStaff) && s.Covers(a)
 }

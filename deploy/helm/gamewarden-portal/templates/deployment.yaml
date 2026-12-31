@@ -1,6 +1,9 @@
 {{- if not (hasPrefix "https://" (required "set publicURL to the https address staff open" .Values.publicURL)) }}
 {{- fail "publicURL must start with https://" }}
 {{- end }}
+{{- if not (or .Values.oidc.issuer .Values.localAccounts) }}
+{{- fail "set oidc.issuer, or localAccounts for a studio without an identity provider" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -42,13 +45,18 @@ spec:
           args:
             - --addr=0.0.0.0:8090
             - --public-url={{ .Values.publicURL }}
-            - --oidc-issuer={{ required "set oidc.issuer" .Values.oidc.issuer }}
+            {{- if .Values.localAccounts }}
+            - --local-accounts
+            {{- end }}
+            {{- if .Values.oidc.issuer }}
+            - --oidc-issuer={{ .Values.oidc.issuer }}
             - --oidc-client-id={{ required "set oidc.clientId" .Values.oidc.clientId }}
             - --oidc-login-claim={{ .Values.oidc.loginClaim }}
             - --oidc-scopes={{ .Values.oidc.scopes }}
             - --oidc-algs={{ .Values.oidc.algs }}
             {{- if .Values.oidc.publicClient }}
             - --oidc-public-client
+            {{- end }}
             {{- end }}
             {{- if .Values.allowHTTPGateways }}
             - --allow-http-gateways
@@ -64,7 +72,7 @@ spec:
             - name: GAMEWARDEN_PORTAL_SECRET
               valueFrom:
                 secretKeyRef: { name: {{ $secret }}, key: portal-secret }
-            {{- if not .Values.oidc.publicClient }}
+            {{- if and .Values.oidc.issuer (not .Values.oidc.publicClient) }}
             - name: GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: { name: {{ $secret }}, key: oidc-client-secret }

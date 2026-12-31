@@ -17,7 +17,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   clients, and linked agents with a way to cut one off.
   Staff can stop and start a tool, a player or the whole game, and change the tools without a command
   line: draft with a form or a file, compare with what is live, publish, and roll back. A game can
-  require a second person to publish. Try it with `examples/portal`. Chart: `deploy/helm/gamewarden-portal`.
+  require a second person to publish. A studio without an identity provider can use accounts with a
+  password and an authenticator app (`--local-accounts`), and a studio can make roles of its own. Try it with `examples/portal`. Chart: `deploy/helm/gamewarden-portal`.
 - Endpoints for a studio's staff, signed with the admin key, the groundwork for the studio portal:
   list and revoke the linked agents of any player, recently active players, connected game clients,
   and calls per tool (`/v1/studio/admin/*`). Also `GET /v1/studio/manifest/versions/{id}` to read any

@@ -42,6 +42,27 @@ services:
       dex: { condition: service_healthy }
       postgres: { condition: service_healthy }
 
+  # The portal of a studio without an identity provider: accounts with a password and an
+  # authenticator app. It has its own database.
+  #   docker compose -f examples/portal/compose.yml up -d --build portal-local
+  #   open http://127.0.0.1:18091/login?invite=demo-setup-code-0123456789
+  portal-local:
+    build: { context: ../.., target: portal }
+    profiles: [local]
+    ports:
+      - "127.0.0.1:18091:18091"
+    command:
+      - --addr=0.0.0.0:18091
+      - --public-url=http://127.0.0.1:18091
+      - --local-accounts
+      - --allow-http-gateways
+    environment:
+      GAMEWARDEN_PORTAL_POSTGRES_URL: postgres://demo:demo@postgres:5432/portal_local?sslmode=disable
+      GAMEWARDEN_PORTAL_SECRET: demo-only-portal-secret-abcdef0123456789
+      GAMEWARDEN_PORTAL_SETUP_CODE: demo-setup-code-0123456789
+    depends_on:
+      postgres: { condition: service_healthy }
+
   # Clicks through the portal in a real browser (examples/portal/check.sh starts it).
   browser:
     image: mcr.microsoft.com/playwright:v1.66.1-noble
@@ -112,6 +133,7 @@ services:
 configs:
   databases:
     content: |
+      CREATE DATABASE portal_local;
       CREATE DATABASE city;
       CREATE DATABASE arena;
 

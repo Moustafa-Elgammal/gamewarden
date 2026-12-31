@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,6 +44,28 @@ CREATE TABLE IF NOT EXISTS portal_sessions (
   last_seen timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS portal_sessions_staff ON portal_sessions (staff_id);
+CREATE TABLE IF NOT EXISTS portal_credentials (
+  staff_id     text PRIMARY KEY REFERENCES portal_staff (id) ON DELETE CASCADE,
+  password     text NOT NULL,
+  secret       bytea NOT NULL,
+  step         bigint NOT NULL,
+  recovery     text[] NOT NULL,
+  tries        integer NOT NULL DEFAULT 0,
+  locked_until timestamptz
+);
+CREATE TABLE IF NOT EXISTS portal_resets (
+  staff_id   text PRIMARY KEY REFERENCES portal_credentials (staff_id) ON DELETE CASCADE,
+  hash       text NOT NULL UNIQUE,
+  created_by text NOT NULL,
+  expires    timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS portal_roles (
+  id          text PRIMARY KEY,
+  name        text NOT NULL,
+  permissions text[] NOT NULL,
+  created_at  timestamptz NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS portal_roles_name ON portal_roles (lower(name));
 CREATE TABLE IF NOT EXISTS portal_games (
   id         text PRIMARY KEY,
   name       text NOT NULL,
@@ -136,18 +159,22 @@ func changed(tag pgconn.CommandTag, err error) error {
 	return err
 }
 
-func insertStaff(ctx context.Context, tx pgx.Tx, who portal.Identity, a portal.Access, now time.Time) (portal.Staff, error) {
+func insertStaff(ctx context.Context, tx pgx.Tx, who portal.Identity, a portal.Access, cred *portal.Credential, now time.Time) (portal.Staff, error) {
 	p, err := scanStaff(tx.QueryRow(ctx, `INSERT INTO portal_staff (id, issuer, subject, login, access, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (issuer, subject) DO NOTHING RETURNING `+staffCols,
 		portal.NewToken()[:16], who.Issuer, who.Subject, who.Login, a, now))
 	if errors.Is(err, portal.ErrNotFound) {
 		return p, portal.ErrExists
 	}
+	if err == nil && cred != nil {
+		_, err = tx.Exec(ctx, `INSERT INTO portal_credentials (staff_id, password, secret, step, recovery) VALUES ($1, $2, $3, $4, $5)`,
+			p.ID, cred.Password, cred.Secret, cred.Step, cred.Recovery)
+	}
 	return p, err
 }
 
 // Bootstrap implements portal.Store.
-func (s *Store) Bootstrap(ctx context.Context, who portal.Identity, now time.Time) (p portal.Staff, err error) {
+func (s *Store) Bootstrap(ctx context.Context, who portal.Identity, cred *portal.Credential, now time.Time) (p portal.Staff, err error) {
 	err = s.locked(ctx, func(tx pgx.Tx) error {
 		var any bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_staff)`).Scan(&any); err != nil {
@@ -156,7 +183,7 @@ func (s *Store) Bootstrap(ctx context.Context, who portal.Identity, now time.Tim
 		if any {
 			return portal.ErrExists
 		}
-		p, err = insertStaff(ctx, tx, who, portal.Access{portal.AllGames: portal.RoleAdmin}, now)
+		p, err = insertStaff(ctx, tx, who, portal.Access{portal.AllGames: portal.RoleAdmin}, cred, now)
 		return err
 	})
 	return p, err
@@ -164,20 +191,81 @@ func (s *Store) Bootstrap(ctx context.Context, who portal.Identity, now time.Tim
 
 // CreateInvite implements portal.Store.
 func (s *Store) CreateInvite(ctx context.Context, inv portal.Invite) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO portal_invites (hash, access, created_by, expires) VALUES ($1, $2, $3, $4)`,
-		inv.Hash, inv.Access, inv.CreatedBy, inv.Expires)
+	return s.locked(ctx, func(tx pgx.Tx) error {
+		if err := knows(ctx, tx, inv.Access); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO portal_invites (hash, access, created_by, expires) VALUES ($1, $2, $3, $4)`,
+			inv.Hash, inv.Access, inv.CreatedBy, inv.Expires)
+		return err
+	})
+}
+
+type querier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func ownRoles(ctx context.Context, q querier) (portal.Roles, error) {
+	rows, err := q.Query(ctx, `SELECT id, permissions FROM portal_roles`)
+	if err != nil {
+		return nil, err
+	}
+	out := portal.Roles{}
+	var id string
+	var perms []portal.Permission
+	_, err = pgx.ForEachRow(rows, []any{&id, &perms}, func() error { out[id] = slices.Clone(perms); return nil })
+	return out, err
+}
+
+// knows refuses access with a role that does not exist. Deleting a role takes the staff lock too, so
+// none disappears while it is being given.
+func knows(ctx context.Context, tx pgx.Tx, a portal.Access) error {
+	roles, err := ownRoles(ctx, tx)
+	if err == nil && !roles.Knows(a) {
+		return portal.ErrNotFound
+	}
+	return err
+}
+
+// mayStillGive looks at the maker of a link as they are now, and returns ErrNotFound when they may
+// not give a any more.
+func mayStillGive(ctx context.Context, q querier, maker string, a portal.Access) error {
+	if maker == portal.Operator {
+		return nil
+	}
+	p, err := scanStaff(q.QueryRow(ctx, `SELECT `+staffCols+` FROM portal_staff WHERE id = $1`, maker))
+	if err != nil {
+		return err
+	}
+	if p.Roles, err = ownRoles(ctx, q); err == nil && !p.MayStillGive(a) {
+		return portal.ErrNotFound
+	}
 	return err
 }
 
 // Redeem implements portal.Store. When the person is staff already the transaction rolls back, so
 // the invite stays.
-func (s *Store) Redeem(ctx context.Context, hash string, who portal.Identity, now time.Time) (p portal.Staff, err error) {
+func (s *Store) Redeem(ctx context.Context, hash string, who portal.Identity, cred *portal.Credential, now time.Time) (p portal.Staff, err error) {
 	err = s.locked(ctx, func(tx pgx.Tx) error {
 		var a portal.Access
-		if err := tx.QueryRow(ctx, `DELETE FROM portal_invites WHERE hash = $1 AND expires > $2 RETURNING access`, hash, now).Scan(&a); err != nil {
+		var maker string
+		if err := tx.QueryRow(ctx, `DELETE FROM portal_invites WHERE hash = $1 AND expires > $2 RETURNING access, created_by`, hash, now).Scan(&a, &maker); err != nil {
 			return notFound(err)
 		}
-		p, err = insertStaff(ctx, tx, who, a, now)
+		if err := mayStillGive(ctx, tx, maker, a); err != nil {
+			return err
+		}
+		if cred != nil { // nobody checked the email address, so it must not look like somebody else's
+			var used bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_staff WHERE lower(login) = lower($1) AND NOT disabled)`, who.Login).Scan(&used); err != nil {
+				return err
+			}
+			if used {
+				return portal.ErrExists
+			}
+		}
+		p, err = insertStaff(ctx, tx, who, a, cred, now)
 		return err
 	})
 	return p, err
@@ -201,6 +289,9 @@ func (s *Store) ListStaff(ctx context.Context) ([]portal.Staff, error) {
 // UpdateStaff implements portal.Store.
 func (s *Store) UpdateStaff(ctx context.Context, id string, access portal.Access, disabled bool) error {
 	return s.locked(ctx, func(tx pgx.Tx) error {
+		if err := knows(ctx, tx, access); err != nil {
+			return err
+		}
 		if err := changed(tx.Exec(ctx, `UPDATE portal_staff SET access = $2, disabled = $3 WHERE id = $1`, id, access, disabled)); err != nil {
 			return err
 		}
@@ -212,16 +303,182 @@ func (s *Store) UpdateStaff(ctx context.Context, id string, access portal.Access
 			return portal.ErrLastAdmin
 		}
 		if disabled {
-			_, err := tx.Exec(ctx, `DELETE FROM portal_sessions WHERE staff_id = $1`, id)
+			if _, err := tx.Exec(ctx, `DELETE FROM portal_sessions WHERE staff_id = $1`, id); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM portal_resets WHERE staff_id = $1`, id)
 			return err
 		}
 		return nil
 	})
 }
 
+// TryLogin implements portal.Store. The row is locked while the try is counted, so parallel tries
+// are counted one after the other.
+func (s *Store) TryLogin(ctx context.Context, email string, now time.Time) (l portal.Login, err error) {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var tries int
+		var locked *time.Time
+		p := &l.Staff
+		c := &l.Credential
+		if err := tx.QueryRow(ctx, `SELECT `+staffCols+`, password, secret, step, recovery, tries, locked_until
+			FROM portal_staff JOIN portal_credentials ON staff_id = id WHERE issuer = $1 AND subject = $2 FOR UPDATE OF portal_credentials`,
+			portal.LocalIssuer, email).Scan(&p.ID, &p.Issuer, &p.Subject, &p.Login, &p.Access, &p.Disabled, &p.CreatedAt,
+			&c.Password, &c.Secret, &c.Step, &c.Recovery, &tries, &locked); err != nil {
+			return notFound(err)
+		}
+		if locked != nil && now.Before(*locked) {
+			return portal.ErrLocked
+		}
+		locked = nil
+		if tries++; tries >= portal.MaxTries {
+			until := now.Add(portal.LockTime)
+			tries, locked = 0, &until
+		}
+		_, err := tx.Exec(ctx, `UPDATE portal_credentials SET tries = $2, locked_until = $3 WHERE staff_id = $1`, p.ID, tries, locked)
+		return err
+	})
+	if err != nil {
+		return portal.Login{}, err
+	}
+	return l, nil
+}
+
+// use uses a proof up and forgets the wrong tries.
+func use(ctx context.Context, tx pgx.Tx, p portal.Proof) error {
+	query, arg := `UPDATE portal_credentials SET step = $3, tries = 0, locked_until = NULL WHERE staff_id = $1 AND password = $2 AND step < $3`, any(p.Step)
+	if p.Recovery != "" {
+		query, arg = `UPDATE portal_credentials SET recovery = array_remove(recovery, $3::text), tries = 0, locked_until = NULL
+			WHERE staff_id = $1 AND password = $2 AND $3::text = ANY (recovery)`, p.Recovery
+	}
+	err := changed(tx.Exec(ctx, query, p.StaffID, p.Password, arg))
+	if errors.Is(err, portal.ErrNotFound) {
+		return portal.ErrStale
+	}
+	return err
+}
+
+const insertSession = `INSERT INTO portal_sessions (hash, staff_id, expires, last_seen) VALUES ($1, $2, $3, $4)`
+
+// FinishLogin implements portal.Store.
+func (s *Store) FinishLogin(ctx context.Context, p portal.Proof, v portal.Session) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := use(ctx, tx, p); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, insertSession, v.Hash, v.StaffID, v.Expires, v.LastSeen)
+		return err
+	})
+}
+
+// ChangePassword implements portal.Store.
+func (s *Store) ChangePassword(ctx context.Context, p portal.Proof, password, keep string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := use(ctx, tx, p); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE portal_credentials SET password = $2 WHERE staff_id = $1`, p.StaffID, password); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM portal_sessions WHERE staff_id = $1 AND hash <> $2`, p.StaffID, keep); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM portal_resets WHERE staff_id = $1`, p.StaffID)
+		return err
+	})
+}
+
+// CreateReset implements portal.Store.
+func (s *Store) CreateReset(ctx context.Context, staffID, maker, hash string, expires time.Time) error {
+	return changed(s.pool.Exec(ctx, `INSERT INTO portal_resets (staff_id, hash, created_by, expires) SELECT staff_id, $2, $3, $4 FROM portal_credentials WHERE staff_id = $1
+		ON CONFLICT (staff_id) DO UPDATE SET hash = excluded.hash, created_by = excluded.created_by, expires = excluded.expires`, staffID, hash, maker, expires))
+}
+
+// CheckCode implements portal.Store.
+func (s *Store) CheckCode(ctx context.Context, hash string, now time.Time) (login string, err error) {
+	var a portal.Access
+	var maker string
+	err = s.pool.QueryRow(ctx, `SELECT '', access, created_by FROM portal_invites WHERE hash = $1 AND expires > $2
+		UNION ALL SELECT login, access, created_by FROM portal_resets JOIN portal_staff ON id = staff_id WHERE hash = $1 AND expires > $2 AND NOT disabled LIMIT 1`, hash, now).Scan(&login, &a, &maker)
+	if err != nil {
+		return "", notFound(err)
+	}
+	if err := mayStillGive(ctx, s.pool, maker, a); err != nil {
+		return "", err
+	}
+	return login, nil
+}
+
+// UseReset implements portal.Store. The staff lock keeps it apart from disabling the person.
+func (s *Store) UseReset(ctx context.Context, hash string, cred portal.Credential, now time.Time) (p portal.Staff, err error) {
+	err = s.locked(ctx, func(tx pgx.Tx) error {
+		var id, maker string
+		if err := tx.QueryRow(ctx, `DELETE FROM portal_resets WHERE hash = $1 AND expires > $2 RETURNING staff_id, created_by`, hash, now).Scan(&id, &maker); err != nil {
+			return notFound(err)
+		}
+		if p, err = scanStaff(tx.QueryRow(ctx, `SELECT `+staffCols+` FROM portal_staff WHERE id = $1 AND NOT disabled`, id)); err != nil {
+			return err
+		}
+		if err := mayStillGive(ctx, tx, maker, p.Access); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE portal_credentials SET password = $2, secret = $3, step = $4, recovery = $5, tries = 0, locked_until = NULL
+			WHERE staff_id = $1`, p.ID, cred.Password, cred.Secret, cred.Step, cred.Recovery); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM portal_sessions WHERE staff_id = $1`, p.ID)
+		return err
+	})
+	return p, err
+}
+
+// Roles implements portal.Store.
+func (s *Store) Roles(ctx context.Context) ([]portal.Role, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, name, permissions, created_at FROM portal_roles ORDER BY lower(name)`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[portal.Role])
+}
+
+// taken turns a clash with the unique name into ErrExists.
+func taken(err error) error {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return portal.ErrExists
+	}
+	return err
+}
+
+// CreateRole implements portal.Store.
+func (s *Store) CreateRole(ctx context.Context, r portal.Role) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO portal_roles (id, name, permissions, created_at) VALUES ($1, $2, $3, $4)`, r.ID, r.Name, r.Permissions, r.CreatedAt)
+	return taken(err)
+}
+
+// UpdateRole implements portal.Store.
+func (s *Store) UpdateRole(ctx context.Context, r portal.Role) error {
+	return taken(changed(s.pool.Exec(ctx, `UPDATE portal_roles SET name = $2, permissions = $3 WHERE id = $1`, r.ID, r.Name, r.Permissions)))
+}
+
+// DeleteRole implements portal.Store.
+func (s *Store) DeleteRole(ctx context.Context, id string) error {
+	return s.locked(ctx, func(tx pgx.Tx) error {
+		var used bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT access FROM portal_staff UNION ALL SELECT access FROM portal_invites) a,
+			jsonb_each_text(a.access) e WHERE e.value = $1)`, id).Scan(&used); err != nil {
+			return err
+		}
+		if used {
+			return portal.ErrInUse
+		}
+		return changed(tx.Exec(ctx, `DELETE FROM portal_roles WHERE id = $1`, id))
+	})
+}
+
 // CreateSession implements portal.Store.
 func (s *Store) CreateSession(ctx context.Context, v portal.Session) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO portal_sessions (hash, staff_id, expires, last_seen) VALUES ($1, $2, $3, $4)`,
+	_, err := s.pool.Exec(ctx, insertSession,
 		v.Hash, v.StaffID, v.Expires, v.LastSeen)
 	return err
 }
@@ -375,7 +632,7 @@ func (s *Store) Log(ctx context.Context, before int64, limit int) ([]portal.LogE
 
 // Prune implements portal.Store.
 func (s *Store) Prune(ctx context.Context, now time.Time) error {
-	for _, table := range []string{"portal_sessions", "portal_invites"} {
+	for _, table := range []string{"portal_sessions", "portal_invites", "portal_resets"} {
 		if _, err := s.pool.Exec(ctx, `DELETE FROM `+table+` WHERE expires <= $1`, now); err != nil {
 			return err
 		}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,8 +31,17 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 	admin := portal.Access{portal.AllGames: portal.RoleAdmin}
 	invite := func(t *testing.T, s portal.Store, name string, a portal.Access) portal.Staff {
 		t.Helper()
-		want(t, "invite", s.CreateInvite(t.Context(), portal.Invite{Hash: "i-" + name, Access: a, CreatedBy: "x", Expires: t0.Add(time.Hour)}), nil)
-		p, err := s.Redeem(t.Context(), "i-"+name, who(name), t0)
+		want(t, "invite", s.CreateInvite(t.Context(), portal.Invite{Hash: "i-" + name, Access: a, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+		p, err := s.Redeem(t.Context(), "i-"+name, who(name), nil, t0)
+		want(t, "redeem", err, nil)
+		return p
+	}
+
+	local := func(t *testing.T, s portal.Store, email string, a portal.Access) portal.Staff {
+		t.Helper()
+		want(t, "invite", s.CreateInvite(t.Context(), portal.Invite{Hash: "l-" + email, Access: a, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+		p, err := s.Redeem(t.Context(), "l-"+email, portal.Identity{Issuer: portal.LocalIssuer, Subject: email, Login: email},
+			&portal.Credential{Password: "pw", Secret: []byte("sealed"), Step: 5, Recovery: []string{"r1", "r2"}}, t0)
 		want(t, "redeem", err, nil)
 		return p
 	}
@@ -41,7 +51,7 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		var wg sync.WaitGroup
 		errs := make([]error, 8)
 		for i := range errs {
-			wg.Go(func() { _, errs[i] = s.Bootstrap(t.Context(), who(strconv.Itoa(i)), t0) })
+			wg.Go(func() { _, errs[i] = s.Bootstrap(t.Context(), who(strconv.Itoa(i)), nil, t0) })
 		}
 		wg.Wait()
 		won := 0
@@ -54,7 +64,7 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		}
 		all, err := s.ListStaff(t.Context())
 		want(t, "list", err, nil)
-		if won != 1 || len(all) != 1 || !all[0].Access.CanPortal(portal.PermManageStaff) {
+		if won != 1 || len(all) != 1 || !all[0].CanPortal(portal.PermManageStaff) {
 			t.Fatalf("%d winners, staff %+v", won, all)
 		}
 	})
@@ -63,14 +73,14 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		s := open(t)
 		ctx := t.Context()
 		first := invite(t, s, "a", admin)
-		_, err := s.Redeem(ctx, "i-a", who("b"), t0)
+		_, err := s.Redeem(ctx, "i-a", who("b"), nil, t0)
 		want(t, "used invite", err, portal.ErrNotFound)
-		want(t, "create", s.CreateInvite(ctx, portal.Invite{Hash: "h", Access: portal.Access{"g": portal.RoleViewer}, Expires: t0.Add(time.Hour)}), nil)
-		_, err = s.Redeem(ctx, "h", who("a"), t0)
+		want(t, "create", s.CreateInvite(ctx, portal.Invite{Hash: "h", Access: portal.Access{"g": portal.RoleViewer}, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+		_, err = s.Redeem(ctx, "h", who("a"), nil, t0)
 		want(t, "person is staff already", err, portal.ErrExists)
-		_, err = s.Redeem(ctx, "h", who("late"), t0.Add(time.Hour))
+		_, err = s.Redeem(ctx, "h", who("late"), nil, t0.Add(time.Hour))
 		want(t, "expired", err, portal.ErrNotFound)
-		b, err := s.Redeem(ctx, "h", who("b"), t0)
+		b, err := s.Redeem(ctx, "h", who("b"), nil, t0)
 		want(t, "the refused try kept it usable", err, nil)
 		if b.Access["g"] != portal.RoleViewer || b.ID == first.ID || !b.CreatedAt.Equal(t0) {
 			t.Fatalf("staff %+v", b)
@@ -172,7 +182,7 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 			t.Fatalf("%+v", all)
 		}
 		invite(t, s, "p", portal.Access{"city": portal.RoleTeamLead, "arena": portal.RoleViewer})
-		want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: "open", Access: portal.Access{"city": portal.RoleViewer}, Expires: t0.Add(time.Hour)}), nil)
+		want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: "open", Access: portal.Access{"city": portal.RoleViewer}, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
 		want(t, "delete", s.DeleteGame(ctx, "city"), nil)
 		want(t, "delete again", s.DeleteGame(ctx, "city"), portal.ErrNotFound)
 		want(t, "update a missing game", s.UpdateGame(ctx, g), portal.ErrNotFound)
@@ -180,7 +190,7 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		want(t, "read a missing game", err, portal.ErrNotFound)
 		p, err := s.StaffByIdentity(ctx, who("p"))
 		want(t, "staff", err, nil)
-		q, err := s.Redeem(ctx, "open", who("q"), t0)
+		q, err := s.Redeem(ctx, "open", who("q"), nil, t0)
 		want(t, "redeem", err, nil)
 		if len(p.Access) != 1 || p.Access["arena"] == "" || len(q.Access) != 0 {
 			t.Fatalf("access left behind: %v, %v", p.Access, q.Access)
@@ -276,6 +286,237 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		}
 	})
 
+	t.Run("a local account signs in once per code and locks after wrong tries", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		a := local(t, s, "a", admin)
+		_, err := s.TryLogin(ctx, "nobody", t0)
+		want(t, "unknown", err, portal.ErrNotFound)
+		l, err := s.TryLogin(ctx, "a", t0)
+		want(t, "try", err, nil)
+		if l.ID != a.ID || l.Password != "pw" || string(l.Secret) != "sealed" || l.Step != 5 || len(l.Recovery) != 2 || !l.Local() || l.Access["*"] != portal.RoleAdmin {
+			t.Fatalf("%+v", l)
+		}
+		finish := func(session string, p portal.Proof) error {
+			p.StaffID = a.ID
+			return s.FinishLogin(ctx, p, portal.Session{Hash: session, StaffID: a.ID, Expires: t0.Add(time.Hour), LastSeen: t0})
+		}
+		want(t, "an old step", finish("x", portal.Proof{Password: "pw", Step: 5}), portal.ErrStale)
+		want(t, "a changed password", finish("x", portal.Proof{Password: "old", Step: 6}), portal.ErrStale)
+		want(t, "an unknown recovery code", finish("x", portal.Proof{Password: "pw", Recovery: "r3"}), portal.ErrStale)
+		_, err = s.UseSession(ctx, "x", time.Hour, t0)
+		want(t, "no session from a refused proof", err, portal.ErrNotFound)
+		var wg sync.WaitGroup
+		errs := make([]error, 6)
+		for i := range errs {
+			wg.Go(func() {
+				p := portal.Proof{Password: "pw", Step: 6}
+				if i%2 == 1 {
+					p = portal.Proof{Password: "pw", Recovery: "r1"}
+				}
+				errs[i] = finish("s"+strconv.Itoa(i), p)
+			})
+		}
+		wg.Wait()
+		for kind := range 2 {
+			won := 0
+			for i := kind; i < len(errs); i += 2 {
+				if errs[i] == nil {
+					won++
+				} else {
+					want(t, "used", errs[i], portal.ErrStale)
+				}
+			}
+			if won != 1 {
+				t.Fatalf("a code worked %d times", won)
+			}
+		}
+		passed := make([]error, 2*portal.MaxTries)
+		for i := range passed {
+			wg.Go(func() { _, passed[i] = s.TryLogin(ctx, "a", t0) })
+		}
+		wg.Wait()
+		n := 0
+		for _, err := range passed {
+			if err == nil {
+				n++
+			} else {
+				want(t, "locked", err, portal.ErrLocked)
+			}
+		}
+		if n != portal.MaxTries {
+			t.Fatalf("%d tries got through, want %d", n, portal.MaxTries)
+		}
+		_, err = s.TryLogin(ctx, "a", t0.Add(portal.LockTime))
+		want(t, "the lock ends", err, nil)
+	})
+
+	t.Run("a password change and a reset end sessions", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		local(t, s, "admin", admin)
+		p := local(t, s, "p", portal.Access{"g": portal.RoleViewer})
+		sso := invite(t, s, "sso", portal.Access{"g": portal.RoleViewer})
+		session := func(h string) {
+			t.Helper()
+			want(t, "session", s.CreateSession(ctx, portal.Session{Hash: h, StaffID: p.ID, Expires: t0.Add(time.Hour), LastSeen: t0}), nil)
+		}
+		alive := func(h string) bool { _, err := s.UseSession(ctx, h, time.Hour, t0); return err == nil }
+		session("one")
+		session("two")
+		want(t, "wrong proof", s.ChangePassword(ctx, portal.Proof{StaffID: p.ID, Password: "pw", Step: 1}, "new", "one"), portal.ErrStale)
+		if !alive("two") {
+			t.Fatal("a refused change ended a session")
+		}
+		want(t, "change", s.ChangePassword(ctx, portal.Proof{StaffID: p.ID, Password: "pw", Step: 6}, "new", "one"), nil)
+		if !alive("one") || alive("two") {
+			t.Fatal("the other session must end, and only that")
+		}
+
+		want(t, "no password to reset", s.CreateReset(ctx, sso.ID, portal.Operator, "h", t0.Add(time.Hour)), portal.ErrNotFound)
+		want(t, "reset", s.CreateReset(ctx, p.ID, portal.Operator, "h1", t0.Add(time.Hour)), nil)
+		want(t, "reset again", s.CreateReset(ctx, p.ID, portal.Operator, "h2", t0.Add(time.Hour)), nil)
+		_, err := s.CheckCode(ctx, "h1", t0)
+		want(t, "the replaced link", err, portal.ErrNotFound)
+		login, err := s.CheckCode(ctx, "h2", t0)
+		want(t, "check", err, nil)
+		if login != "p" {
+			t.Fatalf("login %q", login)
+		}
+		_, err = s.CheckCode(ctx, "h2", t0.Add(time.Hour))
+		want(t, "expired", err, portal.ErrNotFound)
+		next := portal.Credential{Password: "third", Secret: []byte("s2"), Step: 9, Recovery: []string{"r9"}}
+		want(t, "block", s.UpdateStaff(ctx, p.ID, p.Access, true), nil)
+		_, err = s.CheckCode(ctx, "h2", t0)
+		want(t, "blocked", err, portal.ErrNotFound)
+		_, err = s.UseReset(ctx, "h2", next, t0)
+		want(t, "blocked", err, portal.ErrNotFound)
+		want(t, "unblock", s.UpdateStaff(ctx, p.ID, p.Access, false), nil)
+		_, err = s.CheckCode(ctx, "h2", t0)
+		want(t, "blocking ended the link", err, portal.ErrNotFound)
+		want(t, "reset", s.CreateReset(ctx, p.ID, portal.Operator, "h3", t0.Add(time.Hour)), nil)
+		want(t, "change", s.ChangePassword(ctx, portal.Proof{StaffID: p.ID, Password: "new", Step: 7}, "newer", "one"), nil)
+		_, err = s.CheckCode(ctx, "h3", t0)
+		want(t, "a password change ended the link", err, portal.ErrNotFound)
+		want(t, "reset", s.CreateReset(ctx, p.ID, portal.Operator, "h2", t0.Add(time.Hour)), nil)
+		for range portal.MaxTries {
+			_, _ = s.TryLogin(ctx, "p", t0)
+		}
+		session("three")
+		got, err := s.UseReset(ctx, "h2", next, t0)
+		want(t, "use", err, nil)
+		if got.ID != p.ID || alive("three") {
+			t.Fatalf("%+v, session alive: %v", got, alive("three"))
+		}
+		_, err = s.UseReset(ctx, "h2", next, t0)
+		want(t, "twice", err, portal.ErrNotFound)
+		l, err := s.TryLogin(ctx, "p", t0)
+		want(t, "the lock is gone", err, nil)
+		if l.Password != "third" || l.Step != 9 || string(l.Secret) != "s2" || len(l.Recovery) != 1 {
+			t.Fatalf("%+v", l)
+		}
+		want(t, "open invite", s.CreateInvite(ctx, portal.Invite{Hash: "inv", Access: admin, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+		login, err = s.CheckCode(ctx, "inv", t0)
+		if err != nil || login != "" {
+			t.Fatalf("invite: %q %v", login, err)
+		}
+	})
+
+	t.Run("a link is only as good as its maker is now", func(t *testing.T) {
+		all := func(role string) portal.Access { return portal.Access{portal.AllGames: role} }
+		for name, tc := range map[string]struct {
+			change func(t *testing.T, s portal.Store, maker, target string)
+			invite bool // the invite must still work
+			reset  bool // the reset link must still work
+		}{
+			"nothing changed": {func(*testing.T, portal.Store, string, string) {}, true, true},
+			"the maker is blocked": {func(t *testing.T, s portal.Store, maker, _ string) {
+				want(t, "block", s.UpdateStaff(t.Context(), maker, all("custom-hr"), true), nil)
+			}, false, false},
+			"the maker has another role": {func(t *testing.T, s portal.Store, maker, _ string) {
+				want(t, "demote", s.UpdateStaff(t.Context(), maker, all(portal.RoleTechManager), false), nil)
+			}, false, false},
+			"the target was promoted": {func(t *testing.T, s portal.Store, _, target string) {
+				want(t, "promote", s.UpdateStaff(t.Context(), target, admin, false), nil)
+			}, true, false},
+			"the role got more": {func(t *testing.T, s portal.Store, _, _ string) {
+				want(t, "role", s.UpdateRole(t.Context(), portal.Role{ID: "custom-low", Name: "Low", Permissions: []portal.Permission{portal.PermView, portal.PermPublish}}), nil)
+			}, false, false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				s := open(t)
+				ctx := t.Context()
+				invite(t, s, "admin", admin)
+				want(t, "role", s.CreateRole(ctx, portal.Role{ID: "custom-hr", Name: "HR", Permissions: []portal.Permission{portal.PermView, portal.PermManageStaff}, CreatedAt: t0}), nil)
+				want(t, "role", s.CreateRole(ctx, portal.Role{ID: "custom-low", Name: "Low", Permissions: []portal.Permission{portal.PermView}, CreatedAt: t0}), nil)
+				maker := invite(t, s, "maker", all("custom-hr"))
+				target := local(t, s, "target", all("custom-low"))
+				want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: "inv", Access: all("custom-low"), CreatedBy: maker.ID, Expires: t0.Add(time.Hour)}), nil)
+				want(t, "reset", s.CreateReset(ctx, target.ID, maker.ID, "res", t0.Add(time.Hour)), nil)
+				tc.change(t, s, maker.ID, target.ID)
+				good := func(ok bool) error {
+					if ok {
+						return nil
+					}
+					return portal.ErrNotFound
+				}
+				_, err := s.CheckCode(ctx, "inv", t0)
+				want(t, "check the invite", err, good(tc.invite))
+				_, err = s.CheckCode(ctx, "res", t0)
+				want(t, "check the reset link", err, good(tc.reset))
+				_, err = s.Redeem(ctx, "inv", who("new"), nil, t0)
+				want(t, "redeem", err, good(tc.invite))
+				_, err = s.UseReset(ctx, "res", portal.Credential{Password: "x", Secret: []byte("s"), Recovery: []string{}}, t0)
+				want(t, "use the reset link", err, good(tc.reset))
+			})
+		}
+	})
+
+	t.Run("an email address nobody checked cannot be somebody else's", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		invite(t, s, "admin", admin)
+		ada := invite(t, s, "Ada@x.y", portal.Access{"g": portal.RoleViewer})
+		join := func(hash string) error {
+			want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: hash, Access: admin, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+			_, err := s.Redeem(ctx, hash, portal.Identity{Issuer: portal.LocalIssuer, Subject: ada.Login, Login: strings.ToLower(ada.Login)}, &portal.Credential{Recovery: []string{}, Secret: []byte{}}, t0)
+			return err
+		}
+		want(t, "taken", join("1"), portal.ErrExists)
+		want(t, "block the old account", s.UpdateStaff(ctx, ada.ID, ada.Access, true), nil)
+		want(t, "a studio that drops its provider", join("2"), nil)
+	})
+
+	t.Run("roles", func(t *testing.T) {
+		s := open(t)
+		ctx := t.Context()
+		invite(t, s, "admin", admin)
+		r := portal.Role{ID: "custom-1", Name: "Night", Permissions: []portal.Permission{portal.PermView}, CreatedAt: t0}
+		want(t, "create", s.CreateRole(ctx, r), nil)
+		want(t, "name taken", s.CreateRole(ctx, portal.Role{ID: "custom-2", Name: "NIGHT", Permissions: r.Permissions, CreatedAt: t0}), portal.ErrExists)
+		want(t, "create", s.CreateRole(ctx, portal.Role{ID: "custom-2", Name: "day", Permissions: r.Permissions, CreatedAt: t0}), nil)
+		r.Permissions = append(r.Permissions, portal.PermStop)
+		want(t, "update, keeping the name", s.UpdateRole(ctx, r), nil)
+		want(t, "rename to a taken name", s.UpdateRole(ctx, portal.Role{ID: "custom-1", Name: "Day", Permissions: r.Permissions}), portal.ErrExists)
+		want(t, "update a missing one", s.UpdateRole(ctx, portal.Role{ID: "nope", Name: "x", Permissions: r.Permissions}), portal.ErrNotFound)
+		all, err := s.Roles(ctx)
+		want(t, "list", err, nil)
+		if len(all) != 2 || all[0].Name != "day" || all[1].Name != "Night" || len(all[1].Permissions) != 2 || !all[1].CreatedAt.Equal(t0) {
+			t.Fatalf("%+v", all)
+		}
+		want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: "h", Access: portal.Access{"g": "custom-1"}, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), nil)
+		want(t, "an open invite has it", s.DeleteRole(ctx, "custom-1"), portal.ErrInUse)
+		p, err := s.Redeem(ctx, "h", who("p"), nil, t0)
+		want(t, "redeem", err, nil)
+		want(t, "a person has it", s.DeleteRole(ctx, "custom-1"), portal.ErrInUse)
+		want(t, "take it away", s.UpdateStaff(ctx, p.ID, portal.Access{}, false), nil)
+		want(t, "delete", s.DeleteRole(ctx, "custom-1"), nil)
+		want(t, "delete again", s.DeleteRole(ctx, "custom-1"), portal.ErrNotFound)
+		gone := portal.Access{"g": "custom-1"}
+		want(t, "give a role that is gone", s.UpdateStaff(ctx, p.ID, gone, false), portal.ErrNotFound)
+		want(t, "invite with a role that is gone", s.CreateInvite(ctx, portal.Invite{Hash: "h2", Access: gone, CreatedBy: portal.Operator, Expires: t0.Add(time.Hour)}), portal.ErrNotFound)
+	})
+
 	t.Run("log pages newest first", func(t *testing.T) {
 		s := open(t)
 		for i := range 5 {
@@ -299,7 +540,7 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		p := invite(t, s, "a", admin)
 		for h, at := range map[string]time.Time{"old": t0.Add(time.Minute), "new": t0.Add(time.Hour)} {
 			want(t, "session", s.CreateSession(ctx, portal.Session{Hash: h, StaffID: p.ID, Expires: at, LastSeen: t0}), nil)
-			want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: h, Access: admin, Expires: at}), nil)
+			want(t, "invite", s.CreateInvite(ctx, portal.Invite{Hash: h, Access: admin, CreatedBy: portal.Operator, Expires: at}), nil)
 		}
 		want(t, "prune", s.Prune(ctx, t0.Add(time.Minute)), nil)
 		// Asked at t0, so only the prune can have removed the old ones.
@@ -307,9 +548,9 @@ func Run(t *testing.T, open func(t *testing.T) portal.Store) {
 		want(t, "old session", err, portal.ErrNotFound)
 		_, err = s.UseSession(ctx, "new", time.Hour, t0)
 		want(t, "new session", err, nil)
-		_, err = s.Redeem(ctx, "old", who("b"), t0)
+		_, err = s.Redeem(ctx, "old", who("b"), nil, t0)
 		want(t, "old invite", err, portal.ErrNotFound)
-		_, err = s.Redeem(ctx, "new", who("b"), t0)
+		_, err = s.Redeem(ctx, "new", who("b"), nil, t0)
 		want(t, "new invite", err, nil)
 	})
 }

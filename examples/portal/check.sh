@@ -8,7 +8,7 @@ P=http://127.0.0.1:18090
 TMP=$(mktemp -d)
 dc() { docker compose -f compose.yml "$@"; }
 code=0
-trap 'code=$?; [ $code = 0 ] || dc logs --tail 30; dc --profile demo --profile check down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; exit $code' EXIT
+trap 'code=$?; [ $code = 0 ] || dc logs --tail 30; dc --profile demo --profile local --profile check down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; exit $code' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 expect() { case $1 in *"$2"*) echo "ok: $2" ;; *) fail "wanted $2 in: $1" ;; esac; }
 
@@ -29,9 +29,10 @@ api() {
 }
 
 echo "==> start the portal, the identity provider and two gateways"
-dc --profile demo up -d --build --quiet-pull
+dc --profile demo --profile local up -d --build --quiet-pull
 for _ in $(seq 60); do curl -sf $P/readyz >/dev/null && break; sleep 1; done
 curl -sf $P/readyz || fail "the portal is not ready"
+curl -sf http://127.0.0.1:18091/readyz || fail "the portal without an identity provider is not ready"
 for _ in $(seq 60); do PLAYED=$(dc logs player 2>&1); case $PLAYED in *played*) break ;; esac; sleep 1; done
 expect "$PLAYED" played
 
@@ -39,6 +40,9 @@ if [ "${1:-}" = browser ]; then
   echo "==> the same story by clicking, in a real browser"
   mkdir -p out
   dc run --rm browser
+  echo "==> the operator can make a reset link for an admin who is locked out"
+  expect "$(dc exec -T portal-local /portal --public-url=http://127.0.0.1:18091 --local-accounts --reset-link=max@example.com)" 'http://127.0.0.1:18091/#/reset/'
+  if dc logs portal-local 2>&1 | grep -E 'correct horse|green lamp|demo-setup-code|demo-only-portal-secret'; then fail "a secret is in the portal's log"; fi
   echo "PASS: portal pages (screenshots in examples/portal/out)"
   exit 0
 fi

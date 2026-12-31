@@ -14,7 +14,7 @@ replicaCount: 2
 #   postgres-url         the portal's own database
 #   portal-secret        at least 32 random bytes (openssl rand -base64 48). Keep a copy: it encrypts
 #                        the games' admin keys
-#   oidc-client-secret   not needed with oidc.publicClient
+#   oidc-client-secret   not needed with oidc.publicClient or without oidc.issuer
 #   setup-code           optional, at least 24 characters. The first person to open
 #                        PUBLIC_URL/login?invite=CODE becomes the admin. Remove it afterwards
 existingSecret: ""
@@ -22,6 +22,7 @@ existingSecret: ""
 # The address staff open. https, because the session cookie needs it.
 publicURL: ""
 
+# Set oidc, localAccounts, or both.
 oidc:
   issuer: ""
   clientId: ""
@@ -29,6 +30,10 @@ oidc:
   loginClaim: email
   scopes: "openid email"
   algs: "RS256,ES256"
+
+# Accounts with a password and an authenticator app, for a studio without an identity provider.
+# Give the ingress a rate limit per client address for /api/local/.
+localAccounts: false
 
 # Allow http:// gateway addresses, for gateways reached inside the cluster.
 allowHTTPGateways: false

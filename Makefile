@@ -70,6 +70,7 @@ helm-check:
 	$(HELM) template r $(HELM_CHART) -f $(HELM_CHART)/ci/all-values.yaml > /dev/null
 	$(HELM) lint --strict $(HELM_CHART)-portal -f $(HELM_CHART)-portal/ci/default-values.yaml
 	$(HELM) lint --strict $(HELM_CHART)-portal -f $(HELM_CHART)-portal/ci/all-values.yaml
+	$(HELM) lint --strict $(HELM_CHART)-portal -f $(HELM_CHART)-portal/ci/local-values.yaml
 
 # Check a values file against docs/guides/go-live-checklist.md: make golive-check VALUES=my-values.yaml
 golive-check:

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -15,6 +16,8 @@ var (
 	ErrNotFound  = errors.New("portal: not found")
 	ErrExists    = errors.New("portal: already exists")
 	ErrLastAdmin = errors.New("portal: the last admin cannot be removed")
+	ErrLocked    = errors.New("portal: too many wrong tries")
+	ErrInUse     = errors.New("portal: still in use")
 	ErrStale     = errors.New("portal: changed by somebody else meanwhile")
 )
 
@@ -29,7 +32,46 @@ type Staff struct {
 	Access    Access
 	Disabled  bool
 	CreatedAt time.Time
+	// Roles are the studio's own roles. The server fills them in for the person who asks. Stores
+	// leave them empty.
+	Roles Roles
 }
+
+// LocalIssuer is the Issuer of accounts with a password here. An identity provider's issuer is a
+// URL, so the two never meet. Their Subject and Login are the email address in lower case.
+const LocalIssuer = "local"
+
+// Local reports whether the person signs in with a password.
+func (s Staff) Local() bool { return s.Issuer == LocalIssuer }
+
+// Credential is what a local account signs in with.
+type Credential struct {
+	Password string   // from hashPassword
+	Secret   []byte   // of the authenticator app, sealed
+	Step     int64    // the last used time step: a code works once
+	Recovery []string // hashes of the recovery codes left
+}
+
+// Login is a local account while it signs in.
+type Login struct {
+	Staff
+	Credential
+}
+
+// Proof says what a sign-in used up. A store accepts it once, and only while the password is still
+// the one that was checked.
+type Proof struct {
+	StaffID  string
+	Password string // the stored hash that matched
+	Step     int64  // the authenticator code's time step, or 0 when Recovery is set
+	Recovery string // hash of a recovery code
+}
+
+// Wrong tries before a local account is locked, and for how long.
+const (
+	MaxTries = 5
+	LockTime = 15 * time.Minute
+)
 
 func (s Staff) isAdmin() bool { return !s.Disabled && s.Access[AllGames] == RoleAdmin }
 
@@ -37,7 +79,7 @@ func (s Staff) isAdmin() bool { return !s.Disabled && s.Access[AllGames] == Role
 type Invite struct {
 	Hash      string // Hash of the code in the link
 	Access    Access
-	CreatedBy string // staff id
+	CreatedBy string // staff id, or Operator
 	Expires   time.Time
 }
 
@@ -102,13 +144,14 @@ type LogEntry struct {
 // Store keeps the portal's state. Every implementation must pass portaltest.Run.
 type Store interface {
 	// Bootstrap creates the first admin. ErrExists once there is any staff, disabled or not.
-	Bootstrap(ctx context.Context, who Identity, now time.Time) (Staff, error)
-	// CreateInvite stores an invite.
+	// cred is set for a local account.
+	Bootstrap(ctx context.Context, who Identity, cred *Credential, now time.Time) (Staff, error)
+	// CreateInvite stores an invite. ErrNotFound when it gives a role that does not exist.
 	CreateInvite(ctx context.Context, inv Invite) error
 	// Redeem uses an invite up and creates the staff member, in one step. ErrNotFound for an
 	// unknown, used or expired invite. ErrExists when the person is staff already, and then the
 	// invite stays usable.
-	Redeem(ctx context.Context, hash string, who Identity, now time.Time) (Staff, error)
+	Redeem(ctx context.Context, hash string, who Identity, cred *Credential, now time.Time) (Staff, error)
 	// StaffByIdentity finds a person by issuer and subject and updates the display login.
 	StaffByIdentity(ctx context.Context, who Identity) (Staff, error)
 	// ListStaff returns everybody, oldest first.
@@ -116,6 +159,35 @@ type Store interface {
 	// UpdateStaff sets access and disabled. Disabling ends the person's sessions. ErrLastAdmin if
 	// no active admin for AllGames would remain, also when two calls race.
 	UpdateStaff(ctx context.Context, id string, access Access, disabled bool) error
+
+	// TryLogin finds a local account by email and counts one try before anything is checked, so
+	// parallel guesses cannot get around the limit. ErrLocked after MaxTries, for LockTime.
+	TryLogin(ctx context.Context, email string, now time.Time) (Login, error)
+	// FinishLogin uses the proof up, forgets the wrong tries and creates the session. ErrStale when
+	// the code was used already or the password has changed.
+	FinishLogin(ctx context.Context, p Proof, s Session) error
+	// ChangePassword uses the proof up, sets the new hash, ends every session but keep, and drops an
+	// open reset link.
+	ChangePassword(ctx context.Context, p Proof, password, keep string) error
+	// CreateReset stores the hash of a reset link and replaces an older one. ErrNotFound unless the
+	// person has a local account.
+	CreateReset(ctx context.Context, staffID, maker, hash string, expires time.Time) error
+	// CheckCode says whose reset link a hash is, or returns "" for an invite. ErrNotFound for
+	// anything unknown, used or expired, and when the maker may not give this any more (see
+	// Staff.MayStillGive; it goes for Redeem and UseReset too). It uses nothing up.
+	CheckCode(ctx context.Context, hash string, now time.Time) (login string, err error)
+	// UseReset uses a reset link up, replaces the credential, lifts a lock and ends every session.
+	// ErrNotFound also when the person is disabled.
+	UseReset(ctx context.Context, hash string, cred Credential, now time.Time) (Staff, error)
+
+	// Roles returns the studio's own roles, sorted by name.
+	Roles(ctx context.Context) ([]Role, error)
+	// CreateRole adds a role. ErrExists when the name is taken, whatever its case.
+	CreateRole(ctx context.Context, r Role) error
+	// UpdateRole changes the name and permissions, for everybody who has the role.
+	UpdateRole(ctx context.Context, r Role) error
+	// DeleteRole removes a role. ErrInUse while a person or an open invite has it.
+	DeleteRole(ctx context.Context, id string) error
 
 	CreateSession(ctx context.Context, s Session) error
 	// UseSession returns the staff member of a live session and marks it seen. ErrNotFound when it
@@ -150,7 +222,7 @@ type Store interface {
 	AppendLog(ctx context.Context, e LogEntry) error
 	// Log returns entries newest first, those with an ID below before when it is not 0.
 	Log(ctx context.Context, before int64, limit int) ([]LogEntry, error)
-	// Prune deletes expired sessions and invites.
+	// Prune deletes expired sessions, invites and reset links.
 	Prune(ctx context.Context, now time.Time) error
 }
 
@@ -162,6 +234,9 @@ type Memory struct {
 	sessions map[string]Session
 	games    map[string]Game
 	changes  []Change
+	creds    map[string]*memCredential // by staff id
+	resets   map[string]memReset       // by hash
+	roles    []Role
 	log      []LogEntry
 
 	publishing sync.Mutex // one for all games is enough for tests
@@ -169,7 +244,41 @@ type Memory struct {
 
 // NewMemory returns an empty Memory.
 func NewMemory() *Memory {
-	return &Memory{invites: map[string]Invite{}, sessions: map[string]Session{}, games: map[string]Game{}}
+	return &Memory{invites: map[string]Invite{}, sessions: map[string]Session{}, games: map[string]Game{},
+		creds: map[string]*memCredential{}, resets: map[string]memReset{}}
+}
+
+type memCredential struct {
+	Credential
+	tries  int
+	locked time.Time
+}
+
+type memReset struct {
+	staffID, maker string
+	expires        time.Time
+}
+
+func (m *Memory) ownRoles() Roles {
+	out := Roles{}
+	for _, r := range m.roles {
+		out[r.ID] = r.Permissions
+	}
+	return out
+}
+
+// mayStillGive looks at the maker of a link as they are now.
+func (m *Memory) mayStillGive(maker string, a Access) bool {
+	if maker == Operator {
+		return true
+	}
+	i := m.find(byID(maker))
+	if i < 0 {
+		return false
+	}
+	s := m.staff[i]
+	s.Roles = m.ownRoles()
+	return s.MayStillGive(a)
 }
 
 func cloneStaff(s Staff) Staff { s.Access = maps.Clone(s.Access); return s }
@@ -182,44 +291,50 @@ func same(who Identity) func(Staff) bool {
 
 func byID(id string) func(Staff) bool { return func(s Staff) bool { return s.ID == id } }
 
-func (m *Memory) add(who Identity, a Access, now time.Time) Staff {
+func (m *Memory) add(who Identity, a Access, cred *Credential, now time.Time) Staff {
 	s := Staff{ID: NewToken()[:16], Identity: who, Access: maps.Clone(a), CreatedAt: now}
 	m.staff = append(m.staff, s)
+	if cred != nil {
+		m.creds[s.ID] = &memCredential{Credential: *cred}
+	}
 	return cloneStaff(s)
 }
 
 // Bootstrap implements Store.
-func (m *Memory) Bootstrap(_ context.Context, who Identity, now time.Time) (Staff, error) {
+func (m *Memory) Bootstrap(_ context.Context, who Identity, cred *Credential, now time.Time) (Staff, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.staff) > 0 {
 		return Staff{}, ErrExists
 	}
-	return m.add(who, Access{AllGames: RoleAdmin}, now), nil
+	return m.add(who, Access{AllGames: RoleAdmin}, cred, now), nil
 }
 
 // CreateInvite implements Store.
 func (m *Memory) CreateInvite(_ context.Context, inv Invite) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.ownRoles().Knows(inv.Access) {
+		return ErrNotFound
+	}
 	inv.Access = maps.Clone(inv.Access)
 	m.invites[inv.Hash] = inv
 	return nil
 }
 
 // Redeem implements Store.
-func (m *Memory) Redeem(_ context.Context, hash string, who Identity, now time.Time) (Staff, error) {
+func (m *Memory) Redeem(_ context.Context, hash string, who Identity, cred *Credential, now time.Time) (Staff, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	inv, ok := m.invites[hash]
-	if !ok || !now.Before(inv.Expires) {
+	if !ok || !now.Before(inv.Expires) || !m.mayStillGive(inv.CreatedBy, inv.Access) {
 		return Staff{}, ErrNotFound
 	}
-	if m.find(same(who)) >= 0 {
+	if m.find(same(who)) >= 0 || (cred != nil && m.find(func(s Staff) bool { return !s.Disabled && strings.EqualFold(s.Login, who.Login) }) >= 0) {
 		return Staff{}, ErrExists
 	}
 	delete(m.invites, hash)
-	return m.add(who, inv.Access, now), nil
+	return m.add(who, inv.Access, cred, now), nil
 }
 
 // StaffByIdentity implements Store.
@@ -253,6 +368,9 @@ func (m *Memory) UpdateStaff(_ context.Context, id string, access Access, disabl
 	if i < 0 {
 		return ErrNotFound
 	}
+	if !m.ownRoles().Knows(access) {
+		return ErrNotFound
+	}
 	next := m.staff[i]
 	next.Access, next.Disabled = maps.Clone(access), disabled
 	others := slices.ContainsFunc(m.staff, func(s Staff) bool { return s.ID != id && s.isAdmin() })
@@ -261,8 +379,187 @@ func (m *Memory) UpdateStaff(_ context.Context, id string, access Access, disabl
 	}
 	m.staff[i] = next
 	if disabled {
-		maps.DeleteFunc(m.sessions, func(_ string, s Session) bool { return s.StaffID == id })
+		m.endSessions(id, "")
+		m.dropReset(id)
 	}
+	return nil
+}
+
+// TryLogin implements Store.
+func (m *Memory) TryLogin(_ context.Context, email string, now time.Time) (Login, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := m.find(same(Identity{Issuer: LocalIssuer, Subject: email}))
+	if i < 0 || m.creds[m.staff[i].ID] == nil {
+		return Login{}, ErrNotFound
+	}
+	c := m.creds[m.staff[i].ID]
+	if now.Before(c.locked) {
+		return Login{}, ErrLocked
+	}
+	if c.tries++; c.tries >= MaxTries {
+		c.tries, c.locked = 0, now.Add(LockTime)
+	}
+	return Login{Staff: cloneStaff(m.staff[i]), Credential: c.Credential}, nil
+}
+
+func (m *Memory) use(p Proof) error {
+	c := m.creds[p.StaffID]
+	if c == nil || c.Password != p.Password {
+		return ErrStale
+	}
+	if p.Recovery != "" {
+		i := slices.Index(c.Recovery, p.Recovery)
+		if i < 0 {
+			return ErrStale
+		}
+		c.Recovery = slices.Delete(slices.Clone(c.Recovery), i, i+1)
+	} else {
+		if p.Step <= c.Step {
+			return ErrStale
+		}
+		c.Step = p.Step
+	}
+	c.tries, c.locked = 0, time.Time{}
+	return nil
+}
+
+// FinishLogin implements Store.
+func (m *Memory) FinishLogin(_ context.Context, p Proof, s Session) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.use(p); err != nil {
+		return err
+	}
+	m.sessions[s.Hash] = s
+	return nil
+}
+
+func (m *Memory) endSessions(staffID, keep string) {
+	maps.DeleteFunc(m.sessions, func(h string, s Session) bool { return s.StaffID == staffID && h != keep })
+}
+
+func (m *Memory) dropReset(staffID string) {
+	maps.DeleteFunc(m.resets, func(_ string, r memReset) bool { return r.staffID == staffID })
+}
+
+// ChangePassword implements Store.
+func (m *Memory) ChangePassword(_ context.Context, p Proof, password, keep string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.use(p); err != nil {
+		return err
+	}
+	m.creds[p.StaffID].Password = password
+	m.endSessions(p.StaffID, keep)
+	m.dropReset(p.StaffID)
+	return nil
+}
+
+// CreateReset implements Store.
+func (m *Memory) CreateReset(_ context.Context, staffID, maker, hash string, expires time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.creds[staffID] == nil {
+		return ErrNotFound
+	}
+	m.dropReset(staffID)
+	m.resets[hash] = memReset{staffID, maker, expires}
+	return nil
+}
+
+// CheckCode implements Store.
+func (m *Memory) CheckCode(_ context.Context, hash string, now time.Time) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if inv, ok := m.invites[hash]; ok && now.Before(inv.Expires) && m.mayStillGive(inv.CreatedBy, inv.Access) {
+		return "", nil
+	}
+	if r, ok := m.resets[hash]; ok && now.Before(r.expires) {
+		if s := m.staff[m.find(byID(r.staffID))]; !s.Disabled && m.mayStillGive(r.maker, s.Access) {
+			return s.Login, nil
+		}
+	}
+	return "", ErrNotFound
+}
+
+// UseReset implements Store.
+func (m *Memory) UseReset(_ context.Context, hash string, cred Credential, now time.Time) (Staff, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.resets[hash]
+	if !ok || !now.Before(r.expires) {
+		return Staff{}, ErrNotFound
+	}
+	s := m.staff[m.find(byID(r.staffID))]
+	if s.Disabled || !m.mayStillGive(r.maker, s.Access) {
+		return Staff{}, ErrNotFound
+	}
+	delete(m.resets, hash)
+	m.creds[s.ID] = &memCredential{Credential: cred}
+	m.endSessions(s.ID, "")
+	return cloneStaff(s), nil
+}
+
+// Roles implements Store.
+func (m *Memory) Roles(context.Context) ([]Role, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := slices.Clone(m.roles)
+	slices.SortFunc(out, func(a, b Role) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out, nil
+}
+
+func (m *Memory) roleTaken(r Role) bool {
+	return slices.ContainsFunc(m.roles, func(o Role) bool { return o.ID != r.ID && strings.EqualFold(o.Name, r.Name) })
+}
+
+// CreateRole implements Store.
+func (m *Memory) CreateRole(_ context.Context, r Role) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.roleTaken(r) {
+		return ErrExists
+	}
+	m.roles = append(m.roles, r)
+	return nil
+}
+
+// UpdateRole implements Store.
+func (m *Memory) UpdateRole(_ context.Context, r Role) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.roles, func(o Role) bool { return o.ID == r.ID })
+	if i < 0 {
+		return ErrNotFound
+	}
+	if m.roleTaken(r) {
+		return ErrExists
+	}
+	m.roles[i].Name, m.roles[i].Permissions = r.Name, r.Permissions
+	return nil
+}
+
+// DeleteRole implements Store.
+func (m *Memory) DeleteRole(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.roles, func(o Role) bool { return o.ID == id })
+	if i < 0 {
+		return ErrNotFound
+	}
+	has := func(a Access) bool { return slices.Contains(slices.Collect(maps.Values(a)), id) }
+	for _, s := range m.staff {
+		if has(s.Access) {
+			return ErrInUse
+		}
+	}
+	for _, inv := range m.invites {
+		if has(inv.Access) {
+			return ErrInUse
+		}
+	}
+	m.roles = slices.Delete(m.roles, i, i+1)
 	return nil
 }
 
@@ -462,5 +759,6 @@ func (m *Memory) Prune(_ context.Context, now time.Time) error {
 	defer m.mu.Unlock()
 	maps.DeleteFunc(m.sessions, func(_ string, s Session) bool { return !now.Before(s.Expires) })
 	maps.DeleteFunc(m.invites, func(_ string, i Invite) bool { return !now.Before(i.Expires) })
+	maps.DeleteFunc(m.resets, func(_ string, r memReset) bool { return !now.Before(r.expires) })
 	return nil
 }

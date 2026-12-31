@@ -167,7 +167,7 @@ type changeView struct {
 // mayPublish is empty when who may publish c, or the reason they may not.
 func mayPublish(c Change, who Staff, g Game) string {
 	switch {
-	case !who.Access.Can(PermPublish, g.ID):
+	case !who.Can(PermPublish, g.ID):
 		return "forbidden"
 	case g.Approval && slices.Contains(c.Editors, who.ID):
 		return "second_person"
