@@ -400,16 +400,26 @@ func (s *Server) clientAddr(r *http.Request) string {
 	if h := s.cfg.ClientIPHeader; h != "" {
 		first, _, _ := strings.Cut(r.Header.Get(h), ",")
 		if a, err := netip.ParseAddr(strings.TrimSpace(first)); err == nil {
-			return a.Unmap().WithZone("").String()
+			return limitKey(a)
 		}
 	}
-	return clientIP(r)
-}
-
-func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
+		return limitKey(a)
 	}
 	return host
+}
+
+// limitKey is what stands for one client: an IPv4 address, or the /64 network of an IPv6 address. One
+// customer gets at least a whole /64, so single IPv6 addresses would give them a new budget each time.
+func limitKey(a netip.Addr) string {
+	a = a.Unmap().WithZone("")
+	if a.Is4() {
+		return a.String()
+	}
+	p, _ := a.Prefix(64) // cannot fail for an IPv6 address
+	return p.String()
 }

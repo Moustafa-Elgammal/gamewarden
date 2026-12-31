@@ -469,7 +469,9 @@ curl -s -o /dev/null -w '1st from .8: %{http_code}\n' -H 'X-Forwarded-For: 203.0
 ```
 
 **Set this flag only when a proxy you control overwrites the header.** If clients can send their
-own `X-Forwarded-For`, they can pick a fresh address for every request and walk around the limit.
+own `X-Forwarded-For`, they can pick a fresh address for every request and walk around the limit. The gateway takes the first
+value, so a proxy that only appends its own (in nginx `$proxy_add_x_forwarded_for`) is not enough. Set the
+header to the address of the connection (`$remote_addr`). An IPv6 address counts as its /64 network.
 Terminate TLS at the proxy too, and set `--public-url` to its HTTPS address.
 
 ## 10. Redis goes away: the gateway fails closed

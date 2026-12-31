@@ -253,12 +253,15 @@ func TestClientAddressHeader(t *testing.T) {
 		{"set and distinct", "X-Forwarded-For", map[string]string{"X-Forwarded-For": "203.0.113.1"}, map[string]string{"X-Forwarded-For": "203.0.113.2"}, false},
 		{"set and same", "X-Forwarded-For", map[string]string{"X-Forwarded-For": "203.0.113.1"}, map[string]string{"X-Forwarded-For": "203.0.113.1"}, true},
 		{"first of several values", "X-Forwarded-For", map[string]string{"X-Forwarded-For": "203.0.113.1, 10.0.0.1"}, map[string]string{"X-Forwarded-For": "203.0.113.1, 10.0.0.2"}, true},
+		{"addresses of one IPv6 network", "X-Real-IP", map[string]string{"X-Real-IP": "2001:db8:1:2::1"}, map[string]string{"X-Real-IP": "2001:db8:1:2:ffff:ffff:ffff:fffe"}, true},
+		{"two IPv6 networks", "X-Real-IP", map[string]string{"X-Real-IP": "2001:db8:1:2::1"}, map[string]string{"X-Real-IP": "2001:db8:1:3::1"}, false},
+		{"IPv4 written as IPv6", "X-Real-IP", map[string]string{"X-Real-IP": "203.0.113.1"}, map[string]string{"X-Real-IP": "::ffff:203.0.113.1"}, true},
+		{"two IPv4 written as IPv6", "X-Real-IP", map[string]string{"X-Real-IP": "::ffff:203.0.113.1"}, map[string]string{"X-Real-IP": "::ffff:203.0.113.2"}, false},
 		{"later values are ignored", "X-Forwarded-For", map[string]string{"X-Forwarded-For": "203.0.113.1, 10.0.0.1"}, map[string]string{"X-Forwarded-For": "203.0.113.2, 10.0.0.1"}, false},
 		{"missing falls back", "X-Real-IP", nil, nil, true},
 		{"garbage falls back", "X-Real-IP", map[string]string{"X-Real-IP": "not-an-ip"}, map[string]string{"X-Real-IP": "also garbage"}, true},
 		{"empty falls back", "X-Real-IP", map[string]string{"X-Real-IP": ""}, map[string]string{"X-Real-IP": " "}, true},
 		{"header with port is garbage", "X-Real-IP", map[string]string{"X-Real-IP": "203.0.113.1:80"}, map[string]string{"X-Real-IP": "203.0.113.2:80"}, true},
-		{"ipv6", "X-Real-IP", map[string]string{"X-Real-IP": "2001:db8::1"}, map[string]string{"X-Real-IP": "2001:db8::2"}, false},
 		{"ipv4 mapped ipv6 equals ipv4", "X-Real-IP", map[string]string{"X-Real-IP": "::ffff:203.0.113.1"}, map[string]string{"X-Real-IP": "203.0.113.1"}, true},
 	}
 	for _, tc := range tests {

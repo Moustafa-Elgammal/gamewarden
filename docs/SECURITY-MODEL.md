@@ -222,5 +222,6 @@ See [SECURITY.md](../SECURITY.md).
   Set it ONLY when the proxy overwrites that header on every request and clients cannot reach the
   gateway directly. Otherwise any client can choose its own address and evade the limits entirely.
   A missing or unparsable header falls back to the connection address.
+- An IPv6 address counts as its /64 network, because one customer has at least that many addresses.
 - CORS (`Access-Control-Allow-Origin: *`, no credentials) exists only on the discovery metadata,
   `/register` and `/token`. `/authorize`, `/v1/studio/*` and `/mcp` send no CORS headers.

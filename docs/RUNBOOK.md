@@ -60,7 +60,7 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--relay-ticket-ttl` | `60s` | relay ticket lifetime |
 | `--register-per-hour`, `--max-clients` | `10`, `10000` | OAuth client registration limits. The rate is per client address (shared through Redis with `--redis-addr`). The cap counts live clients in the auth store, so replicas on one Postgres share it |
 | `--client-grace` | `24h` | how long a new OAuth client counts against `--max-clients` without a grant. The hourly prune deletes older clients that have no active grant |
-| `--client-ip-header` | none | trusted proxy header with the client address. Set it only behind a proxy that overwrites it |
+| `--client-ip-header` | none | trusted proxy header with the client address. Set it only behind a proxy that overwrites it (nginx: `proxy_set_header X-Forwarded-For $remote_addr`, not `$proxy_add_x_forwarded_for`): the first value counts. IPv6 addresses count per /64 |
 
 Secrets are environment variables, never flags:
 
