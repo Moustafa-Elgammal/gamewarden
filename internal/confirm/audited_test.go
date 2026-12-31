@@ -41,6 +41,12 @@ func TestDecisionsAreRecorded(t *testing.T) {
 				}
 				return
 			}
+			for range 5 { // the same button again
+				if err := confirm.Decide(ctx, s, tc.who, id, tc.approve); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ev = log.Events()
 			if len(ev) != 1 || ev[0].Tool != tc.want || ev[0].Player != "alice" || ev[0].Tenant != tenant ||
 				ev[0].Tier != audit.PlayerTier || ev[0].Outcome != "ok" || ev[0].ArgsSHA == "" || ev[0].Time.IsZero() {
 				t.Fatalf("events = %+v", ev)

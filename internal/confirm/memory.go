@@ -124,12 +124,14 @@ func (m *Memory) Approve(_ context.Context, p core.Principal, id, decisionTrace 
 	switch c.State {
 	case StatePending:
 		c.State, c.DecisionTrace = StateApproved, decisionTrace
-		return *c, nil
+		return moved(*c), nil
 	case StateApproved:
 		return *c, nil
 	}
 	return Confirmation{}, ErrState
 }
+
+func moved(c Confirmation) Confirmation { c.Changed = true; return c }
 
 // Deny implements Store.
 func (m *Memory) Deny(_ context.Context, p core.Principal, id, decisionTrace string) (Confirmation, error) {
@@ -142,7 +144,7 @@ func (m *Memory) Deny(_ context.Context, p core.Principal, id, decisionTrace str
 	switch c.State {
 	case StatePending, StateApproved:
 		c.State, c.DecisionTrace = StateDenied, decisionTrace
-		return *c, nil
+		return moved(*c), nil
 	case StateDenied:
 		return *c, nil
 	}

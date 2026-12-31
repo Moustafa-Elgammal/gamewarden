@@ -181,7 +181,7 @@ func (h *handler) record(ctx context.Context, actor string, sw policy.Switch, on
 	}
 	target, _ := json.Marshal(sw)
 	sum := sha256.Sum256(target)
-	h.audit.Record(ctx, audit.Event{
+	audit.RecordDetached(ctx, h.audit, audit.Event{
 		Time: h.now().UTC(), Tenant: h.tenant, Player: actor, Tool: tool, Tier: AuditTierAdmin,
 		Outcome: "ok", ArgsSHA: hex.EncodeToString(sum[:]),
 	})

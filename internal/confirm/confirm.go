@@ -48,6 +48,9 @@ type Confirmation struct {
 	// them, so they never appear in JSON (DECISIONS.md, "Confirmation traces are linked").
 	AskTrace      string `json:"-"`
 	DecisionTrace string `json:"-"`
+	// Changed is set by Approve and Deny: this call moved the confirmation. It is false when the same
+	// decision was there already.
+	Changed bool `json:"-"`
 }
 
 // Status is what the gateway learns from Gate.
@@ -104,7 +107,8 @@ type Store interface {
 	// Settling something that is not claimed is a no-op.
 	Settle(ctx context.Context, id string, ok bool) error
 	// Approve moves a pending confirmation to approved. Only the owning player can.
-	// Approving an approved one is a no-op. On success it returns the confirmation.
+	// Approving an approved one is a no-op. On success it returns the confirmation, with Changed
+	// saying whether it moved.
 	// decisionTrace is the traceparent of the approving span, kept with the move ("" stores
 	// nothing); a no-op keeps the one already stored.
 	Approve(ctx context.Context, p core.Principal, id, decisionTrace string) (Confirmation, error)

@@ -262,7 +262,7 @@ func (h *handler) record(ctx context.Context, actor, action string, v Version) {
 	if h.audit == nil {
 		return
 	}
-	h.audit.Record(ctx, audit.Event{
+	audit.RecordDetached(ctx, h.audit, audit.Event{
 		Time: h.now().UTC(), Tenant: h.m.tenant, Player: actor, Tool: action, Tier: audit.AdminTier,
 		Outcome: "ok", ArgsSHA: v.SHA256,
 	})

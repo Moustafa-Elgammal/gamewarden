@@ -33,6 +33,6 @@ func (s *Server) record(ctx context.Context, what string, g Grant) {
 		return
 	}
 	sum := sha256.Sum256([]byte(g.Player + "\n" + g.ID))
-	s.cfg.Audit.Record(ctx, audit.Event{Time: s.cfg.Now().UTC(), Tenant: g.Tenant, Player: g.Player,
+	audit.RecordDetached(ctx, s.cfg.Audit, audit.Event{Time: s.cfg.Now().UTC(), Tenant: g.Tenant, Player: g.Player,
 		Tool: what, Tier: audit.PlayerTier, Outcome: "ok", ArgsSHA: hex.EncodeToString(sum[:])})
 }
