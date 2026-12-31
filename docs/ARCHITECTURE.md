@@ -101,7 +101,9 @@ for all games (`*`); managing staff and games needs the role for all games.
 
 The portal stores each game's gateway address and admin key, the key encrypted. The browser never
 gets a key: the portal checks the role, then signs the call to that game's gateway in the person's
-name. `examples/portal` runs it with two games. The web pages are not built yet.
+name. The pages are a React app in `web/portal`, built into the `portal` image and served by
+the same process. `examples/portal` runs it with two games, and `deploy/helm/gamewarden-portal` is its
+chart.
 
 ## Integration levels
 

@@ -31,3 +31,7 @@ site/audit/out/
 
 # dev TLS certificate exported from the https service (docs/guides/local-https.md)
 /gamewarden-dev.crt
+
+# portal web pages (web/portal): dependencies are installed in the image build
+web/portal/node_modules/
+/examples/portal/out/

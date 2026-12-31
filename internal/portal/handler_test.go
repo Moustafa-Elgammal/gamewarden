@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth/oidc"
@@ -53,7 +54,7 @@ func newRig(t *testing.T) *rig {
 	}
 	now := func() time.Time { return r.now }
 	r.h = portal.Handler(portal.Config{Store: r.store, SignIn: &fakeSignIn{}, Vault: v, Gateways: portal.NewGateways(v, now),
-		PublicURL: "https://portal.example", SetupCode: setupCode, AllowHTTPGateway: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now})
+		PublicURL: "https://portal.example", SetupCode: setupCode, Web: fstest.MapFS{"index.html": {Data: []byte("<p>page")}, "assets/a-1.js": {Data: []byte("1")}}, AllowHTTPGateway: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now})
 	return r
 }
 
@@ -327,5 +328,30 @@ func TestGatewayStatusAndKeys(t *testing.T) {
 func TestGatewayRouteExists(t *testing.T) {
 	if !strings.Contains(strings.Join(manifeststore.Routes, "\n"), "GET /v1/studio/manifest\n") {
 		t.Errorf("%q", manifeststore.Routes)
+	}
+}
+
+func TestPages(t *testing.T) {
+	r := newRig(t)
+	for _, tc := range []struct {
+		path  string
+		code  int
+		cache string
+	}{
+		{"/", 200, "no-store"},
+		{"/assets/a-1.js", 200, "public, max-age=31536000, immutable"},
+		{"/assets/gone.js", 404, "no-store"},
+		{"/assets/", 404, "no-store"},
+		{"/api/nothing", 404, "no-store"},
+	} {
+		w := httptest.NewRecorder()
+		r.h.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
+		// The file server drops Cache-Control on errors, which is as good as no-store here.
+		if got := w.Header().Get("Cache-Control"); w.Code != tc.code || (got != tc.cache && w.Code == 200) || strings.Contains(got, "immutable") != strings.Contains(tc.cache, "immutable") {
+			t.Errorf("%s: %d %q", tc.path, w.Code, got)
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
+			t.Errorf("%s: policy %q", tc.path, csp)
+		}
 	}
 }

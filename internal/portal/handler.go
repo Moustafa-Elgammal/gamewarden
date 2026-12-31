@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -42,6 +43,8 @@ type Config struct {
 	// PublicURL is the address people open. Invite links start with it, and cookies are Secure
 	// when it is https.
 	PublicURL string
+	// Web holds the built pages (index.html, assets/). Nil serves the API only.
+	Web fs.FS
 	// SetupCode makes the first person who signs in with it an admin. It stops working as soon as
 	// there is any staff. Empty turns it off.
 	SetupCode        string
@@ -78,11 +81,37 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("POST /api/invites", s.onPortal(PermManageStaff, s.createInvite))
 	mux.HandleFunc("GET /api/log", s.onPortal(PermLog, s.readLog))
 
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
+	if c.Web != nil {
+		mux.Handle("/", pages(c.Web))
+	}
+
 	// A browser says where a request comes from. One that another site started is refused, which
 	// together with the SameSite cookie stops cross-site request forgery.
 	csrf := http.NewCrossOriginProtection()
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusForbidden, "cross_origin") }))
 	return headers(csrf.Handler(mux))
+}
+
+// pages serves the built files. Names under assets/ contain a hash of the content, so browsers may
+// keep them.
+func pages(web fs.FS) http.Handler {
+	files := http.FileServerFS(web)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/assets/") && !strings.HasSuffix(r.URL.Path, "/") {
+			if _, err := fs.Stat(web, strings.TrimPrefix(r.URL.Path, "/")); err == nil {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+		} else if strings.HasSuffix(r.URL.Path, "/") && r.URL.Path != "/" {
+			http.NotFound(w, r) // no directory listings
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 func headers(next http.Handler) http.Handler {

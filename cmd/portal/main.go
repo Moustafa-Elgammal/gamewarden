@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -37,7 +38,7 @@ type options struct {
 	allowHTTPGateways                 bool
 	startupWait                       time.Duration
 	postgresURL, secret, clientSecret string
-	setupCode                         string
+	setupCode, webDir                 string
 }
 
 // problems lists everything wrong with the settings, so one start shows them all.
@@ -70,13 +71,14 @@ func main() {
 	insecureHTTP := flag.Bool("oidc-allow-insecure-http", false, "allow http for a loopback identity provider and callback; dev only")
 	allowHTTPGateways := flag.Bool("allow-http-gateways", false, "allow http addresses for gateways on a private network")
 	startupWait := flag.Duration("startup-wait", 30*time.Second, "how long to retry Postgres at startup")
+	webDir := flag.String("web-dir", "", "directory with the built web pages (web/portal/dist); the image sets it, empty serves the API only")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return
 	}
-	o := options{addr: *addr, publicURL: *publicURL, issuer: *issuer, clientID: *clientID, publicClient: *publicClient, loginClaim: *loginClaim, scopes: *scopes, algs: *algs, insecureHTTP: *insecureHTTP, allowHTTPGateways: *allowHTTPGateways, startupWait: *startupWait}
+	o := options{webDir: *webDir, addr: *addr, publicURL: *publicURL, issuer: *issuer, clientID: *clientID, publicClient: *publicClient, loginClaim: *loginClaim, scopes: *scopes, algs: *algs, insecureHTTP: *insecureHTTP, allowHTTPGateways: *allowHTTPGateways, startupWait: *startupWait}
 	o.postgresURL = os.Getenv("GAMEWARDEN_PORTAL_POSTGRES_URL")
 	o.secret = os.Getenv("GAMEWARDEN_PORTAL_SECRET")
 	o.clientSecret = os.Getenv("GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET")
@@ -123,8 +125,15 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 		}
 		_, _ = w.Write([]byte("ok\n"))
 	})
+	var web fs.FS
+	if o.webDir != "" {
+		web = os.DirFS(o.webDir)
+		if _, err := fs.Stat(web, "index.html"); err != nil {
+			return fmt.Errorf("--web-dir: %w", err)
+		}
+	}
 	mux.Handle("/", portal.Handler(portal.Config{Store: store, SignIn: flow, Vault: vault, Gateways: portal.NewGateways(vault, time.Now),
-		PublicURL: o.publicURL, SetupCode: o.setupCode, AllowHTTPGateway: o.allowHTTPGateways, Log: log}))
+		PublicURL: o.publicURL, SetupCode: o.setupCode, Web: web, AllowHTTPGateway: o.allowHTTPGateways, Log: log}))
 	srv := &http.Server{Addr: o.addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 40 * time.Second, IdleTimeout: 2 * time.Minute}
 

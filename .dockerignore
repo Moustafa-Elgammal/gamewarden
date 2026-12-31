@@ -10,3 +10,5 @@ bin
 .env.*
 site
 dist
+**/node_modules
+web/portal/dist

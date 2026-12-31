@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the portal demo end to end: two people sign in through a real identity provider and see
 # different things across two games on two real gateways. Needs Docker and curl. It starts its own
-# stack and removes it on exit.
+# stack and removes it on exit. "check.sh browser" clicks through the pages instead.
 set -euo pipefail
 cd "$(dirname "$0")"
 P=http://127.0.0.1:18090
@@ -32,6 +32,14 @@ echo "==> start the portal, the identity provider and two gateways"
 dc up -d --build --quiet-pull
 for _ in $(seq 60); do curl -sf $P/readyz >/dev/null && break; sleep 1; done
 curl -sf $P/readyz || fail "the portal is not ready"
+
+if [ "${1:-}" = browser ]; then
+  echo "==> the same story by clicking, in a real browser"
+  mkdir -p out
+  dc run --rm browser
+  echo "PASS: portal pages (screenshots in examples/portal/out)"
+  exit 0
+fi
 
 echo "==> a stranger gets nothing"
 expect "$(login lee $P/login)" 'error=no_access'

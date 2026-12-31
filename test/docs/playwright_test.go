@@ -14,6 +14,7 @@ var playwrightImage = regexp.MustCompile(`(?m)^\s*image:\s*mcr\.microsoft\.com/p
 func TestPlaywrightImageMatchesPackage(t *testing.T) {
 	tests := []struct{ name, compose, pkg string }{
 		{"site audit", "docker-compose.yml", "site/audit/package.json"},
+		{"portal pages", "examples/portal/compose.yml", "site/audit/package.json"},
 		{"unity webgl driver", "examples/unity-relay-client/E2E~/unity/webgl/compose.yml", "examples/unity-relay-client/E2E~/unity/webgl/driver/package.json"},
 	}
 	for _, tt := range tests {

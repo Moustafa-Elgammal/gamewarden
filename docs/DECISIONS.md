@@ -1065,3 +1065,20 @@ who a person is without trusting anything they can choose themselves.
   environment. A stolen database alone gives no key.
 
 **Compatibility.** A new service. Nothing changes in the gateway. No new Go dependency.
+
+## Portal pages: React, and nothing else in the browser
+
+**Problem.** The portal needs forms, dialogs and later a tool editor. Until now no npm package
+shipped to anybody.
+
+**Decision.** A React app in `web/portal`, written in TypeScript and built by Vite.
+
+- Shipped to staff browsers: `react`, `react-dom` and its `scheduler` (MIT), about 72 KB compressed.
+  Their notices are in the image as `/web/licenses.md`.
+- Only for the build: `vite`, `@vitejs/plugin-react`, `typescript` and the two React type packages.
+  They are pinned with a lock file and run only inside the image build.
+- No component kit, router or state library. The browser has dialogs and form checks of its own.
+- The policy header allows files from the portal only: no inline script, no other site.
+- The pages decide what to show, never what is allowed. The server checks every call.
+- `examples/portal/check.sh browser` clicks through every screen in Chromium and checks accessibility,
+  light and dark, on desktop and phone sizes. It reuses the site audit's Playwright and axe.

@@ -1,0 +1,11 @@
+apiVersion: v2
+name: gamewarden-portal
+description: Studio portal for gamewarden (staff sign-in, games, roles)
+type: application
+version: 0.1.0
+appVersion: "0.5.1"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/Moustafa-Elgammal/gamewarden
+sources:
+  - https://github.com/Moustafa-Elgammal/gamewarden
+keywords: [mcp, gateway, games, portal]

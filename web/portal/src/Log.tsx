@@ -1,0 +1,47 @@
+import { useState } from 'react';
+import { api, type Entry } from './api';
+import { Problem, useLoad } from './ui';
+
+const actions: Record<string, string> = {
+  sign_in: 'Signed in', 'staff.setup': 'Set up the portal', 'staff.join': 'Joined', 'staff.invite': 'Invited a person',
+  'staff.update': 'Changed a person', 'game.create': 'Added a game', 'game.update': 'Changed a game', 'game.delete': 'Removed a game',
+};
+const pageSize = 100;
+
+export function Log() {
+  const { data, error } = useLoad(() => api<{ entries: Entry[] }>('GET', '/log'));
+  const [older, setOlder] = useState<Entry[]>([]);
+  const [end, setEnd] = useState(false);
+  const [moreError, setMoreError] = useState('');
+  const all = [...(data?.entries ?? []), ...older];
+  const more = async () => {
+    try {
+      const { entries } = await api<{ entries: Entry[] }>('GET', `/log?before=${all.at(-1)?.id}`);
+      setOlder([...older, ...entries]);
+      setEnd(entries.length < pageSize);
+      setMoreError('');
+    } catch (e) {
+      setMoreError((e as Error).message);
+    }
+  };
+  return (
+    <>
+      <header className="title"><h1>Staff log</h1></header>
+      <Problem text={error} />
+      {data && (
+        <div className="scroll" tabIndex={0} role="region" aria-label="Staff actions">
+          <table>
+            <thead><tr><th scope="col">Time</th><th scope="col">Person</th><th scope="col">Action</th><th scope="col">Game</th><th scope="col">Details</th></tr></thead>
+            <tbody>
+              {all.map((e) => (
+                <tr key={e.id}><td className="nowrap">{new Date(e.time).toLocaleString()}</td><td>{e.login}</td><td>{actions[e.action] ?? e.action}</td><td>{e.game}</td><td className="detail">{e.detail}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Problem text={moreError} />
+      {data && data.entries.length === pageSize && !end && <button className="quiet" onClick={() => void more()}>Show older</button>}
+    </>
+  );
+}

@@ -16,7 +16,7 @@ services:
     volumes:
       - ./dex.yaml:/etc/dex/config.yaml:ro
     ports:
-      - "127.0.0.1:18090:8090"    # the portal
+      - "127.0.0.1:18090:18090"   # the portal
       - "127.0.0.1:15557:15557"   # Dex
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:15557/dex/healthz"]
@@ -27,7 +27,7 @@ services:
     build: { context: ../.., target: portal }
     network_mode: "service:dex"
     command:
-      - --addr=0.0.0.0:8090
+      - --addr=0.0.0.0:18090
       - --public-url=http://127.0.0.1:18090
       - --oidc-issuer=http://127.0.0.1:15557/dex
       - --oidc-client-id=portal
@@ -41,6 +41,17 @@ services:
     depends_on:
       dex: { condition: service_healthy }
       postgres: { condition: service_healthy }
+
+  # Clicks through the portal in a real browser (examples/portal/check.sh starts it).
+  browser:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    profiles: [check]
+    network_mode: "service:dex"
+    volumes:
+      - ../..:/repo:ro
+      - ./out:/out
+      - browser-deps:/deps
+    entrypoint: ["sh", "-c", "cp /repo/site/audit/package*.json /repo/examples/portal/browser.mjs /deps/ && cd /deps && npm ci --no-audit --no-fund --silent && exec node browser.mjs"]
 
   # One gateway per game, each with its own admin key.
   gateway-city: &gateway
@@ -84,3 +95,6 @@ configs:
     content: |
       CREATE DATABASE city;
       CREATE DATABASE arena;
+
+volumes:
+  browser-deps:

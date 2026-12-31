@@ -105,6 +105,7 @@ The studio portal. It has its own Postgres database.
 | `--public-url` | string | none | address staff open in the browser, https in production |
 | `--startup-wait` | duration | 30s | how long to retry Postgres at startup |
 | `--version` | bool | false | print the version and exit |
+| `--web-dir` | string | none | directory with the built web pages (web/portal/dist); the image sets it, empty serves the API only |
 
 Environment variables:
 

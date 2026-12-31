@@ -1,0 +1,102 @@
+{{- if not (hasPrefix "https://" (required "set publicURL to the https address staff open" .Values.publicURL)) }}
+{{- fail "publicURL must start with https://" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "portal.fullname" . }}
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "portal.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "portal.selectorLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: portal
+          image: "{{ required "set image.repository (the image is not published yet, see values.yaml)" .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          args:
+            - --addr=0.0.0.0:8090
+            - --public-url={{ .Values.publicURL }}
+            - --oidc-issuer={{ required "set oidc.issuer" .Values.oidc.issuer }}
+            - --oidc-client-id={{ required "set oidc.clientId" .Values.oidc.clientId }}
+            - --oidc-login-claim={{ .Values.oidc.loginClaim }}
+            - --oidc-scopes={{ .Values.oidc.scopes }}
+            - --oidc-algs={{ .Values.oidc.algs }}
+            {{- if .Values.oidc.publicClient }}
+            - --oidc-public-client
+            {{- end }}
+            {{- if .Values.allowHTTPGateways }}
+            - --allow-http-gateways
+            {{- end }}
+            {{- range .Values.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            {{- $secret := required "set existingSecret to a Secret with the keys listed in values.yaml" .Values.existingSecret }}
+            - name: GAMEWARDEN_PORTAL_POSTGRES_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $secret }}, key: postgres-url }
+            - name: GAMEWARDEN_PORTAL_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ $secret }}, key: portal-secret }
+            {{- if not .Values.oidc.publicClient }}
+            - name: GAMEWARDEN_PORTAL_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ $secret }}, key: oidc-client-secret }
+            {{- end }}
+            - name: GAMEWARDEN_PORTAL_SETUP_CODE
+              valueFrom:
+                secretKeyRef: { name: {{ $secret }}, key: setup-code, optional: true }
+          ports:
+            - { name: http, containerPort: 8090, protocol: TCP }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
