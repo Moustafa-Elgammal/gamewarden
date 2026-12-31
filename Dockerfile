@@ -55,7 +55,7 @@ USER nonroot
 ENTRYPOINT ["/gwbridge"]
 
 # ---- the portal's web pages ----
-FROM --platform=$BUILDPLATFORM node:22-slim AS portal-web
+FROM --platform=$BUILDPLATFORM node:26-slim AS portal-web
 WORKDIR /web
 COPY web/portal/package.json web/portal/package-lock.json ./
 RUN npm ci --no-audit --no-fund
