@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Game, type Status } from './api';
-import { Dialog, Field, Problem, useLoad } from './ui';
+import { Dialog, Field, link, Problem, useLoad } from './ui';
 
 const states: Record<Status['state'], [string, string]> = {
   ok: ['good', 'Connected'],
@@ -9,7 +9,7 @@ const states: Record<Status['state'], [string, string]> = {
   unexpected: ['bad', 'The address answers, but not like a gateway with manifest uploads on.'],
 };
 
-function Connection({ id }: { id: string }) {
+export function Connection({ id }: { id: string }) {
   const [status, setStatus] = useState<Status | string>();
   useEffect(() => {
     let live = true;
@@ -63,7 +63,7 @@ export function Games({ manage }: { manage: boolean }) {
       <ul className="cards">
         {data?.games.map((g) => (
           <li key={g.id}>
-            <h2>{g.name}</h2>
+            <h2><a href={link(g.id)}>{g.name}</a></h2>
             <p className="muted">{g.id}{g.url && <>, {g.url}</>}</p>
             <Connection key={round} id={g.id} />
             {manage && (

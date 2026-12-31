@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, ApiError, type Session } from './api';
+import { GamePage } from './Game';
 import { Games } from './Games';
 import { Log } from './Log';
 import { Staff } from './Staff';
@@ -42,8 +43,10 @@ function Portal({ me }: { me: Session }) {
     return () => removeEventListener('hashchange', go);
   }, []);
   const open = pages.filter((p) => !p.needs || me.permissions.includes(p.needs));
-  const page = open.find((p) => p.path === path) ?? pages[0];
-  useEffect(() => { document.title = `${page.name}, Studio portal`; }, [page]);
+  const [route = '', query = ''] = path.split('?', 2);
+  const [section, game, tab = ''] = route.split('/');
+  const page = open.find((p) => p.path === section) ?? pages[0];
+  useEffect(() => { if (!game) document.title = `${page.name}, Studio portal`; }, [page, game]);
   const signOut = () => api('POST', '/logout').then(() => location.assign('/'), (e: Error) => setError(e.message));
   return (
     <>
@@ -57,7 +60,8 @@ function Portal({ me }: { me: Session }) {
       </div>
       <main>
         {error && <p className="problem" role="alert">{error}</p>}
-        {page.path === 'games' && <Games manage={me.permissions.includes('games.manage')} />}
+        {page.path === 'games' && game && <GamePage key={game} id={game} tab={tab} query={query} />}
+        {page.path === 'games' && !game && <Games manage={me.permissions.includes('games.manage')} />}
         {page.path === 'staff' && <Staff />}
         {page.path === 'log' && <Log />}
       </main>

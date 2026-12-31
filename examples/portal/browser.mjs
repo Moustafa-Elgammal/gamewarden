@@ -12,9 +12,9 @@ async function person(name) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on('console', (m) => {
-    // The browser reports these two answers as errors, and both are meant: 401 when the start page
-    // asks who is signed in, and 409 for the taken id below.
-    if (m.type() === 'error' && !/status of (401|409)/.test(m.text())) problems.push(`${name}: console: ${m.text()}`);
+    // The browser reports these answers as errors, and all are meant: 401 when the start page asks
+    // who is signed in, 409 for the taken id below, 404 for the game without a relay.
+    if (m.type() === 'error' && !/status of (401|404|409)/.test(m.text())) problems.push(`${name}: console: ${m.text()}`);
   });
   page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
   return {
@@ -100,6 +100,43 @@ try {
   for (const name of ['Staff', 'Log']) if (await lee.page.getByRole('link', { name }).count()) problems.push(`lee sees ${name}`);
   if (await button(lee.page, 'Add game').count()) problems.push('lee can add games');
   await lee.check('games-team-lead');
+
+  // The team lead finds who used a tool today.
+  await lee.page.getByRole('link', { name: 'Tiny City' }).click();
+  await lee.page.getByText('Successful calls').waitFor();
+  await lee.page.locator('dd', { hasText: /^4$/ }).waitFor();
+  await lee.check('overview');
+  await lee.page.getByRole('link', { name: 'Tools', exact: true }).click();
+  const sell = lee.page.getByRole('row').filter({ hasText: 'sell_resource' });
+  await sell.getByText('300 quantity a day').waitFor();
+  await lee.check('tools');
+  await sell.getByRole('link').click();
+  await lee.page.getByRole('row').filter({ hasText: 'invalid_arguments' }).waitFor();
+  await lee.page.getByLabel('Result').selectOption('ok');
+  await button(lee.page, 'Show').click();
+  await lee.page.getByText('invalid_arguments').waitFor({ state: 'detached' });
+  const who = lee.page.getByRole('row').filter({ hasText: 'sell_resource' });
+  if ((await who.count()) !== 1 || !(await who.innerText()).includes('alice')) problems.push('the tool was used by alice, once');
+  await lee.check('activity');
+  const [csv] = await Promise.all([lee.page.waitForEvent('download'), lee.page.getByRole('link', { name: 'Export CSV' }).click()]);
+  if (csv.suggestedFilename() !== 'city-activity.csv') problems.push(`export is called ${csv.suggestedFilename()}`);
+  await lee.page.getByRole('link', { name: 'Players', exact: true }).click();
+  await lee.page.getByText('Helper of bob').waitFor();
+  await lee.page.locator('.names').getByText('alice').waitFor();
+  if (await lee.page.getByRole('button', { name: /Cut off/ }).count()) problems.push('lee can cut off agents');
+  await lee.check('players');
+
+  // The admin cuts an agent off. The other game has no relay and no players.
+  await ada.page.goto(P + '/#/games/city/players');
+  await button(ada.page, 'Cut off Helper of bob of bob').click();
+  await button(ada.page.getByRole('dialog'), 'Cut off').click();
+  await ada.page.getByRole('dialog').waitFor({ state: 'detached' });
+  await ada.page.getByRole('cell', { name: 'Helper of bob', exact: true }).waitFor({ state: 'detached' });
+  await ada.page.goto(P + '/#/games/arena/players');
+  await ada.page.getByText('does not use the relay').waitFor();
+  await ada.page.getByText('No player has linked an agent').waitFor();
+  await ada.check('players-empty');
+  await ada.page.goto(P + '/#/staff');
 
   await ada.page.reload();
   await ada.page.getByRole('row').filter({ hasText: 'lee@example.com' }).waitFor();

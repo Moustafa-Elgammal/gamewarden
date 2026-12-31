@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from './api';
 
-/** Loads data once and again on reload(). */
-export function useLoad<T>(load: () => Promise<T>) {
+/** Loads data once, again on reload(), and every so many seconds while the page is visible. */
+export function useLoad<T>(load: () => Promise<T>, every = 0) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState('');
   const fn = useRef(load);
@@ -15,7 +15,12 @@ export function useLoad<T>(load: () => Promise<T>) {
       setError((e as Error).message);
     }
   }, []);
-  useEffect(() => void reload(), [reload]);
+  useEffect(() => {
+    void reload();
+    if (!every) return;
+    const timer = setInterval(() => { if (!document.hidden) void reload(); }, every * 1000);
+    return () => clearInterval(timer);
+  }, [reload, every]);
   return { data, error, reload };
 }
 
@@ -67,3 +72,38 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; clo
     </dialog>
   );
 }
+
+const numeric = new Set(['Successful', 'Refused', 'Failed', 'Players']);
+
+/** A table that scrolls inside its own box when the screen is narrow. */
+export function Table({ label, head, children }: { label: string; head: string[]; children: ReactNode }) {
+  return (
+    <div className="scroll" tabIndex={0} role="region" aria-label={label}>
+      <table>
+        <thead><tr>{head.map((h) => <th key={h} scope="col" className={numeric.has(h) ? 'num' : undefined}>{h}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Select(p: { label: string; value: string; set: (v: string) => void; options: [string, string][] }) {
+  const id = useId();
+  return (
+    <div className="filter">
+      <label htmlFor={id}>{p.label}</label>
+      <select id={id} value={p.value} onChange={(e) => p.set(e.target.value)}>
+        {p.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/** The address of a screen: #/games/ID/TAB?filters */
+export function link(game: string, tab = '', query: Record<string, string> = {}) {
+  const q = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString();
+  return `#/games/${game}${tab && '/' + tab}${q && '?' + q}`;
+}
+
+export const when = (t: string) => new Date(t).toLocaleString();
+export const count = (n: number) => n.toLocaleString();

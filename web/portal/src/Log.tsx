@@ -5,6 +5,7 @@ import { Problem, useLoad } from './ui';
 const actions: Record<string, string> = {
   sign_in: 'Signed in', 'staff.setup': 'Set up the portal', 'staff.join': 'Joined', 'staff.invite': 'Invited a person',
   'staff.update': 'Changed a person', 'game.create': 'Added a game', 'game.update': 'Changed a game', 'game.delete': 'Removed a game',
+  'agent.revoke': 'Cut off an agent', 'activity.export': 'Exported activity',
 };
 const pageSize = 100;
 
