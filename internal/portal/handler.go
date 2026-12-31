@@ -120,7 +120,7 @@ func Handler(c Config) http.Handler {
 	// together with the SameSite cookie stops cross-site request forgery.
 	csrf := http.NewCrossOriginProtection()
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusForbidden, "cross_origin") }))
-	return headers(csrf.Handler(mux))
+	return headers(s.secure, csrf.Handler(mux))
 }
 
 // pages serves the built files. Names under assets/ contain a hash of the content, so browsers may
@@ -144,12 +144,18 @@ func pages(web fs.FS) http.Handler {
 	})
 }
 
-func headers(next http.Handler) http.Handler {
+func headers(secure bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()")
+		if secure {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		h.Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
@@ -515,6 +521,12 @@ func (s *server) updateGame(w http.ResponseWriter, r *http.Request, who Staff) {
 	g, err := s.Store.Game(r.Context(), id)
 	if err != nil {
 		s.storeErr(w, err)
+		return
+	}
+	// A signature does not name the host, so requests signed with this key and sent to another
+	// address could be passed on to the real gateway. Whoever moves a game must know its key.
+	if in.URL != g.URL && in.AdminKey == "" {
+		invalid(w, "admin_key: enter it again to change the address")
 		return
 	}
 	g.Name, g.URL, g.KeyID = in.Name, in.URL, in.KeyID

@@ -50,10 +50,10 @@ services:
     build: { context: ../.., target: portal }
     profiles: [local]
     ports:
-      - "127.0.0.1:18091:18091"
+      - "127.0.0.1:${PORTAL_LOCAL_PORT:-18091}:18091"
     command:
       - --addr=0.0.0.0:18091
-      - --public-url=http://127.0.0.1:18091
+      - --public-url=http://127.0.0.1:${PORTAL_LOCAL_PORT:-18091}
       - --local-accounts
       - --allow-http-gateways
     environment:
@@ -118,6 +118,15 @@ services:
     depends_on:
       gateway-city: { condition: service_started }
       city-backend: { condition: service_started }
+
+  # Load on the portal without an identity provider (scripts/portal-load.sh).
+  load:
+    build: { context: ../.., target: build }
+    profiles: [check]
+    entrypoint: ["go", "run", "./test/portalload"]
+    environment:
+      GAMEWARDEN_PORTAL_POSTGRES_URL: postgres://demo:demo@postgres:5432/portal_local?sslmode=disable
+      GAMEWARDEN_PORTAL_SECRET: demo-only-portal-secret-abcdef0123456789
 
   postgres:
     image: postgres:17-alpine

@@ -34,13 +34,15 @@ The `release` workflow runs on a tag matching `v*`.
      (syft), and signs `checksums.txt` keyless with cosign (one bundle,
      `checksums.txt.sigstore.json`). It creates the GitHub release with the git log as notes.
    - A build provenance attestation is created for the files listed in `checksums.txt`.
-   - Multi-arch (linux/amd64 and linux/arm64) images are built from the `gateway` and `bridge`
-     Dockerfile targets and pushed to `ghcr.io/moustafa-elgammal/gamewarden` and
-     `ghcr.io/moustafa-elgammal/gamewarden-bridge`, tagged with the version (without the `v`) and
+   - Multi-arch (linux/amd64 and linux/arm64) images are built from the `gateway`, `bridge` and
+     `portal` Dockerfile targets and pushed to `ghcr.io/moustafa-elgammal/gamewarden`,
+     `ghcr.io/moustafa-elgammal/gamewarden-bridge` and
+     `ghcr.io/moustafa-elgammal/gamewarden-portal`, tagged with the version (without the `v`) and
      `latest` (not for pre-releases).
    - Each image is signed by digest with cosign (keyless), gets a provenance attestation pushed to
-     the registry, and an SPDX SBOM attached to the release as `gamewarden-image.spdx.json` and
-     `gamewarden-bridge-image.spdx.json`.
+     the registry, and an SPDX SBOM attached to the release as `gamewarden-image.spdx.json`,
+     `gamewarden-bridge-image.spdx.json` and `gamewarden-portal-image.spdx.json`. The portal comes as
+     an image only, because it needs its web pages next to the binary.
 
 Only this job has write permissions. Third party actions are pinned by commit SHA.
 
@@ -77,10 +79,10 @@ cosign verify ghcr.io/moustafa-elgammal/gamewarden:0.1.0 \
 gh attestation verify oci://ghcr.io/moustafa-elgammal/gamewarden:0.1.0 --repo Moustafa-Elgammal/gamewarden
 ```
 
-The same commands work for `gamewarden-bridge`. For production, pin an image by digest
+The same commands work for `gamewarden-bridge` and `gamewarden-portal`. For production, pin an image by digest
 (`ghcr.io/moustafa-elgammal/gamewarden@sha256:...`).
 
 **SBOMs.** Each archive has a `<archive>.spdx.json` file on the release page, and each image has
-`gamewarden-image.spdx.json` or `gamewarden-bridge-image.spdx.json`. They are plain SPDX JSON.
+`gamewarden-image.spdx.json`, `gamewarden-bridge-image.spdx.json` or `gamewarden-portal-image.spdx.json`. They are plain SPDX JSON.
 
 **Version.** `gateway --version`, `gwctl version` and `gwbridge --version` print the release.

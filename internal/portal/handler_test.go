@@ -305,7 +305,8 @@ func TestGatewayStatusAndKeys(t *testing.T) {
 		t.Errorf("gone %q", got)
 	}
 	// An update without a key keeps it. A redirect is not followed.
-	r.do(admin, "PUT", "/api/games/city", `{"name":"City","url":"`+gw.URL+`/moved","key_id":"admin-1"}`, 200)
+	r.do(admin, "PUT", "/api/games/city", `{"name":"City","url":"`+gw.URL+`/moved","key_id":"admin-1"}`, 400) // the key could be used through another host
+	r.do(admin, "PUT", "/api/games/city", `{"name":"City","url":"`+gw.URL+`/moved","key_id":"admin-1","admin_key":"key-of-city"}`, 200)
 	if got := state("city"); got != "unexpected" {
 		t.Errorf("redirecting gateway %q", got)
 	}

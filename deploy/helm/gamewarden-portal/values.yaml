@@ -2,8 +2,9 @@
 # load balancer) and set networkPolicy.ingressFrom.
 
 image:
-  # Not published yet. Build it with: docker build --target portal -t REGISTRY/gamewarden-portal:TAG .
-  repository: ""
+  # Published with every release after 0.5.1. To build your own:
+  # docker build --target portal -t REGISTRY/gamewarden-portal:TAG .
+  repository: ghcr.io/moustafa-elgammal/gamewarden-portal
   tag: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []

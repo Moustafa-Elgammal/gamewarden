@@ -274,6 +274,86 @@ endpoints and the studio API, and the manifest upload keeps its own 1 MiB. An ov
 `413 {"error":"too_large"}` before any handler reads it. The server also closes keep-alive
 connections after 120 seconds idle.
 
+## Studio portal
+
+The portal (`cmd/portal`) is a separate service with its own Postgres database. The gateways do not need
+it: when it is down, players notice nothing and only staff lose their pages.
+[Tutorial 13](tutorials/13-run-the-studio-portal.md) shows it with a demo, and
+[the flags](reference/flags.md) are listed with the gateway's.
+
+### Install the portal
+
+It holds the admin key of every game. Put it on a private network, behind TLS, with a rate limit per client
+address on the proxy for `/api/local/`.
+
+```bash
+kubectl create secret generic gamewarden-portal \
+  --from-literal=postgres-url='postgres://user:pass@host:5432/portal?sslmode=require' \
+  --from-literal=portal-secret="$(openssl rand -base64 48)" \
+  --from-literal=oidc-client-secret='from your identity provider' \
+  --from-literal=setup-code="$(openssl rand -hex 24)"
+helm install portal deploy/helm/gamewarden-portal \
+  --set existingSecret=gamewarden-portal \
+  --set publicURL=https://portal.internal.example.com \
+  --set oidc.issuer=https://login.example.com --set oidc.clientId=gamewarden-portal
+```
+
+Register `https://portal.internal.example.com/login/callback` as the redirect address at the identity
+provider. Without one, set `localAccounts=true` and leave out `oidc` and its secret. Also set
+`networkPolicy.ingressFrom`: while it is empty, every pod in the cluster can reach the portal.
+
+The first admin opens `https://portal.internal.example.com/login?invite=SETUP_CODE`. Then remove
+`setup-code` from the Secret and restart. Each game needs its gateway's address and an admin key, which the
+gateway gets from `GAMEWARDEN_ADMIN_SECRET` or `--admin-keys-file`. Give the portal a key id of its own, so
+that you can replace its key alone.
+
+### Back up the portal
+
+Back up its database **and** `portal-secret`, in different places. The database alone gives nobody the
+admin keys. The secret cannot be replaced in place: with another one, sign-ins and staff stay, but every
+game's admin key must be entered again, and everybody with a password needs a reset link.
+
+### People who leave
+
+- Block the person under **Staff**. They are signed out at once, and their open links stop working.
+- Removing the account at the identity provider is not enough on its own. An open session goes on for up
+  to 12 hours, or an hour without use.
+
+### Portal symptoms
+
+| Symptom | Likely cause | Action |
+|---|---|---|
+| It does not start: `configuration:` | A setting is missing or wrong | The log lists every problem at once |
+| `/readyz` answers 503 | Postgres is not reachable | Check the database. The portal recovers by itself |
+| "Gateway refuses the admin key" on a game | The gateway's admin key was rotated | **Games**, **Edit**, enter the current key |
+| "Gateway does not answer" | Address, network policy, or the gateway is down | Check from the portal's network. Agents are not affected by the portal's view |
+| "not like a gateway with manifest uploads on" | The address is another service, or the gateway has no admin key | Check the address, and set the gateway's admin key |
+| "Another version went live meanwhile" on publishing | Somebody published or rolled back after the draft was compared | Compare again, then publish |
+| Everybody sees "The portal cannot reach its database" | Postgres is down or full | As above. Use the signed API below in an incident |
+| "Too many people are signing in at once" | A flood of password sign-ins | Rate limit the address at the proxy. People who are signed in are not affected |
+| The only admin is locked out or lost their phone | | `kubectl exec deploy/portal-gamewarden-portal -- /portal --public-url=... --local-accounts --reset-link=EMAIL` |
+| `the authenticator secret does not open` in the log | `portal-secret` was changed | Put the old secret back, or make reset links |
+
+**The portal is down and a tool must stop now.** Call the gateway directly, see
+[kill switches](#kill-switches-and-revoking-access).
+
+**What did staff do?** The **Log** page, or the process log: every action is a line `staff action` with the
+person's id. The gateway's audit names the person too, because the portal signs in their name.
+
+### Portal load
+
+`scripts/portal-load.sh` runs 50 people who read the pages at 100 requests a second, and then again while 20
+clients flood the password sign-in. One portal, one gateway and Postgres in Docker Compose on a laptop with 8
+processors:
+
+| | Slowest page, p95 | Portal memory | Failed |
+|---|---|---|---|
+| Reading | 6 ms | 16 MiB | 0 of 2,500 |
+| Reading during the flood, 27 sign-ins a second | 5 ms | 16 MiB | 0 of 2,500 |
+
+The flood takes half of the processors and no more. A studio's staff need far less than this: a page asks for
+news every 30 seconds.
+
 ## Symptoms and actions
 
 | Symptom or alert | Likely cause | Do this |
