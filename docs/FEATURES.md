@@ -29,6 +29,10 @@ What is built today and where it lives in the code. The roadmap is in [ROADMAP.m
 | OAuth client cap over live clients, shared through the auth store, with a grace period and pruning (`--max-clients`, `--client-grace`) | `internal/auth`, `internal/auth/pgstore` |
 | OIDC back-channel logout: a logout token from the identity provider revokes the agents the player linked through sign-in (`--oidc-backchannel-logout`) | `internal/auth`, `internal/auth/oidc` |
 | Distributed tracing with OpenTelemetry (off by default, `--otel`): a span per pipeline stage, the signed backend call and relay calls, linked confirmations, no arguments or secrets in spans, untrusted `traceparent` by default (`--otel-trust-traceparent`) | `internal/tracing`, `internal/gateway`, `internal/confirm` |
+| Studio portal: a website for staff with sign-in through OpenID Connect or local accounts with an authenticator app, a role for each game, own roles, monitoring, stops, drafts, publishing and rollback, optional second person, staff log ([tutorial 13](tutorials/13-run-the-studio-portal.md)) | `cmd/portal`, `internal/portal`, `web/portal` |
+| Staff endpoints, signed with the admin key: linked agents of any player, active players, connected game clients, calls per tool, any manifest version, and a check without publishing | `internal/adminapi`, `internal/manifeststore` |
+| Redis with a password, an ACL user and TLS (`--redis-username`, `--redis-tls`, `--redis-tls-ca-file`) | `cmd/gateway` |
+| Go-live check of your Helm values (`make golive-check`) | `deploy/helm`, [checklist](guides/go-live-checklist.md) |
 | Relay browser origins for Unity WebGL (`--relay-allowed-origins`) | `internal/relay` |
 | Stdio bridge for desktop MCP clients | `cmd/gwbridge`, `internal/bridge` |
 

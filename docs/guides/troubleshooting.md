@@ -349,6 +349,11 @@ from the agent. With several replicas, every replica must have the same `GAMEWAR
 - **Fix:** list the game's origins, for example `--relay-allowed-origins=https://play.example.com`.
   A wildcard that matches almost every page (`*`, `*.*`) is refused at startup.
 
+## The studio portal
+
+The portal says in plain words what is wrong, for example that a gateway refuses its admin key. Each message, with
+its cause and what to do, is in the [runbook](../RUNBOOK.md#portal-symptoms).
+
 ## Still stuck
 
 The [runbook](../RUNBOOK.md) has a symptom table for operators, and the [FAQ](faq.md) answers common questions. Report bugs on the project's GitHub issues page.

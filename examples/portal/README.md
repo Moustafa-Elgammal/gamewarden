@@ -44,6 +44,11 @@ docker compose -f examples/portal/compose.yml exec portal-local /portal \
   --public-url=http://127.0.0.1:18091 --local-accounts --reset-link=you@example.com
 ```
 
+## Pictures and videos for the docs
+
+`examples/portal/media.sh` clicks through the demo and records everything in `docs/images/portal`, in about four
+minutes. Run it when the pages change, look at the result, and commit it.
+
 ## Check
 
 `examples/portal/check.sh` runs the same story through the API, and `check.sh browser` by clicking.

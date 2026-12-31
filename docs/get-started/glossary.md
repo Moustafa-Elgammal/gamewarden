@@ -54,6 +54,13 @@ See the [protocol](../PROTOCOL.md).
 **Kill switch.** A switch that turns off one tool, one player or the whole game at once, without a
 restart. See the [runbook](../RUNBOOK.md).
 
+**Studio portal.** A website for the studio's staff: monitoring, stopping, and changing tools, with a role for
+each person and game. It is a service of its own that calls the gateway with the admin key. See
+[tutorial 13](../tutorials/13-run-the-studio-portal.md).
+
+**Draft and version.** In the portal, a draft is a change that agents do not see yet. Publishing it makes a
+version, and every version is kept so that you can roll back.
+
 **Relay.** For games whose logic runs in the client (a Unity game, for example), the game opens a
 WebSocket to the gateway and the gateway sends each call down it. A tool uses it with
 `"backend": "relay"`. See the [protocol](../PROTOCOL.md).

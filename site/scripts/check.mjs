@@ -45,7 +45,7 @@ async function* walk(dir) {
     else yield p;
   }
 }
-const attr = /\b(?:href|src)="(\/[^"]*)"/g;
+const attr = /\b(?:href|src|poster)="(\/[^"]*)"/g;
 let pages = 0;
 const outside = new Set();
 const missing = new Set();

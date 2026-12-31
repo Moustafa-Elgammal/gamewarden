@@ -1,0 +1,17 @@
+# Gives the portal an admin key of its own on the city gateway (tutorial 17). Use it next to compose.yml:
+#   docker compose -f examples/portal/compose.yml -f examples/portal/own-key.yml up -d gateway-city
+# The gateway then takes the keys in .tutorial-keys/admin-keys.json, next to the one in
+# GAMEWARDEN_ADMIN_SECRET.
+services:
+  gateway-city:
+    user: "${KEYS_UID:-1000}:${KEYS_GID:-1000}"   # so that it can read your file
+    command:
+      - --manifest=/etc/gamewarden/manifest.yaml
+      - --backend-url=http://city-backend:9090
+      - --backend-allow-private
+      - --addr=0.0.0.0:8080
+      - --public-url=http://gateway-city:8080
+      - --tenant=city
+      - --admin-keys-file=/keys/admin-keys.json
+    volumes:
+      - ../../.tutorial-keys:/keys:ro

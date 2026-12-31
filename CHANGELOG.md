@@ -25,6 +25,14 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   and calls per tool (`/v1/studio/admin/*`). Also `GET /v1/studio/manifest/versions/{id}` to read any
   version and `POST /v1/studio/manifest/validate` to check a manifest without publishing it. Stores
   outside this repository need the new methods of `auth.Store`, `audit.Store` and `relay.Bus`.
+- Four more tutorials for the studio portal, with pictures and short videos:
+  [handle an incident](docs/tutorials/14-handle-an-incident-in-the-portal.md),
+  [change tools](docs/tutorials/15-change-tools-in-the-portal.md),
+  [give staff the right access](docs/tutorials/16-give-staff-the-right-access.md) and
+  [connect the portal to your studio](docs/tutorials/17-connect-the-portal-to-your-studio.md).
+  `examples/portal/media.sh` records the pictures and videos again when the pages change.
+- A new design for the project site: a home page that starts with your job, tutorials grouped by what you want
+  to do, pictures in your theme, and a page of its own for [performance](https://elgx.me/gamewarden/project/performance/).
 - Redis with a password and TLS: `GAMEWARDEN_REDIS_PASSWORD`, `--redis-username`, `--redis-tls` and
   `--redis-tls-ca-file`, and in the Helm chart `redis-password` in the Secret and
   `config.redisUsername`, `config.redisTLS` and `config.redisCASecret`. Off by default, so nothing

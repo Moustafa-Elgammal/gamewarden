@@ -61,7 +61,8 @@ uploading a manifest without it.
 
 ### Is there a panic button?
 
-Yes. The kill switch endpoints (`PUT /v1/studio/switches`, signed with the admin key) turn a tool,
+Yes. In the [studio portal](../tutorials/14-handle-an-incident-in-the-portal.md) it is the button **Stop**.
+Without the portal, the kill switch endpoints (`PUT /v1/studio/switches`, signed with the admin key) turn a tool,
 a player or the whole game off, and the next call on every replica is refused with `switched_off`.
 Turn it back on the same way. See [PROTOCOL.md](../PROTOCOL.md#studio-kill-switch-endpoints) and
 [tutorial 6](../tutorials/06-go-live.md). Uploading or rolling back a manifest, or revoking grants,
@@ -171,3 +172,25 @@ Privately, see [SECURITY.md](../../SECURITY.md). Do not open a public issue.
 
 Read [CONTRIBUTING.md](../../CONTRIBUTING.md). Add tests for behavior changes and
 put compatibility changes in `docs/DECISIONS.md` first.
+
+## Studio portal
+
+### Do we need the portal?
+
+No. The gateway does not depend on it. Without it, your staff use the signed admin endpoints, `gwctl` and
+your own tools. With it, they need only a browser. When the portal is down, players notice nothing.
+
+### Can one portal manage several games?
+
+Yes. Each game has its own gateway and its own admin key, and each person has a role for each game. See
+[give staff the right access](../tutorials/16-give-staff-the-right-access.md).
+
+### Do we need an identity provider?
+
+No. The portal can keep accounts with a password and an authenticator app. If you have a provider that supports
+OpenID Connect, use it: people who leave the studio then lose their sign-in in one place. See
+[connect the portal to your studio](../tutorials/17-connect-the-portal-to-your-studio.md).
+
+### Which release has the portal?
+
+The first release after 0.5.1. Until then, build it from the main branch, as the tutorials do.

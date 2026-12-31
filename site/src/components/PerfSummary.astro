@@ -1,0 +1,14 @@
+---
+// Four numbers for the home page, from the same data as the performance page.
+import soak from '../data/soak.json';
+import cost from '../data/overhead.json';
+const n = (v: number) => v.toLocaleString('en-US');
+const worst = Math.max(...[cost.paced.read, cost.paced.action].map((t) => t.added_ms.p50));
+---
+
+<dl class="gw-numbers not-content">
+  <div><dt>added to a typical call</dt><dd>{worst.toFixed(1)} ms</dd></div>
+  <div><dt>99 of 100 calls finish within</dt><dd>{soak.latency_ms.p99.toFixed(1)} ms</dd></div>
+  <div><dt>failed in a one hour test</dt><dd>{n(soak.errors)} <small>of {n(soak.calls)}</small></dd></div>
+  <div><dt>gateway memory after that hour</dt><dd>{Math.round(soak.series.gateway_mib.at(-1)! * 10) / 10} MiB</dd></div>
+</dl>

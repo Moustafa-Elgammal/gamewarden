@@ -32,6 +32,20 @@ runs in the client can use a WebSocket relay instead.
   signed with an admin key.
 - **The audit log keeps no arguments.** It stores a hash, so a log leak is not a data leak.
 
+## A portal for your staff
+
+The studio portal shows what agents do in each game. Staff stop a tool, change a limit, publish and roll back
+in the browser, with a role for each person and game. It is a separate service, and optional. It ships with
+the release after 0.5.1, and is on the main branch today.
+
+[![The Tools page of the studio portal: four tools with their state, risk, limits, and calls in the last hour](docs/images/portal/tools.webp)](docs/tutorials/13-run-the-studio-portal.md)
+
+Start with [run the studio portal](docs/tutorials/13-run-the-studio-portal.md), then
+[handle an incident](docs/tutorials/14-handle-an-incident-in-the-portal.md),
+[change tools](docs/tutorials/15-change-tools-in-the-portal.md),
+[give staff the right access](docs/tutorials/16-give-staff-the-right-access.md) and
+[connect it to your studio](docs/tutorials/17-connect-the-portal-to-your-studio.md).
+
 ## Two modes for players
 
 - **Coach**: read-only. State, prices, advice.
@@ -94,7 +108,7 @@ Run the tests: `docker compose run --rm dev make test`. To connect Claude Deskto
 
 Version `0.5` (before 1.0; latest release `v0.5.1`, see the [CHANGELOG](CHANGELOG.md) and the [road to 1.0](docs/ROADMAP.md#road-to-10)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
 manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optional OIDC sign-in
-at consent, the project site and twelve tutorials are built. The tutorial scripts run in CI,
+at consent, the studio portal, the project site and seventeen tutorials are built. The tutorial scripts run in CI,
 except the two Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
 and tutorial 9 passes with `make k8s-tutorial-check` on kind v0.33.0 (Kubernetes v1.37.0, Docker
 29.10.1), with kind, kubectl and helm in a container. OIDC sign-in and back-channel logout have
@@ -126,9 +140,10 @@ the [CHANGELOG](CHANGELOG.md). Pin a version if you build on it.
   confirmations, no arguments or secrets in spans, and agents cannot force their calls to be traced.
 - A Unity relay client (git URL package) that runs in the editor, macOS players and WebGL.
 - Signature verifier examples in eleven languages and example backends in ten.
+- A studio portal for staff: monitoring, stops, drafts, rollback, roles and a log.
 - Metrics, health checks, an SSRF-safe connector, a Helm chart and a runbook.
 - Measured, not claimed: a 1 hour soak and an overhead benchmark you can repeat
-  ([results](https://elgx.me/gamewarden/project/soak-history/)).
+  ([results](https://elgx.me/gamewarden/project/performance/)).
 
 The full component list is in [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -144,7 +159,7 @@ The full component list is in [docs/FEATURES.md](docs/FEATURES.md).
 ## Docs
 
 - New here? [Overview](docs/get-started/overview.md), [quickstart](docs/get-started/quickstart.md), [connect an agent](docs/get-started/connect-an-agent.md) and the [glossary](docs/get-started/glossary.md)
-- Guides: [learning path](docs/guides/index.md), [best practices](docs/guides/best-practices.md), [cookbook](docs/guides/cookbook.md), [troubleshooting](docs/guides/troubleshooting.md), [FAQ](docs/guides/faq.md)
+- Guides: [all tutorials](docs/guides/index.md), [best practices](docs/guides/best-practices.md), [cookbook](docs/guides/cookbook.md), [troubleshooting](docs/guides/troubleshooting.md), [FAQ](docs/guides/faq.md)
 - Concepts: [how a call flows](docs/concepts/pipeline.md), [tiers and policy](docs/concepts/tiers-and-policy.md), [players, grants and confirmations](docs/concepts/players-grants-confirmations.md)
 - [Architecture](docs/ARCHITECTURE.md) and [features](docs/FEATURES.md)
 - [Manifest](docs/MANIFEST.md)
