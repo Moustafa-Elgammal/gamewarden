@@ -1061,6 +1061,8 @@ who a person is without trusting anything they can choose themselves.
 - Sessions live in the database as hashes, end after 12 hours or an hour without use, and read the
   person's access on every request, so a change or a block works at once. Requests started by another
   site are refused.
+- A new gateway address needs the admin key again. The signature does not name the host, so a request
+  signed for a wrong address could be passed on to the real gateway.
 - Admin keys are encrypted with AES-256-GCM, bound to the game, under a secret that is only in the
   environment. A stolen database alone gives no key.
 

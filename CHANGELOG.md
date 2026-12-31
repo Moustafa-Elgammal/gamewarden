@@ -9,7 +9,7 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
-- Studio portal (`cmd/portal`, `web/portal`), the first part, not in releases yet: staff sign in
+- Studio portal (`cmd/portal`, `web/portal`, image `gamewarden-portal`): staff sign in
   through the studio's identity provider, join by invite link, and have a role per game. It keeps
   each game's gateway address and encrypted admin key, checks the connection, and logs staff actions.
   Per game it shows calls and failures of the last hour, every tool with its state, limits and usage,
@@ -18,7 +18,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   Staff can stop and start a tool, a player or the whole game, and change the tools without a command
   line: draft with a form or a file, compare with what is live, publish, and roll back. A game can
   require a second person to publish. A studio without an identity provider can use accounts with a
-  password and an authenticator app (`--local-accounts`), and a studio can make roles of its own. Try it with `examples/portal`. Chart: `deploy/helm/gamewarden-portal`.
+  password and an authenticator app (`--local-accounts`), and a studio can make roles of its own. Start with [tutorial 13](docs/tutorials/13-run-the-studio-portal.md) and the
+  [runbook](docs/RUNBOOK.md#studio-portal). Chart: `deploy/helm/gamewarden-portal`.
 - Endpoints for a studio's staff, signed with the admin key, the groundwork for the studio portal:
   list and revoke the linked agents of any player, recently active players, connected game clients,
   and calls per tool (`/v1/studio/admin/*`). Also `GET /v1/studio/manifest/versions/{id}` to read any

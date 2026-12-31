@@ -166,7 +166,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request, who Staff, g Gam
 			return
 		}
 		for _, e := range page.Events {
-			_ = out.Write([]string{e.Time.UTC().Format(time.RFC3339), cell(e.Player), cell(e.Tool), e.Tier, e.Outcome, e.Code, e.Args})
+			_ = out.Write([]string{e.Time.UTC().Format(time.RFC3339), cell(e.Player), cell(e.Tool), cell(e.Tier), cell(e.Outcome), cell(e.Code), cell(e.Args)})
 		}
 		n += len(page.Events)
 		if page.Next == 0 || len(page.Events) == 0 {

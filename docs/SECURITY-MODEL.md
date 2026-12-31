@@ -123,6 +123,26 @@ header-trusting dev API is not mounted.
   must check who they are and what they may do first.
 - Revoking an agent needs the player and the grant id, and is an audit event (`admin.grant.revoke`).
 
+## Studio portal (M15 to M19)
+
+The portal turns one admin key per game into people with roles. It is meant for a private network. The
+decisions are in [DECISIONS.md](DECISIONS.md#portal-sign-in-provider-accounts-invites-and-sealed-keys).
+
+| Threat | Control | Test |
+|---|---|---|
+| Somebody without an account | Every route but sign-in asks for a session. Joining needs a one-time link | `examples/portal/check.sh`, "from outside" |
+| A stolen database | Admin keys and authenticator secrets are encrypted under a secret that is not in it. Sessions and links are stored as hashes, passwords as PBKDF2 | `internal/portal/portal_test.go`, `password_test.go` |
+| Guessing passwords | A second factor for everybody, a lock after five tries, one answer for every failure | `internal/portal/local_test.go` |
+| Staff who give themselves more | Nobody can give, change or reset more than they have, and links are checked again when used | `TestCustomRoles`, `TestResetLinkDoesNotOutliveAPromotion` |
+| Using a stored admin key through another host | A new gateway address needs the key again, and redirects are not followed | `internal/portal/handler_test.go` |
+| Another website using a signed-in browser | Cross-site requests are refused, SameSite cookie, no framing | `examples/portal/check.sh` |
+| Text from players or agents that runs as code | React escapes it, the policy allows no inline script, and exports escape formulas | `internal/portal/monitor_test.go` |
+| A flood of sign-ins | Hashing takes at most half of the processors | `scripts/portal-load.sh` |
+
+What stays with you: TLS, the private network, a rate limit per address, and blocking people who leave. A
+person who manages games chooses which addresses the portal calls, so give that right only to people you
+trust with the network it is in.
+
 ## Backend calls and argument injection (M6)
 
 The connector sends signed requests to the studio's backend. Arguments come from an agent, so

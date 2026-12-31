@@ -29,6 +29,9 @@ cannot see your secrets, your databases or your identity provider.
   [backup and retention](../RUNBOOK.md#backup-and-retention).
 - **Two replicas or more.** **Checked.**
 
+- **The studio portal, if you run it, has its own database, a backup of it, and a copy of its secret.**
+  See [run the studio portal](../RUNBOOK.md#studio-portal).
+
 ## 2. Addresses
 
 - **`--public-url` is the final `https://` address.** **Checked.** Tokens are bound to it, so

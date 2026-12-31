@@ -32,10 +32,10 @@ async function person(name, expected = '401|404|409|422') {
     },
     async check(screen) {
       for (const scheme of ['light', 'dark']) {
-        for (const [width, height] of [[1280, 800], [390, 844]]) {
+        for (const [width, height] of [[1280, 800], [390, 844], [320, 256]]) { // 320 by 256 is 1280 by 1024 at 400% zoom
           await page.emulateMedia({ colorScheme: scheme });
           await page.setViewportSize({ width, height });
-          const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+          const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
           for (const v of violations) problems.push(`${screen} ${scheme} ${width}: ${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`);
           if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`${screen} ${width}: scrolls sideways`);
           await page.screenshot({ path: `/out/${screen}-${scheme}-${width}.png` });
@@ -45,6 +45,42 @@ async function person(name, expected = '401|404|409|422') {
       console.log('checked:', screen);
     },
   };
+}
+
+// Does everything up to a new role with the keyboard alone, and checks where the focus is.
+async function keyboardOnly(page) {
+  const focus = () => page.evaluate(() => {
+    const e = document.activeElement;
+    const style = getComputedStyle(e);
+    return { name: e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '', dialog: !!e.closest('dialog'), ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 };
+  });
+  const tabTo = async (name) => {
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      const f = await focus();
+      if (f.name === name) {
+        if (!f.ring) problems.push(`keyboard: no visible focus on ${name}`);
+        return;
+      }
+    }
+    throw new Error(`keyboard: cannot reach ${name}`);
+  };
+  await page.evaluate(() => document.activeElement?.blur());
+  await tabTo('Staff');
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: 'Roles' }).waitFor();
+  await tabTo('New role');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').waitFor();
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press('Tab');
+    const f = await focus();
+    if (!f.dialog && (await page.evaluate(() => document.activeElement !== document.body))) problems.push(`keyboard: the focus leaves the dialog to ${f.name}`);
+  }
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  if ((await focus()).name !== 'New role') problems.push(`keyboard: after closing, the focus is on "${(await focus()).name}"`);
+  console.log('checked: keyboard');
 }
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -102,7 +138,7 @@ async function withoutProvider() {
   await button(max.page, 'I saved them').click();
   await max.page.getByText('No games yet').waitFor();
 
-  await max.page.getByRole('link', { name: 'Staff' }).click();
+  await keyboardOnly(max.page);
   await button(max.page, 'New role').click();
   await max.page.getByLabel('Name', { exact: true }).fill('Night shift');
   await max.page.getByLabel('Stop and start tools').check();

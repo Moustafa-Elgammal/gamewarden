@@ -30,6 +30,7 @@ function GameForm({ game, close, saved }: { game?: Game; close: () => void; save
   const [keyId, setKeyId] = useState(game?.key_id ?? 'admin-1');
   const [key, setKey] = useState('');
   const [approval, setApproval] = useState(game?.approval ?? false);
+  const moved = !!game && url !== game.url;
   const run = async () => {
     const body = { id, name, url, key_id: keyId, admin_key: key, approval };
     await (game ? api('PUT', `/games/${game.id}`, body) : api('POST', '/games', body));
@@ -41,8 +42,8 @@ function GameForm({ game, close, saved }: { game?: Game; close: () => void; save
       <Field label="Id" value={id} set={setId} required disabled={!!game} hint="Lowercase letters, digits and dashes. It cannot be changed later." />
       <Field label="Gateway address" value={url} set={setUrl} required hint="For example https://gateway.example.com" />
       <Field label="Admin key id" value={keyId} set={setKeyId} required />
-      <Field label="Admin key" type="password" value={key} set={setKey} required={!game}
-        hint={game ? 'Leave empty to keep the current key.' : 'Stored encrypted. Nobody can read it back here.'} />
+      <Field label="Admin key" type="password" value={key} set={setKey} required={!game || moved}
+        hint={moved ? 'A new address needs the key again.' : game ? 'Leave empty to keep the current key.' : 'Stored encrypted. Nobody can read it back here.'} />
       <Check label="A second person must publish changes" value={approval} set={setApproval} />
       <small>Whoever edited a draft cannot publish it. Stopping a tool and rolling back never wait.</small>
     </Dialog>

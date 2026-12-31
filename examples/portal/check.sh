@@ -51,6 +51,36 @@ echo "==> a stranger gets nothing"
 expect "$(login lee $P/login)" 'error=no_access'
 expect "$(api lee GET /api/games)" '401 '
 
+echo "==> from outside, without an account"
+for base in $P http://127.0.0.1:18091; do
+  # Every route in the handler, read from the code so that a new one is tested too.
+  ROUTES=0
+  while read -r method path; do
+    path=$(printf '%s' "$path" | sed 's/{[a-z]*}/1/g')
+    case $path in /api/logout | /api/signin | /api/local/setup | /api/local/join | /api/local/reset | /api/local/login) continue ;; esac
+    for cookie in "" "gwportal=0000000000000000000000000000000000000000000000000000000000000000" "gwportal=1%27%20OR%201=1"; do
+      S=$(curl -sS -o /dev/null -w '%{http_code}' -X "$method" ${cookie:+-H "Cookie: $cookie"} -H 'X-AG-Player: ada@example.com' -H 'X-Dev-Player: ada' "$base$path" -d '{}')
+      case $S in 401) ;; 404) [ "$path" = /api/local/password ] || fail "$method $path: $S" ;; *) fail "$method $path without an account: $S" ;; esac
+    done
+    ROUTES=$((ROUTES + 1))
+  done < <(sed -n 's/.*mux.HandleFunc("\([A-Z]*\) \(\/api\/[^"]*\)".*/\1 \2/p' ../../internal/portal/handler.go)
+  [ "$ROUTES" -gt 25 ] || fail "only $ROUTES routes found"
+  echo "ok: $ROUTES routes refuse a stranger"
+  HEAD=$(curl -sS -D - -o /dev/null "$base/")
+  for want in "Content-Security-Policy: default-src 'self'" "frame-ancestors 'none'" 'X-Content-Type-Options: nosniff' 'Referrer-Policy: no-referrer' 'Cross-Origin-Opener-Policy: same-origin'; do expect "$HEAD" "$want"; done
+  expect "$(curl -sS -X POST "$base/api/logout" -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site')" cross_origin
+  for path in /../portal /%2e%2e/portal /assets/ /assets/..%2f..%2fportal /.git/config; do
+    S=$(curl -sS --path-as-is -o /dev/null -w '%{http_code}' "$base$path")
+    case $S in 404 | 400 | 301 | 307) ;; *) fail "$path: $S" ;; esac
+  done
+  echo "ok: no files outside the pages"
+done
+L=http://127.0.0.1:18091/api/local
+expect "$(curl -sS $L/login -d '{"email":"x@example.com","password":"wrong wrong wrong","totp":"000000"}')" wrong_login
+expect "$(curl -sS $L/setup -d '{"code":"guess"}')" link_invalid
+expect "$(head -c 3000000 /dev/zero | tr '\0' ' ' | curl -sS $L/join --data-binary @-)" invalid_request
+expect "$(curl -sS -X POST $P/api/local/login -d '{}')" not_found
+
 echo "==> ada uses the setup code and adds two games"
 case $(login ada "$P/login?invite=demo-setup-code-0123456789") in *error=*) fail "ada cannot sign in" ;; esac
 for g in city arena; do

@@ -32,7 +32,7 @@ The compose stack also serves HTTPS on `https://gamewarden.test` and `https://lo
 Binaries in `cmd/`: `gateway` (the server), `gwctl` (validate and list manifest tools), `gwbridge`
 (stdio MCP to the gateway's `/mcp` for stdio-only desktop clients; logic in `internal/bridge`, holds no
 policy), `portal` (studio staff portal, logic in `internal/portal`; pages in `web/portal`, React;
-`examples/portal/check.sh [browser]` runs it end to end), `docgen` (writes `docs/reference`). Non-unit tests live in `test/`: `conformance`, `docs`
+`examples/portal/check.sh [browser]` runs it end to end, `scripts/portal-load.sh` loads it), `docgen` (writes `docs/reference`). Non-unit tests live in `test/`: `conformance`, `docs`
 (manifest fences and guide checks), `load`.
 
 Guides: `docs/guides/` (index, best practices, cookbook, troubleshooting, FAQ) and `docs/tutorials/NN-slug.md` with a matching `NN-slug.sh` holding the commands CI runs. `make guides-lint` checks the Markdown (tutorial pairs, a `Verified against` line, links, manifest blocks, one troubleshooting heading per result code in `core.Codes`). `make guides-check` runs every tutorial script against the compose stack (`docs/tutorials/run-all.sh`, `--only NN` for one). Change behavior, change the guide.
@@ -97,7 +97,7 @@ transport is stateless on purpose: identity is resolved per request, never carri
 9. Anything that needs a service or tool gets a Dockerfile target or compose service. Never ask
    the user to install it on the host.
 
-## Current focus: M13 (pilot readiness) and M14 to M19 (studio portal)
+## Current focus: M13 (pilot readiness); the studio portal (M14 to M19) ships with the next release
 
 Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.5.1. M12
 is done: audit partitioning is closed as not needed yet (measured at 30 days in
