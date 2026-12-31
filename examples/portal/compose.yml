@@ -61,11 +61,12 @@ services:
       - --backend-url=http://city-backend:9090
       - --backend-allow-private
       - --addr=0.0.0.0:8080
-      - --public-url=http://127.0.0.1:8080
+      - --public-url=http://gateway-city:8080
       - --tenant=city
     environment:
       GAMEWARDEN_SIGNING_SECRET: demo-signing-secret-city
       GAMEWARDEN_ADMIN_SECRET: demo-admin-key-city
+      GAMEWARDEN_RELAY_SECRET: demo-relay-secret-city   # arena has none, so its relay is off
       GAMEWARDEN_POSTGRES_URL: postgres://demo:demo@postgres:5432/city?sslmode=disable
     volumes:
       - ../city:/etc/gamewarden:ro
@@ -78,6 +79,24 @@ services:
       GAMEWARDEN_SIGNING_SECRET: demo-signing-secret-arena
       GAMEWARDEN_ADMIN_SECRET: demo-admin-key-arena
       GAMEWARDEN_POSTGRES_URL: postgres://demo:demo@postgres:5432/arena?sslmode=disable
+
+  city-backend:
+    build: { context: ../.., target: city-backend }
+    environment:
+      GAMEWARDEN_SIGNING_SECRET: demo-signing-secret-city
+      BACKEND_ADDR: 0.0.0.0:9090
+
+  # Two players of the city game, so there is something to see (player.sh):
+  #   docker compose -f examples/portal/compose.yml up -d --build player
+  player:
+    build: { context: ../.., target: build }
+    profiles: [demo]
+    command: ["bash", "examples/portal/player.sh"]
+    environment:
+      GAMEWARDEN_SIGNING_SECRET: demo-signing-secret-city
+    depends_on:
+      gateway-city: { condition: service_started }
+      city-backend: { condition: service_started }
 
   postgres:
     image: postgres:17-alpine

@@ -11,7 +11,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 
@@ -45,11 +44,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	ws, resp, err := dial(ctx, *url, *ticket)
+	ws, err := dial(ctx, *url, *ticket)
 	if err != nil {
 		log.Fatalf("connect: %v", err)
 	}
-	_ = resp.Body.Close()
 	defer func() { _ = ws.CloseNow() }()
 
 	farms := 0
@@ -82,8 +80,10 @@ func main() {
 	}
 }
 
-func dial(ctx context.Context, url, ticket string) (*websocket.Conn, *http.Response, error) {
-	return websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: map[string][]string{"Authorization": {"Bearer " + ticket}}})
+func dial(ctx context.Context, url, ticket string) (*websocket.Conn, error) {
+	// The library owns the response body: it is nil after a successful handshake.
+	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: map[string][]string{"Authorization": {"Bearer " + ticket}}}) //nolint:bodyclose // see above
+	return ws, err
 }
 
 func write(ctx context.Context, ws *websocket.Conn, b []byte) error {

@@ -1082,3 +1082,24 @@ shipped to anybody.
 - The pages decide what to show, never what is allowed. The server checks every call.
 - `examples/portal/check.sh browser` clicks through every screen in Chromium and checks accessibility,
   light and dark, on desktop and phone sizes. It reuses the site audit's Playwright and axe.
+
+## Portal monitoring reads through a fixed list
+
+**Problem.** The monitoring pages need data from the gateway's admin API, which can also change
+things. The browser must reach only what the person's role allows.
+
+**Decision.**
+
+- The portal maps seven names (`tools`, `usage`, `activity` and so on) to gateway endpoints, each with
+  the parameters it accepts. Nothing else can be reached through it, whatever the browser sends.
+- A refused admin key at the gateway is answered with 502, never 401: 401 means that the person's own
+  session ended.
+- Nothing is copied into the portal's database. The pages ask the gateway each time and refresh every
+  30 seconds while they are visible.
+- An export holds at most 5,000 events and is written to the staff log. Values that a spreadsheet
+  would run as a formula are escaped, because player ids come from outside.
+
+**Limits.** The gateway's admin API has no latency or backend health yet, so the pages show failed calls
+only. Those are in the metrics (`docs/RUNBOOK.md`).
+
+**Compatibility.** No change in the gateway.

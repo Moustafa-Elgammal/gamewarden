@@ -198,7 +198,8 @@ func TestTwoRolesTwoGames(t *testing.T) {
 
 func TestEveryAPIRouteNeedsASession(t *testing.T) {
 	r := newRig(t)
-	for _, call := range []string{"GET /api/session", "GET /api/games", "GET /api/games/a/status", "POST /api/games", "PUT /api/games/a",
+	for _, call := range []string{"GET /api/session", "GET /api/games", "GET /api/games/a/status", "GET /api/games/a/read/tools", "GET /api/games/a/activity.csv", "DELETE /api/games/a/agents/g",
+		"POST /api/games", "PUT /api/games/a",
 		"DELETE /api/games/a", "GET /api/staff", "PUT /api/staff/a", "POST /api/invites", "GET /api/log"} {
 		method, path, _ := strings.Cut(call, " ")
 		r.do(nil, method, path, "{}", 401)

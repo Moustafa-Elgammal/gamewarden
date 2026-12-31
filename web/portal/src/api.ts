@@ -8,6 +8,16 @@ export interface Status { state: 'ok' | 'unreachable' | 'key_refused' | 'unexpec
 export interface Staff { id: string; login: string; access: Access; disabled: boolean; created_at: string }
 export interface Entry { id: number; time: string; login: string; action: string; game?: string; detail?: string }
 
+export interface Tool {
+  name: string; description: string; tier: string; confirm?: boolean; backend?: string;
+  caps?: { per_day_calls?: number; per_day_amount?: number; amount_param?: string; cooldown_seconds?: number };
+}
+export interface Switch { tool?: string; player?: string }
+export interface Usage { tool: string; ok: number; denied: number; error: number; players: number }
+export interface Event { id: number; time: string; player: string; tool: string; tier: string; outcome: string; code?: string }
+export interface Active { player: string; last_seen: string; ok: number; denied: number; error: number; tools: string[] }
+export interface Agent { id: string; player: string; client_name: string; scope: string; created_at: string }
+
 export const roles: Record<string, string> = {
   admin: 'Admin', tech_manager: 'Tech manager', team_lead: 'Team lead', viewer: 'Viewer',
 };
@@ -18,6 +28,11 @@ const messages: Record<string, string> = {
   not_found: 'This no longer exists. Reload the page.',
   exists: 'That id is taken. Choose another one.',
   last_admin: 'This is the last admin. Make somebody else an admin of all games first.',
+  gateway_unreachable: 'The game’s gateway does not answer.',
+  gateway_key_refused: 'The gateway refuses the admin key. An admin can enter the current one under Games.',
+  gateway_busy: 'The gateway could not answer in time. Try a shorter period, or try again in a moment.',
+  gateway_error: 'The gateway gave an unexpected answer. It may be an older version.',
+  not_available: 'This gateway does not offer this.',
   temporarily_unavailable: 'The portal cannot reach its database. Try again in a moment.',
 };
 

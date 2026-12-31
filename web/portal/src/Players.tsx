@@ -1,0 +1,132 @@
+import { useState } from 'react';
+import { api, ApiError, type Active, type Agent } from './api';
+import { count, Dialog, link, Problem, Select, Table, useLoad, when } from './ui';
+
+export function Players({ id, canRevoke }: { id: string; canRevoke: boolean }) {
+  const [minutes, setMinutes] = useState('15');
+  return (
+    <>
+      <section>
+        <h2>Active players</h2>
+        <div className="filters">
+          <Select label="Used a tool in the last" value={minutes} set={setMinutes} options={[['5', '5 minutes'], ['15', '15 minutes'], ['60', 'Hour']]} />
+        </div>
+        <Recent key={minutes} id={id} minutes={minutes} />
+      </section>
+      <section>
+        <h2>Connected game clients</h2>
+        <Clients id={id} />
+      </section>
+      <section>
+        <h2>Linked agents</h2>
+        <Agents id={id} canRevoke={canRevoke} />
+      </section>
+    </>
+  );
+}
+
+function Recent({ id, minutes }: { id: string; minutes: string }) {
+  const { data, error } = useLoad(() => api<{ players: Active[]; more: boolean }>('GET', `/games/${id}/read/players?limit=200&minutes=${minutes}`), 30);
+  return (
+    <>
+      <Problem text={error} />
+      {data?.players.length === 0 && <p className="empty">Nobody’s agent used a tool in this time.</p>}
+      {!!data?.players.length && (
+        <Table label="Active players" head={['Player', 'Last call', 'Tools', 'Successful', 'Refused', 'Failed']}>
+          {data.players.map((p) => (
+            <tr key={p.player}>
+              <th scope="row"><a href={link(id, 'activity', { player: p.player })}>{p.player}</a></th>
+              <td className="nowrap">{when(p.last_seen)}</td>
+              <td>{p.tools.join(', ')}</td>
+              <td className="num">{count(p.ok)}</td><td className="num">{count(p.denied)}</td><td className="num">{count(p.error)}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      {data?.more && <p className="muted">These are the 200 most recent. There are more.</p>}
+    </>
+  );
+}
+
+function Clients({ id }: { id: string }) {
+  const { data, error } = useLoad(async () => {
+    try {
+      return await api<{ players: string[]; more: boolean }>('GET', `/games/${id}/read/clients?limit=200`);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'not_available') return null; // the relay is off
+      throw e;
+    }
+  }, 30);
+  if (data === null) return <p className="muted">This game does not use the relay, so its clients do not connect to the gateway.</p>;
+  return (
+    <>
+      <Problem text={error} />
+      {data?.players.length === 0 && <p className="empty">No game client is connected.</p>}
+      {!!data?.players.length && <ul className="names">{data.players.map((p) => <li key={p}><a href={link(id, 'activity', { player: p })}>{p}</a></li>)}</ul>}
+      {data?.more && <p className="muted">These are the first 200 by name. There are more.</p>}
+    </>
+  );
+}
+
+interface AgentPage { grants: Agent[]; next_cursor?: string }
+
+function Agents({ id, canRevoke }: { id: string; canRevoke: boolean }) {
+  const [typed, setTyped] = useState('');
+  const [player, setPlayer] = useState('');
+  return (
+    <>
+      <form className="filters" onSubmit={(e) => { e.preventDefault(); setPlayer(typed.trim()); }}>
+        <div className="filter">
+          <label htmlFor="agents-of">Agents of player</label>
+          <input id="agents-of" value={typed} placeholder="Exact player id" autoComplete="off" spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
+        </div>
+        <button className="quiet">Find</button>
+      </form>
+      <AgentTable key={player} id={id} player={player} canRevoke={canRevoke} />
+    </>
+  );
+}
+
+function AgentTable({ id, player, canRevoke }: { id: string; player: string; canRevoke: boolean }) {
+  const load = (cursor = '') => api<AgentPage>('GET', `/games/${id}/read/agents?${new URLSearchParams({ player, cursor })}`);
+  const { data, error, reload } = useLoad(() => load());
+  const [older, setOlder] = useState<AgentPage[]>([]);
+  const [moreError, setMoreError] = useState('');
+  const [revoke, setRevoke] = useState<Agent>();
+  const pages = data ? [data, ...older] : [];
+  const agents = pages.flatMap((p) => p.grants);
+  const next = pages.at(-1)?.next_cursor;
+  const more = () => load(next).then((p) => { setOlder([...older, p]); setMoreError(''); }, (e: Error) => setMoreError(e.message));
+  return (
+    <>
+      <Problem text={error} />
+      {data && agents.length === 0 && <p className="empty">{player ? 'This player has no linked agent.' : 'No player has linked an agent.'}</p>}
+      {agents.length > 0 && (
+        <Table label="Linked agents" head={['Player', 'Agent', 'May', 'Linked', ...(canRevoke ? ['Change'] : [])]}>
+          {agents.map((a) => (
+            <tr key={a.id}>
+              <th scope="row"><a href={link(id, 'activity', { player: a.player })}>{a.player}</a></th>
+              <td>{a.client_name || 'Unknown agent'}</td>
+              <td>{a.scope === 'coach' ? 'Look only' : a.scope === 'operator' ? 'Look and act' : a.scope}</td>
+              <td className="nowrap">{when(a.created_at)}</td>
+              {canRevoke && <td><button className="quiet" aria-label={`Cut off ${a.client_name} of ${a.player}`} onClick={() => setRevoke(a)}>Cut off</button></td>}
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Problem text={moreError} />
+      {next && <div className="actions"><button className="quiet" onClick={() => void more()}>Show more</button></div>}
+      {revoke && (
+        <Dialog title={`Cut off ${revoke.client_name || 'this agent'}?`} submit="Cut off" danger close={() => setRevoke(undefined)}
+          run={async () => {
+            await api('DELETE', `/games/${id}/agents/${encodeURIComponent(revoke.id)}?${new URLSearchParams({ player: revoke.player })}`);
+            setRevoke(undefined);
+            setOlder([]);
+            await reload();
+          }}>
+          <p>The agent of {revoke.player} loses access with its next call. The player can link it again. To keep an agent out for good, stop the player’s tools.</p>
+        </Dialog>
+      )}
+    </>
+  );
+}

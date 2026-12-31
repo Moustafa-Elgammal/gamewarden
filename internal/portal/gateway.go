@@ -50,7 +50,7 @@ func (g *Gateways) Call(ctx context.Context, game Game, actor, method, path stri
 	if err != nil {
 		return 0, nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(game.URL, "/")+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(game.URL, "/")+path, bytes.NewReader(body)) //nolint:gosec // the host is set by a portal admin, the path comes from this package
 	if err != nil {
 		return 0, nil, err
 	}

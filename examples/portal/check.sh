@@ -8,7 +8,7 @@ P=http://127.0.0.1:18090
 TMP=$(mktemp -d)
 dc() { docker compose -f compose.yml "$@"; }
 code=0
-trap 'code=$?; [ $code = 0 ] || dc logs --tail 30; dc down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; exit $code' EXIT
+trap 'code=$?; [ $code = 0 ] || dc logs --tail 30; dc --profile demo --profile check down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; exit $code' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 expect() { case $1 in *"$2"*) echo "ok: $2" ;; *) fail "wanted $2 in: $1" ;; esac; }
 
@@ -29,9 +29,11 @@ api() {
 }
 
 echo "==> start the portal, the identity provider and two gateways"
-dc up -d --build --quiet-pull
+dc --profile demo up -d --build --quiet-pull
 for _ in $(seq 60); do curl -sf $P/readyz >/dev/null && break; sleep 1; done
 curl -sf $P/readyz || fail "the portal is not ready"
+for _ in $(seq 60); do PLAYED=$(dc logs player 2>&1); case $PLAYED in *played*) break ;; esac; sleep 1; done
+expect "$PLAYED" played
 
 if [ "${1:-}" = browser ]; then
   echo "==> the same story by clicking, in a real browser"
@@ -63,6 +65,20 @@ case $LEE in *arena*) fail "lee sees arena" ;; esac
 expect "$(api lee GET /api/games/city/status)" '"state":"ok"'
 expect "$(api lee GET /api/games/arena/status)" '404 '
 expect "$(api lee GET /api/staff)" '403 '
+
+echo "==> lee finds who used a tool today, and cannot cut an agent off"
+expect "$(api lee GET "/api/games/city/read/activity?tool=sell_resource&outcome=ok&since=$(date -u +%Y-%m-%dT00:00:00Z)")" '"player":"alice"'
+expect "$(api lee GET /api/games/city/read/usage)" '"tool":"get_city_state","ok":3'
+expect "$(api lee GET /api/games/city/read/players)" '"player":"bob"'
+expect "$(api lee GET /api/games/city/read/clients)" '"players":["alice"]'
+expect "$(api lee GET /api/games/city/read/tools)" '"name":"sell_resource"'
+expect "$(api lee GET /api/games/city/read/switches)" '"switches":[]'
+expect "$(api lee GET /api/games/city/activity.csv)" ',alice,sell_resource,medium,denied,invalid_arguments,'
+expect "$(api ada GET /api/games/arena/read/clients)" '"error":"not_available"'
+AGENT=$(api lee GET '/api/games/city/read/agents?player=bob' | sed 's/.*"id":"\([^"]*\)".*/\1/')
+expect "$(api lee DELETE "/api/games/city/agents/$AGENT?player=bob")" '403 '
+expect "$(api ada DELETE "/api/games/city/agents/$AGENT?player=bob")" '204 '
+expect "$(api lee GET '/api/games/city/read/agents?player=bob')" '"grants":[]'
 
 echo "==> a wrong admin key is reported, not hidden"
 api ada PUT /api/games/arena '{"name":"arena","url":"http://gateway-arena:8080","key_id":"admin-1","admin_key":"wrong"}' >/dev/null

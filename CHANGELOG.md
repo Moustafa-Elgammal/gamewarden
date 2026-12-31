@@ -12,7 +12,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - Studio portal (`cmd/portal`, `web/portal`), the first part, not in releases yet: staff sign in
   through the studio's identity provider, join by invite link, and have a role per game. It keeps
   each game's gateway address and encrypted admin key, checks the connection, and logs staff actions.
-  Try it with `examples/portal`. Chart: `deploy/helm/gamewarden-portal`.
+  Per game it shows calls and failures of the last hour, every tool with its state, limits and usage,
+  the activity feed with filters and CSV export, and players: recently active, connected game
+  clients, and linked agents with a way to cut one off. Try it with `examples/portal`. Chart: `deploy/helm/gamewarden-portal`.
 - Endpoints for a studio's staff, signed with the admin key, the groundwork for the studio portal:
   list and revoke the linked agents of any player, recently active players, connected game clients,
   and calls per tool (`/v1/studio/admin/*`). Also `GET /v1/studio/manifest/versions/{id}` to read any
@@ -29,6 +31,7 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Fixed
 
+- The `examples/relayclient` sample crashed right after it connected.
 - The accessibility audit and the Unity WebGL test run again: their Playwright images move to
   1.66.1, the version of the npm package. The package had been bumped without the image, so the
   browser was missing. A test now fails when the two differ. Tooling only, nothing in the gateway.
