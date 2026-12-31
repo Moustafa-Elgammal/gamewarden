@@ -117,6 +117,7 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("PUT /api/games/{id}/changes/{change}", s.onGame(PermDraft, s.updateChange))
 	mux.HandleFunc("DELETE /api/games/{id}/changes/{change}", s.onGame(PermDraft, s.discardChange))
 	mux.HandleFunc("POST /api/games/{id}/changes/{change}/publish", s.onGame(PermPublish, s.publishChange))
+	mux.HandleFunc("GET /api/games/{id}/changes/{change}/preview", s.onGame(PermView, s.previewChange))
 	mux.HandleFunc("POST /api/games", s.onPortal(PermManageGames, s.createGame))
 	mux.HandleFunc("PUT /api/games/{id}", s.onPortal(PermManageGames, s.updateGame))
 	mux.HandleFunc("DELETE /api/games/{id}", s.onPortal(PermManageGames, s.deleteGame))

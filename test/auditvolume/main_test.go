@@ -107,6 +107,13 @@ func TestRun(t *testing.T) {
 	if md := r.markdown(); !strings.Contains(md, "| Backlog | 3600 |") || !strings.Contains(md, comparison+" | 3600 |") {
 		t.Errorf("report misses a backlog row:\n%s", md)
 	}
+	// 7 days hold the whole table: 7 hours of 3600 calls, and the load that ran meanwhile.
+	if len(r.previews) != 2 || r.previews[1].calls < 7*3600 || r.previews[0].calls > r.previews[1].calls || r.previews[1].inTime != r.previews[1].calls {
+		t.Errorf("previews %+v", r.previews)
+	}
+	if md := r.markdown(); !strings.Contains(md, "| Limit preview, days |") || !strings.Contains(md, "| 7 | ") {
+		t.Errorf("report misses the limit preview:\n%s", md)
+	}
 	if _, err := run(ctx, c); err == nil {
 		t.Error("a database that already has audit_events must be refused")
 	}

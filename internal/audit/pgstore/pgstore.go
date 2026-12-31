@@ -242,3 +242,47 @@ func (s *Store) Prune(ctx context.Context, before time.Time) (int64, error) {
 		}
 	}
 }
+
+// Calls implements audit.Store. It walks the index on time and sends the rows as it goes, so it needs
+// next to no memory and no temporary files, however many calls there are. Sorted by player, 3.1 million
+// calls took 150 MB on disk (docs/design/portal-next-contracts.md).
+func (s *Store) Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(audit.Call) bool) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("audit pgstore: calls: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, callsSettings); err != nil {
+		return fmt.Errorf("audit pgstore: calls: %w", err)
+	}
+	rows, err := tx.Query(ctx, callsQuery, tenant, from.UTC(), to.UTC(), tools, audit.NotCalls)
+	if err != nil {
+		return fmt.Errorf("audit pgstore: calls: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c audit.Call
+		if err := rows.Scan(&c.Player, &c.Tool, &c.Outcome, &c.Code, &c.Time); err != nil {
+			return fmt.Errorf("audit pgstore: calls: %w", err)
+		}
+		c.Time = c.Time.UTC()
+		if !each(c) {
+			// Closing the rows would read all that are left. This gives up the connection instead, and
+			// the pool opens another one when it needs it.
+			cancel()
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("audit pgstore: calls: %w", err)
+	}
+	return nil
+}
+
+const callsSettings = `SET LOCAL enable_sort = off; SET LOCAL max_parallel_workers_per_gather = 0`
+
+const callsQuery = `SELECT player, tool, outcome, code, time FROM audit_events
+	WHERE tenant = $1 AND time >= $2 AND time < $3 AND tool = ANY($4) AND tier <> ALL($5)
+	ORDER BY time, id`

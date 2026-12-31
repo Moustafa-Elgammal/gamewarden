@@ -285,6 +285,11 @@ func TestMetricsOfRefusals(t *testing.T) {
 	}
 	m.do(ada.cookie, "POST", "/api/games/city/changes", `{}`, 429)
 	m.moved("many drafts", `refusals_total{reason="too_many_drafts"}`)
+	for range 20 {
+		m.do(ada.cookie, "GET", "/api/games/city/changes/nix/preview", "", 404)
+	}
+	m.do(ada.cookie, "GET", "/api/games/city/changes/nix/preview", "", 429)
+	m.moved("many previews", `refusals_total{reason="slow_down"}`)
 }
 
 func TestSealedMetric(t *testing.T) {

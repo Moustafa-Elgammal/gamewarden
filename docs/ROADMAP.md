@@ -65,7 +65,7 @@ passwords come late on purpose: they are the riskiest part, and sign-in through 
 covers most studios.
 
 Operating the portal is done: its secret can be replaced in place, staff see and remove open links, and it
-has metrics with alerts. The design is in
+has metrics with alerts. The preview of a draft's limits is done too. The design is in
 [portal-next-contracts.md](design/portal-next-contracts.md).
 
 ## Road to 1.0

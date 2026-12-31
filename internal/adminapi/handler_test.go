@@ -1,6 +1,7 @@
 package adminapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,8 +65,12 @@ func (r *rig) link(t *testing.T, tenant, player, client string) auth.Grant {
 
 func (r *rig) call(method, path, key string, out any) *httptest.ResponseRecorder {
 	r.n++
-	req := httptest.NewRequest(method, path, nil)
-	agentsig.Sign(req, "admin-1", []byte(key), "ops-alice", "k"+strconv.Itoa(r.n), nil, time.Now())
+	var body []byte
+	if method == "POST" { // only the limit preview
+		body = []byte(oneLimit)
+	}
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	agentsig.Sign(req, "admin-1", []byte(key), "ops-alice", "k"+strconv.Itoa(r.n), body, time.Now())
 	w := httptest.NewRecorder()
 	adminapi.Handler(r.cfg).ServeHTTP(w, req)
 	if out != nil {
@@ -259,6 +264,9 @@ func (broken) ActivePlayers(context.Context, string, time.Time, int) ([]audit.Pl
 }
 func (broken) Usage(context.Context, string, time.Time) ([]audit.ToolUsage, error) {
 	return nil, errBroken
+}
+func (broken) Calls(context.Context, string, []string, time.Time, time.Time, func(audit.Call) bool) error {
+	return errBroken
 }
 func (broken) Players(context.Context, string, int) ([]string, error) { return nil, errBroken }
 

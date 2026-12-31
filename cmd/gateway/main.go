@@ -142,6 +142,15 @@ func newPGPool(ctx context.Context, log *slog.Logger, url string, maxConns, minC
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
+// staffTurns is how many staff queries may use the pool at a time. The rest is for the calls of players. From
+// 4 connections on there are at least two, so that a limit preview does not hold up every other page.
+func staffTurns(maxConns int) int {
+	if maxConns < 4 {
+		return 1
+	}
+	return max(2, maxConns/4)
+}
+
 // mountRelay serves the game client's WebSocket and the studio's ticket endpoint when
 // GAMEWARDEN_RELAY_SECRET is set. Without it relay tools answer client_offline.
 // version labels gamewarden_build_info. Release builds set it with -ldflags "-X main.version=...".
@@ -479,7 +488,7 @@ func main() {
 			sws.RecordSwitches(swr)
 			aus := auditpg.New(pool)
 			aus.OnError = func(err error) { log.Error("audit store write failed", "err", err) }
-			staffQueries = int(pool.Config().MaxConns) / 4 // the rest is for the calls of players
+			staffQueries = staffTurns(int(pool.Config().MaxConns))
 			// One migration at a time across replicas (see withMigrationLock). Connecting, waiting
 			// for the lock and migrating are one attempt, retried within the startup budget.
 			err = waitForDependency(ctx0, startupLeft(), 10*time.Second, func(ctx context.Context) error {

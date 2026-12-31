@@ -71,7 +71,8 @@ rate limits: `redislimit`), `studiosig` (studio and admin signatures, replay cac
 `relay`, `tracing` (OpenTelemetry, off by default), `mcpserver` (the `/mcp` endpoint), `manifeststore`
 (manifest versions, upload and rollback without restart), `switchapi` (studio kill switch, admin key),
 `activity` (player and admin feeds read from audit), `adminapi` (staff view
-across players, admin key), `obs` (dependency-free Prometheus metrics),
+across players, admin key), `limitpreview` (replays recorded calls against other limits; its
+`KeepsReservation` must agree with `gateway`), `obs` (dependency-free Prometheus metrics),
 `bodylimit` (what is taken in before anybody is known), `turns` (how many do something costly at a time),
 `preflight` (checks of a running setup from outside, used by `gwctl preflight` and `test/conformance`),
 `redisconf` (the `--redis-*` settings, shared by the gateway and gwctl), `pkg/agentsig` (public signing library).

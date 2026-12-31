@@ -41,6 +41,11 @@ func (s *slowStore) Usage(ctx context.Context, tenant string, _ time.Time) ([]To
 	return []ToolUsage{{Tool: tenant}}, s.wait(ctx)
 }
 
+func (s *slowStore) Calls(ctx context.Context, tenant string, _ []string, _, _ time.Time, each func(Call) bool) error {
+	each(Call{Player: tenant})
+	return s.wait(ctx)
+}
+
 func TestThrottledRunsAFewAtATime(t *testing.T) {
 	s := &slowStore{goOn: make(chan struct{})}
 	st := Throttled(s, 2, time.Minute)
@@ -48,7 +53,7 @@ func TestThrottledRunsAFewAtATime(t *testing.T) {
 	for i := range 12 {
 		wg.Go(func() {
 			var err error
-			switch i % 3 {
+			switch i % 4 {
 			case 0:
 				var got []Stored
 				if got, err = st.Query(t.Context(), Query{}); len(got) != 1 || got[0].ID != 7 {
@@ -58,6 +63,11 @@ func TestThrottledRunsAFewAtATime(t *testing.T) {
 				var got []PlayerActivity
 				if got, err = st.ActivePlayers(t.Context(), "t", time.Time{}, 3); len(got) != 3 {
 					t.Errorf("players: %v", got)
+				}
+			case 2:
+				var got Call
+				if err = st.Calls(t.Context(), "t", nil, time.Time{}, time.Time{}, func(c Call) bool { got = c; return true }); got.Player != "t" {
+					t.Errorf("calls: %v", got)
 				}
 			default:
 				var got []ToolUsage

@@ -52,6 +52,7 @@ type Grants interface {
 type Activity interface {
 	ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]audit.PlayerActivity, error)
 	Usage(ctx context.Context, tenant string, since time.Time) ([]audit.ToolUsage, error)
+	Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(audit.Call) bool) error
 }
 
 // Relay lists connected game clients. relay.Hub implements it.
@@ -77,23 +78,26 @@ type Config struct {
 //	GET    /v1/studio/admin/players        players active in the last ?minutes
 //	GET    /v1/studio/admin/relay/clients  players whose game client is connected
 //	GET    /v1/studio/admin/usage          calls per tool in the last ?hours
+//	POST   /v1/studio/admin/limits/preview what other limits would have refused in the last days
 func Handler(c Config) http.Handler {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	h := &handler{Config: c, relay: turns.New(1)}
+	h := &handler{Config: c, relay: turns.New(1), preview: turns.New(1)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/studio/admin/grants", h.signed(h.grants))
 	mux.HandleFunc("DELETE /v1/studio/admin/grants/{id}", h.signed(h.revoke))
 	mux.HandleFunc("GET /v1/studio/admin/players", h.signed(h.players))
 	mux.HandleFunc("GET /v1/studio/admin/relay/clients", h.signed(h.clients))
 	mux.HandleFunc("GET /v1/studio/admin/usage", h.signed(h.usage))
+	mux.HandleFunc("POST /v1/studio/admin/limits/preview", h.signedRead(h.limitsPreview))
 	return mux
 }
 
 type handler struct {
 	Config
-	relay turns.Turns // the list of all connected clients is read each time, so one at a time
+	relay   turns.Turns // the list of all connected clients is read each time, so one at a time
+	preview turns.Turns // see limitsPreview
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
@@ -119,11 +123,22 @@ func unavailable(w http.ResponseWriter, what string, err error) {
 
 // signed checks the admin signature before next sees the request.
 func (h *handler) signed(next func(w http.ResponseWriter, r *http.Request, actor string)) http.HandlerFunc {
+	return verified(h.Verifier.Verify, func(w http.ResponseWriter, r *http.Request, actor string, _ []byte) { next(w, r, actor) })
+}
+
+type withBody func(w http.ResponseWriter, r *http.Request, actor string, body []byte)
+
+// signedRead is signed for a request that changes nothing although it has a body.
+func (h *handler) signedRead(next withBody) http.HandlerFunc {
+	return verified(h.Verifier.VerifyRead, next)
+}
+
+func verified(verify func(http.ResponseWriter, *http.Request) (string, []byte, error), next withBody) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, _, err := h.Verifier.Verify(w, r)
+		actor, body, err := verify(w, r)
 		switch {
 		case err == nil:
-			next(w, r, actor)
+			next(w, r, actor, body)
 		case errors.Is(err, studiosig.ErrBusy):
 			fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 		case errors.Is(err, studiosig.ErrTooLarge):

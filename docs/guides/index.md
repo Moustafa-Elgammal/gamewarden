@@ -41,7 +41,7 @@ order.
 |---|---|---|
 | [13. Run the studio portal](../tutorials/13-run-the-studio-portal.md) | 20&nbsp;min | sign in, add a game, invite a team lead, stop a tool, change a limit and roll it back. Start here |
 | [14. Handle an incident](../tutorials/14-handle-an-incident-in-the-portal.md) | 15&nbsp;min | find out who is involved, stop only what has to stop, see what agents see, and start it again |
-| [15. Change tools](../tutorials/15-change-tools-in-the-portal.md) | 15&nbsp;min | draft, compare, publish and roll back, upload a file, and require a second person |
+| [15. Change tools](../tutorials/15-change-tools-in-the-portal.md) | 20&nbsp;min | draft, compare, publish and roll back, upload a file, and require a second person |
 | [16. Give staff the right access](../tutorials/16-give-staff-the-right-access.md) | 15&nbsp;min | make a role, invite, reset, block, and read the staff log |
 | [17. Connect the portal to your studio](../tutorials/17-connect-the-portal-to-your-studio.md) | 20&nbsp;min | let staff sign in with their studio account, and give the portal a key that you can replace |
 

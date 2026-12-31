@@ -1,6 +1,6 @@
 # Design: pilot preflight, portal operations, limit preview
 
-Status: A and B are built. C follows.
+Status: built.
 
 - **A**: check a studio's setup before its first pilot.
 - **B**: operate the portal: replace its secret, manage open links, watch it with metrics.
@@ -396,7 +396,7 @@ func (r *Replay) Add(c audit.Call) bool // oldest first. false: the bound is rea
 func (r *Replay) Result() Result
 ```
 
-1. A call is judged when `KeepsReservation` is true. Today that is outcome `ok`. If the gateway changes so that a call with an unknown outcome keeps its cap and starts the cooldown, only this function changes.
+1. A call is judged when `KeepsReservation` is true. That is outcome `ok`, and `error` with the code `outcome_unknown`, because such a call may have reached the game. If the gateway changes its rule, only this function changes.
 2. Everything else uses nothing: calls stopped by the rate limit, validation, scope, a stop or a confirmation, and calls whose reservation was released.
 3. For each player and tool, in order of time: refuse when the time is before the end of the cooldown. Otherwise refuse when the kept calls of that UTC day have reached the cap. Otherwise keep the call: add one to the day, and start the cooldown at its time. This is the order of `Reserve`.
 4. A refused call uses nothing and does not start or extend a cooldown.

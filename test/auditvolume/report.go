@@ -23,6 +23,13 @@ type feed struct {
 	took time.Duration
 }
 
+type preview struct {
+	days          int
+	window, took  time.Duration
+	calls, inTime int64 // inTime within the gateway's limit
+	timedOut      bool
+}
+
 type report struct {
 	cfg              config
 	version, buffers string
@@ -30,6 +37,7 @@ type report struct {
 	before, after    tableSize
 	quiet            latency
 	feeds            []feed
+	previews         []preview
 	steps            []step
 	inserted, lost   int
 }
@@ -79,6 +87,14 @@ func (r report) markdown() string {
 	p("\n| Activity feed query | Slowest of 3 |\n|---|---|")
 	for _, f := range r.feeds {
 		p("| %s | %s |", f.name, dur(f.took))
+	}
+	p("\n| Limit preview, days | Hours in the table | Calls read | Time | Calls read in the gateway's %s |\n|---|---|---|---|---|", previewLimit)
+	for _, v := range r.previews {
+		took := dur(v.took)
+		if v.timedOut {
+			took = "stopped after " + took
+		}
+		p("| %d | %.1f | %d | %s | %d |", v.days, v.window.Hours(), v.calls, took, v.inTime)
 	}
 	return b.String()
 }

@@ -47,3 +47,11 @@ func (t *throttled) ActivePlayers(ctx context.Context, tenant string, since time
 func (t *throttled) Usage(ctx context.Context, tenant string, since time.Time) ([]ToolUsage, error) {
 	return inTurn(ctx, t, func(ctx context.Context) ([]ToolUsage, error) { return t.Store.Usage(ctx, tenant, since) })
 }
+
+// Calls implements Store. It has its turn until each has seen the last call.
+func (t *throttled) Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(Call) bool) error {
+	_, err := inTurn(ctx, t, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, t.Store.Calls(ctx, tenant, tools, from, to, each)
+	})
+	return err
+}

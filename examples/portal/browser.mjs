@@ -378,6 +378,71 @@ try {
   if (await button(lee.page, 'Publish').count()) problems.push('lee can publish');
   await lee.check('draft');
 
+  // What a draft's limits would have refused. This one changes only an amount, which is not covered.
+  {
+    const past = (p) => p.locator('section').filter({ hasText: 'What these limits would have refused' });
+    const p = lee.page;
+    const draftOne = p.url();
+    await button(p, 'Check past calls').click();
+    await past(p).getByText('does not change the calls a day').waitFor();
+    await past(p).getByText('Not covered: the new amount a day of sell_resource').waitFor();
+    await lee.check('past-calls-nothing');
+
+    await p.getByRole('link', { name: 'Changes', exact: true }).click();
+    await button(p, 'New draft').click();
+    await p.getByLabel('What changes?').fill('Look less often');
+    await button(p, 'Make draft').click();
+    await button(p, 'Edit get_city_state').click();
+    await p.getByRole('dialog').getByLabel('Seconds between calls').fill('3600');
+    await button(p.getByRole('dialog'), 'Save to draft').click();
+    await p.getByRole('dialog').waitFor({ state: 'detached' });
+    await past(p).getByLabel('Recorded calls of').focus(); // with the keyboard alone
+    await p.keyboard.press('Tab');
+    await p.keyboard.press('Enter');
+    await past(p).getByText('These limits would have refused calls of 1 player.').waitFor();
+    await past(p).getByText('1 of 3 calls, from 1 of 2 players').waitFor();
+    await past(p).getByText('The amount a day is not covered').waitFor();
+    await lee.check('past-calls');
+
+    // An answer that covers only a part, with calls that the old limits refused and tools left out.
+    const real = await (await p.request.get(`${P}/api/games/city/changes/${new URL(p.url().replace('#/', '')).searchParams.get('id')}/preview?days=7`)).json();
+    const answer = (more) => p.route('**/preview?*', (r) => r.fulfill({ json: { ...real, ...more } }));
+    const one = (name, more) => ({ name, calls: 0, players: 0, refused_cooldown: 0, refused_day: 0, players_refused: 0, refused_before: 0, ...more });
+    await answer({
+      complete: false, stopped: 'time', players_refused: 1312,
+      tools: [one('collect_taxes', { calls: 1234567, players: 45210, refused_cooldown: 4100, refused_day: 212, players_refused: 1312, refused_before: 98123 }), one('a_tool_with_a_very_long_name_that_somebody_really_wrote_once_ever', { refused_before: 1 })],
+      not_covered: [{ tool: 'sell_resource', why: 'amount' }, { tool: 'trade', why: 'too_many' }],
+    });
+    await button(p, 'Check past calls').click();
+    await past(p).getByText('Only a part of the period.').waitFor();
+    await past(p).getByText('at least 1,312 players').waitFor();
+    await past(p).getByText('98,123 calls that the limits of that time refused').waitFor();
+    await past(p).getByText('Not checked: trade').waitFor();
+    await lee.check('past-calls-part');
+    await p.unrouteAll();
+    await answer({ first_call: null, players_refused: 0, tools: [one('get_city_state')] });
+    await button(p, 'Check past calls').click();
+    await past(p).getByText('No recorded calls of these tools').waitFor();
+    await p.unrouteAll();
+    await answer({ rev: real.rev + 1 }); // somebody saved the draft meanwhile
+    await button(p, 'Check past calls').click();
+    await past(p).getByRole('alert').filter({ hasText: 'changed meanwhile' }).waitFor();
+    if (await past(p).locator('.diff').count()) problems.push('numbers for another draft are shown');
+    await p.unrouteAll();
+    await button(p, 'Discard').click();
+    await button(p.getByRole('dialog'), 'Discard').click();
+    await p.getByText('Look less often').waitFor({ state: 'detached' });
+
+    // An old gateway does not know this. The draft can still be published, which the next steps do.
+    await ada.page.goto(draftOne);
+    await ada.page.route('**/preview?*', (r) => r.fulfill({ status: 404, json: { error: 'not_available' } }));
+    await button(ada.page, 'Check past calls').click();
+    await past(ada.page).getByText('This gateway is too old to show this. You can still publish.').waitFor();
+    if (!(await button(ada.page, 'Publish').isEnabled())) problems.push('an old gateway blocks publishing');
+    await ada.check('past-calls-old-gateway');
+    await ada.page.unrouteAll();
+  }
+
   // The admin publishes it and rolls it back, with no command line.
   const amount = async (text) => {
     await ada.page.goto(P + '/#/games/city/tools');

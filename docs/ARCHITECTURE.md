@@ -36,6 +36,7 @@ internal/policy/policytest  the contract every store must pass
 internal/connector Connector interface, level 0 REST connector, Mux (picks the connector by tool backend)
 internal/relay     WebSocket relay for client-authoritative games: Hub, tickets, handlers, Bus (Memory); redisbus and bustest below it
 internal/audit     Auditor and Store interfaces, Ring (memory), slog, pgstore (Postgres)
+internal/limitpreview  replays recorded calls against other limits. KeepsReservation must agree with internal/gateway
 internal/activity  activity feed endpoints: player feed (studio key) and admin feed (admin key)
 internal/tracing   OpenTelemetry setup (OTLP over HTTP, off by default), traceparent in and out, front door server span
 internal/obs       metrics registry (Prometheus text format, no dependency), HTTP route middleware, ops handler (healthz, readyz, metrics)

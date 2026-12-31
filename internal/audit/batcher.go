@@ -162,6 +162,12 @@ func (b *Batcher) Usage(ctx context.Context, tenant string, since time.Time) ([]
 	return b.Store.Usage(ctx, tenant, since)
 }
 
+// Calls implements Store. Like Query it flushes first.
+func (b *Batcher) Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(Call) bool) error {
+	_ = b.Flush(ctx)
+	return b.Store.Calls(ctx, tenant, tools, from, to, each)
+}
+
 // Prune implements Store. It flushes first so events recorded before the call are subject to it.
 func (b *Batcher) Prune(ctx context.Context, before time.Time) (int64, error) {
 	_ = b.Flush(ctx)
