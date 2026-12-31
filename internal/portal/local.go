@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -62,6 +63,7 @@ func (s *server) localSetup(w http.ResponseWriter, r *http.Request) {
 	if !s.isSetupCode(in.Code) {
 		var err error
 		if login, err = s.Store.CheckCode(r.Context(), Hash(in.Code), s.Now()); errors.Is(err, ErrNotFound) {
+			// Not counted as a used link: nobody can tell what kind it was.
 			fail(w, http.StatusForbidden, "link_invalid")
 			return
 		} else if err != nil {
@@ -108,12 +110,12 @@ func (s *server) credential(w http.ResponseWriter, r *http.Request, in localInpu
 		fail(w, http.StatusForbidden, "wrong_code")
 		return Credential{}, nil, false
 	}
-	sealed, err := s.Vault.Seal(sealSecret+email, secret)
+	password, err := s.hash.hash(r.Context(), in.Password)
 	if err != nil {
 		s.storeErr(w, err)
 		return Credential{}, nil, false
 	}
-	password, err := s.hash.hash(r.Context(), in.Password)
+	sealed, err := s.seal(r.Context(), SecretName(email), secret)
 	if err != nil {
 		s.storeErr(w, err)
 		return Credential{}, nil, false
@@ -140,9 +142,12 @@ func (s *server) localJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Before the costly hash, so only people with a link can make the portal compute one.
-	first := s.isSetupCode(in.Code)
-	if !first {
+	first, kind := s.isSetupCode(in.Code), kindInvite
+	if first {
+		kind = kindSetup
+	} else {
 		if login, err := s.Store.CheckCode(r.Context(), Hash(in.Code), s.Now()); errors.Is(err, ErrNotFound) || (err == nil && login != "") {
+			s.Metrics.link(kind, false)
 			fail(w, http.StatusForbidden, "link_invalid")
 			return
 		} else if err != nil {
@@ -163,12 +168,14 @@ func (s *server) localJoin(w http.ResponseWriter, r *http.Request) {
 	if first {
 		action = "staff.setup"
 		if p, err = s.Store.Bootstrap(r.Context(), who, &cred, s.Now()); errors.Is(err, ErrExists) {
+			s.Metrics.link(kind, false)
 			fail(w, http.StatusForbidden, "link_invalid")
 			return
 		}
 	} else {
 		p, err = s.Store.Redeem(r.Context(), Hash(in.Code), who, &cred, s.Now())
 	}
+	s.Metrics.link(kind, err == nil)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		fail(w, http.StatusForbidden, "link_invalid")
@@ -192,6 +199,7 @@ func (s *server) localReset(w http.ResponseWriter, r *http.Request) {
 	}
 	email, err := s.Store.CheckCode(r.Context(), Hash(in.Code), s.Now())
 	if errors.Is(err, ErrNotFound) || (err == nil && email == "") {
+		s.Metrics.link(kindReset, false)
 		fail(w, http.StatusForbidden, "link_invalid")
 		return
 	} else if err != nil {
@@ -205,6 +213,7 @@ func (s *server) localReset(w http.ResponseWriter, r *http.Request) {
 	r, done := lasting(r)
 	defer done()
 	p, err := s.Store.UseReset(r.Context(), Hash(in.Code), cred, s.Now())
+	s.Metrics.link(kindReset, err == nil)
 	if errors.Is(err, ErrNotFound) {
 		fail(w, http.StatusForbidden, "link_invalid")
 		return
@@ -250,6 +259,8 @@ func (s *server) prove(ctx context.Context, email, password, code string) (Login
 		_, _ = matches(password, s.hash.dummy) // takes as long as a real one
 		if errors.Is(err, ErrLocked) {
 			s.Log.Warn("sign-in to a locked account", "email", email)
+			err = fmt.Errorf("%w: %w", errWrong, ErrLocked) // for the metrics. The answer stays the same
+			return Login{}, Proof{}, err
 		}
 		return Login{}, Proof{}, errWrong
 	}
@@ -262,7 +273,7 @@ func (s *server) prove(ctx context.Context, email, password, code string) (Login
 	}
 	p := Proof{StaffID: l.ID, Password: l.Password}
 	if len(code) == 6 {
-		if secret, err := s.Vault.Open(sealSecret+l.Subject, l.Secret); err != nil {
+		if secret, err := s.Vault.Open(SecretName(l.Subject), l.Secret); err != nil {
 			s.Log.Error("the authenticator secret does not open, this person needs a reset link", "staff", l.ID, "err", err)
 		} else {
 			p.Step = totpStep(secret, code, s.Now())
@@ -285,6 +296,9 @@ func (s *server) proveErr(w http.ResponseWriter, err error) {
 	}
 	switch {
 	case known:
+		if errors.Is(err, errBusy) {
+			s.Metrics.refused(refusedBusy)
+		}
 		fail(w, http.StatusServiceUnavailable, "busy")
 	case errors.Is(err, errWrong) || errors.Is(err, ErrStale):
 		fail(w, http.StatusForbidden, "wrong_login")
@@ -304,6 +318,7 @@ func (s *server) localLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	l, proof, err := s.prove(r.Context(), in.Email, in.Password, in.TOTP)
 	if err != nil {
+		s.Metrics.passwordFailed(r.Context(), err)
 		s.proveErr(w, err)
 		return
 	}
@@ -311,9 +326,11 @@ func (s *server) localLogin(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	token, session := s.newSession(l.ID)
 	if err := s.Store.FinishLogin(r.Context(), proof, session); err != nil {
+		s.Metrics.passwordFailed(r.Context(), err)
 		s.proveErr(w, err)
 		return
 	}
+	s.Metrics.signIn(wayPassword, resOK)
 	detail := ""
 	if proof.Recovery != "" {
 		detail = "with a recovery code"

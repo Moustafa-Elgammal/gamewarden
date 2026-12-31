@@ -51,6 +51,17 @@ export function compare(before: Manifest, after: Manifest): Difference[] {
   return out;
 }
 
+/** What a gateway refuses in this tool although it may run already, because the rule is newer than the tool. */
+export function mistakes(t: Tool): string[] {
+  const of = t.caps?.per_day_amount ? t.caps.amount_param : undefined;
+  const p = of ? t.params?.[of] : undefined;
+  return [
+    p?.type === 'integer' && (p.optional || p.min === undefined || p.min < 0)
+      && `The amount a day counts the input ${of}. Give ${of} a smallest value of 0 or more, and do not make it optional.`,
+    /[?#]/.test(t.http.url) && 'The path cannot have a ? or a #. An input that is not in the path is sent to the game anyway.',
+  ].filter(Boolean) as string[];
+}
+
 /** False when a number is too large for a browser to keep exactly. Saving would change it. */
 export function exact(v: unknown): boolean {
   if (typeof v === 'number') return Number.isSafeInteger(v);

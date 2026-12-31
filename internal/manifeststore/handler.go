@@ -51,6 +51,7 @@ const (
 //	GET  /v1/studio/manifest/versions              all versions, newest first
 //	GET  /v1/studio/manifest/versions/{id}         one version with its manifest
 //	POST /v1/studio/manifest/validate              check a manifest, store nothing (same body as the upload)
+//	                                               ?draft=1: rules added later are listed, not refused
 //	POST /v1/studio/manifest/versions/{id}/activate  roll back (or forward) to a version
 func Handler(m *Manager, v *studiosig.Verifier, a audit.Auditor) http.Handler {
 	h := &handler{m: m, v: v, audit: a, now: time.Now, reading: turns.New(1)}
@@ -209,7 +210,11 @@ func (h *handler) validate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer leave()
-	c, err := Validate(body, format(r))
+	check := Validate
+	if r.URL.Query().Get("draft") == "1" {
+		check = ValidateDraft
+	}
+	c, err := check(body, format(r))
 	if err != nil {
 		refuse(w, err)
 		return

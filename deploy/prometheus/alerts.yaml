@@ -1,5 +1,6 @@
 # Prometheus alert rules for gamewarden. Check them with:
 #   docker compose run --rm promtool check rules /deploy/prometheus/alerts.yaml
+#   docker compose run --rm promtool test rules /deploy/prometheus/alerts_test.yaml
 #
 # "Failure" outcomes are the codes that mean the gateway or its dependencies failed, not that a
 # player was refused: backend_unavailable, outcome_unknown, policy_unavailable and
@@ -63,7 +64,7 @@ groups:
           summary: "Relay calls are arriving but no game client is connected"
 
       - alert: GamewardenReplicaDown
-        expr: up{job=~".*gamewarden.*"} == 0
+        expr: up{job=~".*gamewarden.*", job!~".*gamewarden-portal.*"} == 0
         for: 3m
         labels: { severity: page }
         annotations:
@@ -71,7 +72,7 @@ groups:
           description: "{{ $labels.instance }} is down or its ops port is blocked."
 
       - alert: GamewardenReplicasNotReady
-        expr: kube_deployment_status_replicas_unavailable{deployment=~".*gamewarden.*"} > 0
+        expr: kube_deployment_status_replicas_unavailable{deployment=~".*gamewarden.*", deployment!~".*gamewarden-portal.*"} > 0
         for: 10m
         labels: { severity: warn }
         annotations:
@@ -88,8 +89,8 @@ groups:
 
       - alert: GamewardenPostgresPoolSaturated
         expr: |
-          max by (instance) (gamewarden_pgx_pool_acquired_conns / gamewarden_pgx_pool_max_conns) > 0.9
-          and max by (instance) (rate(gamewarden_pgx_pool_empty_acquire_total[5m])) > 0
+          max by (instance) (gamewarden_pgx_pool_acquired_conns{job!~".*gamewarden-portal.*"} / gamewarden_pgx_pool_max_conns) > 0.9
+          and max by (instance) (rate(gamewarden_pgx_pool_empty_acquire_total{job!~".*gamewarden-portal.*"}[5m])) > 0
         for: 5m
         labels: { severity: warn }
         annotations:
@@ -98,11 +99,86 @@ groups:
 
       - alert: GamewardenGoroutinesGrowing
         expr: |
-          min_over_time(go_goroutines[30m]) > 1000
-          and deriv(go_goroutines[1h]) > 0.1
+          min_over_time(go_goroutines{job!~".*gamewarden-portal.*"}[30m]) > 1000
+          and deriv(go_goroutines{job!~".*gamewarden-portal.*"}[1h]) > 0.1
         for: 15m
         labels: { severity: warn }
         annotations:
           summary: "{{ $labels.instance }} goroutine count keeps growing ({{ $value | printf \"%.2f\" }} per second)"
           description: "A leak or a stuck dependency. Take a goroutine profile if you have one, check the relay connection count and slow backend calls, then restart the replica."
 
+  # The studio portal. Players do not need it: these alerts are about the studio's staff.
+  - name: gamewarden-portal
+    rules:
+      - alert: GamewardenPortalDown
+        expr: up{job=~".*gamewarden-portal.*"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: "A studio portal replica is not answering scrapes"
+          description: "{{ $labels.instance }} is down or its ops port is blocked. Staff may be without their pages. To stop a tool now, call the gateway directly. See docs/RUNBOOK.md, Studio portal."
+
+      - alert: GamewardenPortalReplicasNotReady
+        expr: kube_deployment_status_replicas_unavailable{deployment=~".*gamewarden-portal.*"} > 0
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $value }} studio portal replicas are not ready"
+          description: "/readyz is failing. Look at the pod events, the portal log and its database."
+
+      - alert: GamewardenPortalPostgresPoolSaturated
+        expr: |
+          max by (instance) (gamewarden_pgx_pool_acquired_conns{job=~".*gamewarden-portal.*"} / gamewarden_pgx_pool_max_conns) > 0.9
+          and max by (instance) (rate(gamewarden_pgx_pool_empty_acquire_total{job=~".*gamewarden-portal.*"}[5m])) > 0
+        for: 5m
+        labels: { severity: warn }
+        annotations:
+          summary: "The portal {{ $labels.instance }} is using over 90% of its Postgres connections and pages are waiting"
+          description: "Check the portal's database for slow queries. Raise pool_max_conns in GAMEWARDEN_PORTAL_POSTGRES_URL if the database allows more connections."
+
+      - alert: GamewardenPortalGoroutinesGrowing
+        expr: |
+          min_over_time(go_goroutines{job=~".*gamewarden-portal.*"}[30m]) > 1000
+          and deriv(go_goroutines{job=~".*gamewarden-portal.*"}[1h]) > 0.1
+        for: 15m
+        labels: { severity: warn }
+        annotations:
+          summary: "The goroutine count of the portal {{ $labels.instance }} keeps growing ({{ $value | printf \"%.2f\" }} per second)"
+          description: "A leak, or a database or gateway that does not answer. Check those two, then restart the replica. Players notice nothing."
+
+      - alert: GamewardenPortalSignInFailures
+        expr: sum(increase(portal_sign_ins_total{result=~"failed|locked"}[10m])) > 20
+        labels: { severity: warn }
+        annotations:
+          summary: "More than 20 failed portal sign-ins in 10 minutes"
+          description: "{{ $value | humanize }} sign-ins failed. Somebody may be guessing passwords. The portal log has the staff ids, the proxy log has the addresses."
+
+      - alert: GamewardenPortalSignInUnavailable
+        expr: sum(increase(portal_sign_ins_total{result="unavailable"}[5m])) > 0
+        for: 5m
+        labels: { severity: warn }
+        annotations:
+          summary: "Staff cannot sign in to the portal"
+          description: "The identity provider or the portal's database does not answer, or the provider refuses the client secret. The portal log has the reason."
+
+      - alert: GamewardenPortalGatewayUnreachable
+        expr: sum(increase(portal_gateway_requests_total{result=~"unreachable|key_refused"}[10m])) >= 3
+        labels: { severity: warn }
+        annotations:
+          summary: "The portal cannot reach a game's gateway, or the gateway refuses its key"
+          description: "The metric does not say which game. Look for the line `gateway call` or `gateway check` in the portal log: it names the game."
+
+      - alert: GamewardenPortalStaffLogFailing
+        expr: sum(increase(portal_staff_log_failures_total[10m])) > 0
+        labels: { severity: page }
+        annotations:
+          summary: "Staff actions are missing in the portal's staff log"
+          description: "The action happened, but the database did not take the entry. Check the portal's database. The process log has each one as `staff action not stored in the log`."
+
+      - alert: GamewardenPortalSecretUnreadable
+        expr: max(portal_sealed_values{state="unreadable"}) > 0
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $value }} stored keys or authenticator secrets open with no secret the portal has"
+          description: "Those games or people do not work. `portal --reseal` lists them. See docs/RUNBOOK.md, When a stored value does not open."

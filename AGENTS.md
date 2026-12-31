@@ -124,7 +124,8 @@ Standing rules from earlier milestones:
   `studiosig.ReplayStore`: in memory per process, or Redis (`redisreplay`) shared by every replica
   when `--redis-addr` is set. New replay stores must pass `replaytest.Run`, and
   new `auth.RateLimiter`s (link code and registration limits; Redis: `redislimit`) `limittest.Run`.
-- Check deploy files (`deploy/`, Helm, Grafana, alerts) with `make deploy-check`.
+- Check deploy files (`deploy/`, Helm, Grafana, alerts) with `make deploy-check`. Alert rules have tests in
+  `deploy/prometheus/alerts_test.yaml`.
 
 ## Testing against a game
 

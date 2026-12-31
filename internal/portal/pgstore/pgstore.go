@@ -102,7 +102,9 @@ CREATE TABLE IF NOT EXISTS portal_log (
   action   text NOT NULL,
   game     text NOT NULL,
   detail   text NOT NULL
-);`
+);
+CREATE TABLE IF NOT EXISTS portal_settings (name text PRIMARY KEY, value text NOT NULL);
+INSERT INTO portal_settings (name, value) VALUES ('write_key', '') ON CONFLICT DO NOTHING;`
 
 const (
 	staffCols  = `id, issuer, subject, login, access, disabled, created_at`
@@ -162,7 +164,26 @@ func changed(tag pgconn.CommandTag, err error) error {
 	return err
 }
 
+// mayWrite refuses a value of a key that was replaced. The share lock lasts until the transaction ends, so
+// SetWriteKey waits for a write that was let through here. Call it before the transaction locks any row of
+// games or credentials.
+func mayWrite(ctx context.Context, tx pgx.Tx, sealed []byte) error {
+	var key string
+	if err := tx.QueryRow(ctx, `SELECT value FROM portal_settings WHERE name = 'write_key' FOR SHARE`).Scan(&key); err != nil {
+		return fmt.Errorf("read the write key: %w", err)
+	}
+	if key != "" && key != portal.SealedKeyID(sealed) {
+		return portal.ErrOldKey
+	}
+	return nil
+}
+
 func insertStaff(ctx context.Context, tx pgx.Tx, who portal.Identity, a portal.Access, cred *portal.Credential, now time.Time) (portal.Staff, error) {
+	if cred != nil {
+		if err := mayWrite(ctx, tx, cred.Secret); err != nil {
+			return portal.Staff{}, err
+		}
+	}
 	p, err := scanStaff(tx.QueryRow(ctx, `INSERT INTO portal_staff (id, issuer, subject, login, access, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (issuer, subject) DO NOTHING RETURNING `+staffCols,
 		portal.NewToken()[:16], who.Issuer, who.Subject, who.Login, a, now))
@@ -436,6 +457,9 @@ func (s *Store) UseReset(ctx context.Context, hash string, cred portal.Credentia
 		if err := mayStillGive(ctx, tx, maker, p.Access); err != nil {
 			return err
 		}
+		if err := mayWrite(ctx, tx, cred.Secret); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE portal_credentials SET password = $2, secret = $3, step = $4, recovery = $5, tries = 0, locked_until = NULL
 			WHERE staff_id = $1`, p.ID, cred.Password, cred.Secret, cred.Step, cred.Recovery); err != nil {
 			return err
@@ -513,8 +537,13 @@ func (s *Store) DeleteSession(ctx context.Context, hash string) error {
 
 // CreateGame implements portal.Store.
 func (s *Store) CreateGame(ctx context.Context, g portal.Game) error {
-	err := changed(s.pool.Exec(ctx, `INSERT INTO portal_games (`+gameCols+`) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
-		g.ID, g.Name, g.URL, g.KeyID, g.SealedKey, g.Approval, g.CreatedAt))
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := mayWrite(ctx, tx, g.SealedKey); err != nil {
+			return err
+		}
+		return changed(tx.Exec(ctx, `INSERT INTO portal_games (`+gameCols+`) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+			g.ID, g.Name, g.URL, g.KeyID, g.SealedKey, g.Approval, g.CreatedAt))
+	})
 	if errors.Is(err, portal.ErrNotFound) {
 		return portal.ErrExists
 	}
@@ -523,8 +552,24 @@ func (s *Store) CreateGame(ctx context.Context, g portal.Game) error {
 
 // UpdateGame implements portal.Store.
 func (s *Store) UpdateGame(ctx context.Context, g portal.Game) error {
-	return changed(s.pool.Exec(ctx, `UPDATE portal_games SET name = $2, url = $3, key_id = $4, sealed_key = $5, approval = $6 WHERE id = $1`,
-		g.ID, g.Name, g.URL, g.KeyID, g.SealedKey, g.Approval))
+	if len(g.SealedKey) == 0 {
+		err := changed(s.pool.Exec(ctx, `UPDATE portal_games SET name = $2, key_id = $4, approval = $5 WHERE id = $1 AND url = $3`,
+			g.ID, g.Name, g.URL, g.KeyID, g.Approval))
+		if errors.Is(err, portal.ErrNotFound) {
+			if _, err := s.Game(ctx, g.ID); err != nil {
+				return err
+			}
+			return portal.ErrStale
+		}
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := mayWrite(ctx, tx, g.SealedKey); err != nil {
+			return err
+		}
+		return changed(tx.Exec(ctx, `UPDATE portal_games SET name = $2, url = $3, key_id = $4, sealed_key = $5, approval = $6 WHERE id = $1`,
+			g.ID, g.Name, g.URL, g.KeyID, g.SealedKey, g.Approval))
+	})
 }
 
 // DeleteGame implements portal.Store.
@@ -656,4 +701,103 @@ func (s *Store) Prune(ctx context.Context, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// SetWriteKey implements portal.Store. The update waits for every transaction that holds the row in
+// mayWrite, and those that come later see the new value.
+func (s *Store) SetWriteKey(ctx context.Context, keyID string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE portal_settings SET value = $1 WHERE name = 'write_key'`, keyID)
+	if err == nil && tag.RowsAffected() != 1 {
+		return errors.New("portal_settings has no write_key row, start the portal once to create it")
+	}
+	return err
+}
+
+// WriteKey implements portal.Store.
+func (s *Store) WriteKey(ctx context.Context) (key string, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT value FROM portal_settings WHERE name = 'write_key'`).Scan(&key)
+	return key, err
+}
+
+// ListSealed implements portal.Store.
+func (s *Store) ListSealed(ctx context.Context) ([]portal.Sealed, error) {
+	rows, err := s.pool.Query(ctx, `SELECT 0, id, id, sealed_key FROM portal_games
+		UNION ALL SELECT 1, id, subject, secret FROM portal_credentials JOIN portal_staff ON id = staff_id ORDER BY 1, 2`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (portal.Sealed, error) {
+		var kind int
+		one := portal.Sealed{Kind: portal.SealedGame}
+		err := r.Scan(&kind, &one.ID, &one.Name, &one.Value)
+		if kind == 1 {
+			one.Kind, one.Name = portal.SealedCredential, portal.SecretName(one.Name)
+		}
+		return one, err
+	})
+}
+
+// ReplaceSealed implements portal.Store.
+func (s *Store) ReplaceSealed(ctx context.Context, old portal.Sealed, value []byte) (ok bool, err error) {
+	query := `UPDATE portal_games SET sealed_key = $3 WHERE id = $1 AND sealed_key = $2`
+	switch old.Kind {
+	case portal.SealedGame:
+	case portal.SealedCredential:
+		query = `UPDATE portal_credentials SET secret = $3 WHERE staff_id = $1 AND secret = $2`
+	default:
+		return false, errors.New("unknown kind of sealed value")
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := mayWrite(ctx, tx, value); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, query, old.ID, old.Value, value)
+		ok = tag.RowsAffected() == 1
+		return err
+	})
+	return ok && err == nil, err
+}
+
+// ListInvites implements portal.Store.
+func (s *Store) ListInvites(ctx context.Context, now time.Time) ([]portal.Invite, error) {
+	rows, err := s.pool.Query(ctx, `SELECT hash, access, created_by, expires FROM portal_invites WHERE expires > $1 ORDER BY expires, hash`, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[portal.Invite])
+}
+
+// cancel runs a DELETE that returns the access a link gave, and takes it back when by may not give that. The
+// staff lock keeps it apart from the use of the link.
+func (s *Store) cancel(ctx context.Context, by, query, arg string) error {
+	return s.locked(ctx, func(tx pgx.Tx) error {
+		var a portal.Access
+		if err := tx.QueryRow(ctx, query, arg).Scan(&a); err != nil {
+			return notFound(err)
+		}
+		err := mayStillGive(ctx, tx, by, a)
+		if errors.Is(err, portal.ErrNotFound) {
+			return portal.ErrAbove
+		}
+		return err
+	})
+}
+
+// DeleteInvite implements portal.Store.
+func (s *Store) DeleteInvite(ctx context.Context, by, hash string) error {
+	return s.cancel(ctx, by, `DELETE FROM portal_invites WHERE hash = $1 RETURNING access`, hash)
+}
+
+// ListResets implements portal.Store.
+func (s *Store) ListResets(ctx context.Context, now time.Time) ([]portal.Reset, error) {
+	rows, err := s.pool.Query(ctx, `SELECT staff_id, created_by, expires FROM portal_resets WHERE expires > $1 ORDER BY expires, staff_id`, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[portal.Reset])
+}
+
+// DeleteReset implements portal.Store.
+func (s *Store) DeleteReset(ctx context.Context, by, staffID string) error {
+	return s.cancel(ctx, by, `DELETE FROM portal_resets USING portal_staff WHERE staff_id = $1 AND id = staff_id RETURNING access`, staffID)
 }

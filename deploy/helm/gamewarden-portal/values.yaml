@@ -15,6 +15,7 @@ replicaCount: 2
 #   postgres-url         the portal's own database
 #   portal-secret        at least 32 random bytes (openssl rand -base64 48). Keep a copy: it encrypts
 #                        the games' admin keys
+#   portal-second-secret optional, only while portal-secret is replaced (docs/RUNBOOK.md)
 #   oidc-client-secret   not needed with oidc.publicClient or without oidc.issuer
 #   setup-code           optional, at least 24 characters. The first person to open
 #                        PUBLIC_URL/#/join/CODE becomes the admin. Remove it afterwards
@@ -44,6 +45,9 @@ service:
   type: ClusterIP
   port: 80
 
+ops:
+  port: 9091   # /healthz, /readyz, /metrics. It has its own Service and is never in the Ingress
+
 ingress:
   enabled: false
   className: ""
@@ -51,10 +55,19 @@ ingress:
   host: ""
   tlsSecret: ""
 
+# Scrape /metrics with the Prometheus operator. Also set networkPolicy.opsFrom.
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}   # for example release: kube-prometheus-stack
+
 networkPolicy:
   enabled: true
   # Who may reach the portal, for example the ingress controller's namespace. Empty means everybody.
   ingressFrom: []
+  # Who may scrape the ops port, for example [{namespaceSelector: {matchLabels: {name: monitoring}}}].
+  # Empty means nobody.
+  opsFrom: []
 
 resources:
   requests: { cpu: 50m, memory: 64Mi }

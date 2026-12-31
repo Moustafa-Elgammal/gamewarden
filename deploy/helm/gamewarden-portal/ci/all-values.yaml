@@ -6,7 +6,10 @@ oidc: { issuer: https://login.example.com, clientId: portal, publicClient: true 
 allowHTTPGateways: true
 extraArgs: ["--startup-wait=60s"]
 ingress: { enabled: true, className: nginx, annotations: { example.com/internal: "true" }, host: portal.example.com, tlsSecret: portal-tls }
+ops: { port: 9191 }
+serviceMonitor: { enabled: true, interval: 15s, labels: { release: kube-prometheus-stack } }
 networkPolicy:
+  opsFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
   ingressFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
 podAnnotations: { a: b }
 nodeSelector: { disk: ssd }

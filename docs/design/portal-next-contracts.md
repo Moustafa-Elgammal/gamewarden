@@ -1,6 +1,6 @@
 # Design: pilot preflight, portal operations, limit preview
 
-Status: A is built. B and C follow.
+Status: A and B are built. C follows.
 
 - **A**: check a studio's setup before its first pilot.
 - **B**: operate the portal: replace its secret, manage open links, watch it with metrics.
@@ -158,7 +158,7 @@ func BackendChecks(b Backend) []BackendCheck
 
 Sessions do not depend on the secret, so nobody is signed out.
 
-**Settings.** `GAMEWARDEN_PORTAL_SECRET` writes and reads. New: `GAMEWARDEN_PORTAL_SECOND_SECRET`, optional, at least 32 bytes and different from the first. It only reads. One value is enough: a replacement is finished or rolled back before the next one starts.
+**Settings.** The portal reads with `GAMEWARDEN_PORTAL_SECRET` and with the new `GAMEWARDEN_PORTAL_SECOND_SECRET`, which is optional, at least 32 bytes and different from the first. It writes with the one that the database names (`write_key`, below) if it has it, and with the first otherwise. So a replica can store during every step. One value is enough: a replacement is finished or rolled back before the next one starts.
 
 **Stored format.** New values are `"gwv\x01"` (4 bytes), key id (8 bytes), nonce (12 bytes), ciphertext. The additional data is the first 12 bytes followed by the name used today. The key id is the first 8 bytes of `sha256("gamewarden-portal-key-id\x00" + derived key)`. A value without the prefix, or whose tagged form does not open, is tried in the old form with each key. So values stored before this change keep working and need no migration.
 
@@ -211,7 +211,7 @@ Every statement that stores a sealed value (`CreateGame`, `UpdateGame` with a ke
 
 `UpdateGame` with a nil `SealedKey` leaves the stored key as it is. `updateGame` passes nil when no new key was entered, so an edit cannot undo a re-encryption.
 
-**Command.** `portal --reseal` needs only the database address and the two secrets. It calls `SetWriteKey(v.KeyID())`, then goes over `ListSealed` until nothing is left to change, at most 5 times. It prints counts and the unreadable items by game id or staff id, writes the staff log entry, and exits 1 if anything is unreadable or left. When a value is unreadable at the start, it lists it and stops before `SetWriteKey`: enter that game's key again, or reset that person, then run it again. Running it again is safe and changes nothing.
+**Command.** `portal --reseal` needs only the database address and the two secrets. It calls `SetWriteKey(v.KeyID())`, then goes over `ListSealed` until nothing is left to change, at most 5 times. It prints counts and the unreadable items by game id or staff id, writes the staff log entry, and exits 1 if anything is unreadable or left. When a value is unreadable at the start, it lists it and stops before `SetWriteKey`: enter that game's key again, or reset that person, then run it again. When the secret of those values is lost for good, `--accept-unreadable=N` goes on without them. N must be their exact number, and they stay as they are. Running it again is safe and changes nothing.
 
 **Steps for the runbook.** Each step is a complete rollout. Secrets go into the Kubernetes Secret or an environment file, never on a command line.
 
@@ -219,18 +219,18 @@ Every statement that stores a sealed value (`CreateGame`, `UpdateGame` with a ke
 |---|---|---|---|
 | 0. All replicas run a build with this feature | old | | |
 | 1. Teach every replica the new secret | old | new | remove the second |
-| 2. Write with the new one | new | old | go to step 1 |
+| 2. Put the new one first | new | old | go to step 1 |
 | 3. `portal --reseal`, until it exits 0 | new | old | swap the two, roll out, run `--reseal` |
 | 4. Remove the old one | new | | add it back as the second |
 
 - Interrupted at any point: every value opens with one of the two secrets. Repeat the step.
-- Step 3 while a replica still writes with the old secret: that replica gets `portal_key_replaced` for new keys and accounts until it is replaced. Reading goes on.
+- Until step 3, every replica writes with the old secret if the database names it, or with its first one. From step 3 on, all write with the new one. A replica that does not have it gets `portal_key_replaced` for new keys and accounts. Reading goes on.
 - Keep the old secret as long as you keep database backups from before step 3.
 - After a leak of the secret, the replacement is not enough. Rotate every game's admin key at its gateway too, enter the new ones, and reset the second factor of the people with local accounts. The runbook says this at the top of the section.
 
 At start and once an hour, each replica counts the states with `CountSealed`, sets a metric, and logs a warning when something is unreadable or when its key is not the write key.
 
-**Sign-in cookie.** `internal/auth/oidc` stays as it is. `internal/portal/signinpair.go` has `func SignInPair(first, second SignIn) SignIn`. `Begin` uses the first. `Complete` uses the first, and the second only when the first returns `oidc.ErrSession`. `cmd/portal` builds one flow per secret over one shared verifier.
+**Sign-in cookie.** The flow in `internal/auth/oidc` stays as it is. Only `ErrCode` is new there, for the metrics: the provider refused the authorization code. `internal/portal/signinpair.go` has `func SignInPair(first, second SignIn) SignIn`. `Begin` uses the first. `Complete` uses the first, and the second only when the first returns `oidc.ErrSession`. `cmd/portal` builds one flow per secret over one shared verifier.
 
 ### B2. Open links
 

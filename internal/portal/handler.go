@@ -67,8 +67,10 @@ type Config struct {
 	Local bool
 	// PasswordRounds is for tests. 0 means the safe default.
 	PasswordRounds int
-	Log            *slog.Logger
-	Now            func() time.Time // nil means time.Now
+	// Metrics counts requests and failures. Nil counts nothing.
+	Metrics *Metrics
+	Log     *slog.Logger
+	Now     func() time.Time // nil means time.Now
 }
 
 type server struct {
@@ -85,6 +87,7 @@ func Handler(c Config) http.Handler {
 	}
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
 	s := &server{Config: c, secure: strings.HasPrefix(c.PublicURL, "https://"), hash: newHasher(c.PasswordRounds), limits: newLimits(c.Now)}
+	s.limits.metrics = c.Metrics
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", s.login)
 	mux.HandleFunc("GET "+CallbackPath, s.callback)
@@ -125,6 +128,9 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("PUT /api/roles/{id}", s.onPortal(PermManageStaff, s.updateRole))
 	mux.HandleFunc("DELETE /api/roles/{id}", s.onPortal(PermManageStaff, s.deleteRole))
 	mux.HandleFunc("POST /api/invites", s.onPortal(PermManageStaff, s.createInvite))
+	mux.HandleFunc("GET /api/invites", s.onPortal(PermManageStaff, s.listLinks))
+	mux.HandleFunc("DELETE /api/invites/{id}", s.onPortal(PermManageStaff, s.cancelInvite))
+	mux.HandleFunc("DELETE /api/staff/{id}/reset", s.onPortal(PermManageStaff, s.cancelReset))
 	mux.HandleFunc("GET /api/log", s.onPortal(PermLog, s.readLog))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "not_found") })
@@ -136,7 +142,7 @@ func Handler(c Config) http.Handler {
 	// together with the SameSite cookie stops cross-site request forgery.
 	csrf := http.NewCrossOriginProtection()
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusForbidden, "cross_origin") }))
-	return headers(s.secure, csrf.Handler(plain(mux)))
+	return c.Metrics.count(headers(s.secure, csrf.Handler(plain(mux))))
 }
 
 // plain refuses addresses with control characters or broken text. No id or name here has them, and the
@@ -231,11 +237,15 @@ func (s *server) storeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrAbove):
 		fail(w, http.StatusForbidden, "above_you")
 	case errors.Is(err, errBusy):
+		s.Metrics.refused(refusedBusy)
 		fail(w, http.StatusServiceUnavailable, "busy")
 	case errors.Is(err, ErrInUse):
 		fail(w, http.StatusConflict, "in_use")
 	case errors.Is(err, ErrStale):
 		fail(w, http.StatusConflict, "changed_meanwhile")
+	case errors.Is(err, ErrOldKey):
+		s.Log.Error("not stored: the database takes only what another secret encrypted, see the runbook", "key", s.Vault.KeyID())
+		fail(w, http.StatusServiceUnavailable, "portal_key_replaced")
 	case errors.Is(err, context.Canceled): // the browser is gone, which is no problem of the store
 		fail(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 	default:
@@ -286,6 +296,7 @@ func (s *server) record(ctx context.Context, who Staff, action, game, detail str
 	defer cancel()
 	err := s.Store.AppendLog(ctx, LogEntry{Time: s.Now(), StaffID: who.ID, Login: who.Login, Action: action, Game: game, Detail: cut(detail)})
 	if err != nil {
+		s.Metrics.logFailed()
 		s.Log.Error("staff action not stored in the log", "err", err, "staff", who.ID, "action", action, "game", game)
 	}
 }
@@ -309,6 +320,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	to, err := s.SignIn.Begin(r.Context(), w, map[string]string{"portal": "1"})
 	if err != nil {
+		s.Metrics.ssoFailed(r, err)
 		s.Log.Error("sign-in start", "err", err)
 		s.home(w, r, "sign_in_unavailable")
 		return
@@ -336,6 +348,7 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	to, err := s.SignIn.Begin(r.Context(), w, map[string]string{"portal": "1", "invite": in.Invite})
 	if err != nil {
+		s.Metrics.ssoFailed(r, err)
 		s.Log.Error("sign-in start", "err", err)
 		fail(w, http.StatusServiceUnavailable, "sign_in_unavailable")
 		return
@@ -359,6 +372,7 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.SignIn.Complete(r.Context(), w, r)
 	if err != nil {
+		s.Metrics.ssoFailed(r, err)
 		s.Log.Warn("sign-in refused", "err", err)
 		s.home(w, r, "sign_in_failed")
 		return
@@ -368,21 +382,25 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 	who := Identity{Issuer: res.Issuer, Subject: res.Subject, Login: res.Player}
 	staff, code, err := s.admit(r.Context(), who, res.Payload["invite"])
 	if err != nil {
+		s.Metrics.signIn(waySSO, resUnavailable)
 		s.Log.Error("portal store", "err", err)
 		s.home(w, r, "temporarily_unavailable")
 		return
 	}
 	if code != "" {
+		s.Metrics.signIn(waySSO, resFailed)
 		s.Log.Warn("sign-in without access", "reason", code)
 		s.home(w, r, code)
 		return
 	}
 	token, session := s.newSession(staff.ID)
 	if err := s.Store.CreateSession(r.Context(), session); err != nil {
+		s.Metrics.signIn(waySSO, resUnavailable)
 		s.Log.Error("portal store", "err", err)
 		s.home(w, r, "temporarily_unavailable")
 		return
 	}
+	s.Metrics.signIn(waySSO, resOK)
 	http.SetCookie(w, s.cookie(token, int(SessionTTL.Seconds())))
 	s.record(r.Context(), staff, "sign_in", "", "")
 	s.home(w, r, "")
@@ -399,15 +417,17 @@ func (s *server) admit(ctx context.Context, who Identity, invite string) (Staff,
 	}
 	var p Staff
 	var err error
-	hash, joined := Hash(invite), "staff.join"
+	hash, joined, kind := Hash(invite), "staff.join", kindInvite
 	if s.isSetupCode(invite) {
-		joined = "staff.setup"
+		joined, kind = "staff.setup", kindSetup
 		if p, err = s.Store.Bootstrap(ctx, who, nil, s.Now()); errors.Is(err, ErrExists) {
+			s.Metrics.link(kind, false)
 			return Staff{}, "invite_invalid", nil
 		}
 	} else {
 		p, err = s.Store.Redeem(ctx, hash, who, nil, s.Now())
 	}
+	s.Metrics.link(kind, err == nil)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return Staff{}, "invite_invalid", nil
@@ -540,7 +560,7 @@ func (s *server) onGame(p Permission, next func(http.ResponseWriter, *http.Reque
 			return
 		}
 		if p == PermDraft { // each of them stores a whole document
-			if ok, _, _ := s.limits.drafts.Allow(r.Context(), who.ID); !ok {
+			if !s.limits.allow(r.Context(), s.limits.drafts, who, refusedDrafts) {
 				fail(w, http.StatusTooManyRequests, "too_many_drafts")
 				return
 			}
@@ -667,7 +687,7 @@ func (s *server) createGame(w http.ResponseWriter, r *http.Request, who Staff) {
 		invalid(w, problem)
 		return
 	}
-	sealed, err := s.Vault.Seal(in.ID, []byte(in.AdminKey))
+	sealed, err := s.seal(r.Context(), in.ID, []byte(in.AdminKey))
 	if err != nil {
 		s.storeErr(w, err)
 		return
@@ -679,6 +699,16 @@ func (s *server) createGame(w http.ResponseWriter, r *http.Request, who Staff) {
 	}
 	s.record(r.Context(), who, "game.create", g.ID, g.URL)
 	reply(w, http.StatusCreated, view(g, who))
+}
+
+// seal encrypts for the database, with the key that may write there. From the second replacement of the secret
+// on, that is still the second key until --reseal has run. The store checks it again.
+func (s *server) seal(ctx context.Context, name string, plain []byte) ([]byte, error) {
+	key, err := s.Store.WriteKey(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.Vault.SealFor(key, name, plain)
 }
 
 func (s *server) updateGame(w http.ResponseWriter, r *http.Request, who Staff) {
@@ -707,10 +737,10 @@ func (s *server) updateGame(w http.ResponseWriter, r *http.Request, who Staff) {
 		invalid(w, "admin_key: enter it again to change the address")
 		return
 	}
-	g.Name, g.URL, g.KeyID = in.Name, in.URL, in.KeyID
+	g.Name, g.URL, g.KeyID, g.SealedKey = in.Name, in.URL, in.KeyID, nil
 	detail := g.URL
-	if in.AdminKey != "" { // left out: keep the key
-		if g.SealedKey, err = s.Vault.Seal(id, []byte(in.AdminKey)); err != nil {
+	if in.AdminKey != "" { // left out: the store keeps the key it has by then
+		if g.SealedKey, err = s.seal(r.Context(), id, []byte(in.AdminKey)); err != nil {
 			s.storeErr(w, err)
 			return
 		}

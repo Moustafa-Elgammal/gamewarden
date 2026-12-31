@@ -45,6 +45,16 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   checks, public address, identity provider and Redis. It only reads. An address that is given and whose
   checks cannot start is a `fix`, and the last line counts the checks that did not run. The Dockerfile has a
   `gwctl` target. New guide: [Your first pilot](docs/guides/first-pilot.md).
+- The portal's secret can be replaced while it runs: `GAMEWARDEN_PORTAL_SECOND_SECRET` and
+  `portal --reseal`. If a secret is lost for good, `--reseal --accept-unreadable=N` goes on without the
+  values that nothing opens, and deletes nothing. See the
+  [runbook](docs/RUNBOOK.md#studio-portal).
+- A portal draft of live tools that break the new manifest rules opens, and lists what to correct. For this,
+  `POST /v1/studio/manifest/validate` takes `?draft=1`.
+- The portal's staff page lists invite and reset links that nobody has used, and removes them.
+- The portal serves metrics on `--ops-addr` (default `127.0.0.1:9091`), with alerts in
+  `deploy/prometheus/alerts.yaml`. The chart has an ops Service, a ServiceMonitor and
+  `networkPolicy.opsFrom`.
 
 ### Changed
 

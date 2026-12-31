@@ -1,6 +1,6 @@
 # Tutorial 16: Give staff the right access
 
-Verified against gamewarden main (commit def508e). About 15 minutes. The script
+Verified against gamewarden main (commit 6ce829f and later). About 15 minutes. The script
 [`16-give-staff-the-right-access.sh`](16-give-staff-the-right-access.sh) does the same steps, and CI runs
 it.
 
@@ -47,6 +47,15 @@ When you change the role later, the change applies at once to everybody who has 
 
 ![The invite dialog, with a role for each game](../images/portal/invite.webp)
 
+Did you send a link to the wrong person, or make one too many? **Open links**, under the list of people, has
+every invite and reset link that nobody has used yet, with who made it and until when it works. Click
+**Remove**, and the link stops working at once. The page cannot show the link itself again. If you lost it,
+remove it and make a new one.
+
+A link marked **Does not work** was made by somebody who has been blocked or has less access now. Nobody can use
+it, and you can remove it. You see only the links that give no more than you may do yourself. The page tells you
+when there are others.
+
 Sam sees Tiny City, can stop its tools, and has no buttons for anything else. The server checks this too,
 not only the page.
 
@@ -76,13 +85,14 @@ session in the portal can go on for up to 12 hours.
 
 ## 7. See who did what
 
-Open **Log**. It has every invite, role change, reset, stop, draft and publication, with the person and the
+Open **Log**. It has every invite, removed link, role change, reset, stop, draft and publication, with the person and the
 time. Only an admin, or a role with this permission for all games, can read it.
 
 ## A short routine
 
 - Have two admins. One can then reset the other.
 - Once a month, read the list on **Staff**. Block whoever left, and lower the roles that nobody needs.
+- Look at **Open links** at the same time, and remove what nobody needs.
 - Give `Admin` to people, not to shared accounts. The log is only as good as its names.
 
 ## Clean up
@@ -94,7 +104,7 @@ docker compose -f examples/portal/compose.yml --profile demo --profile local dow
 ## What you learned
 
 - A role belongs to a game. Give each person the smallest one that fits.
-- Invites and resets are links that work once. Send them in private.
+- Invites and resets are links that work once. Send them in private, and remove those that you do not need.
 - Blocking works at once, and closing the account elsewhere does not replace it.
 
 Next: [connect the portal to your studio](17-connect-the-portal-to-your-studio.md).

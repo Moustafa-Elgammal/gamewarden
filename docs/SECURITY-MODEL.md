@@ -156,6 +156,11 @@ decisions are in [DECISIONS.md](DECISIONS.md#portal-sign-in-provider-accounts-in
 | One person or one gateway that takes the stop button from everybody | Limits for each person, and turns for large documents. Stopping a tool needs no turn | `TestTooManyCalls`, `TestStoppingNeedsNoPlace` |
 | A strange answer from a gateway | A size limit, and one broken part of a page leaves the others | `TestReadAnswer`, `examples/portal/check.sh browser` |
 | Links in an access log | The codes of invites and reset links are never in an address that a server sees | `TestInvitesStayOutOfAddresses` |
+| A leaked portal secret | It can be replaced in place, and a replica with the old one cannot store. The admin keys must be rotated at the gateways too | `TestReplaceTheSecret`, `TestSetWriteKeyWaitsForWritesUnderWay` |
+| A lost portal secret, or `--reseal` with a wrong one | Unreadable values are never deleted. Going on without them needs their exact number, and is in the staff log | `TestTheSecretIsLost`, `TestAcceptedByMistake` |
+| A link sent to the wrong person | Staff who may give the same access can remove it. The list has no code and no hash | `TestOpenLinks` |
+| Names in metrics | Labels are fixed words, routes and status codes, on a listener of their own | `TestMetrics` |
+| Made-up sign-in codes | They count as failed sign-ins, not as a provider that is down | `TestSignInFailuresOfTheProvider` |
 
 What stays with you:
 

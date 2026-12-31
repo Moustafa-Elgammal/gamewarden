@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Param, Tool } from './api';
-import { tiers } from './tool';
+import { mistakes, tiers } from './tool';
 import { Area, Check, Dialog, Field, Select } from './ui';
 
 interface Input { key: number; name: string; type: string; optional: boolean; min: string; max: string; choices: string }
@@ -48,7 +48,7 @@ export function ToolForm({ tool, taken, close, save }: { tool?: Tool; taken: str
       };
     }
     const perDay = acts ? whole('Amount a day', amount) : undefined;
-    return {
+    const made: Tool = {
       name, description, tier, confirm: (acts && confirm) || undefined, backend: backend === 'http' ? tool?.backend && 'http' : backend,
       caps: {
         cooldown_seconds: whole('Seconds between calls', cooldown), per_day_calls: acts ? whole('Calls a day', calls) : undefined,
@@ -57,6 +57,9 @@ export function ToolForm({ tool, taken, close, save }: { tool?: Tool; taken: str
       http: backend === 'http' ? { method, url } : { method: '', url: '' },
       params: inputs.length ? params : undefined,
     };
+    const wrong = mistakes(made);
+    if (wrong.length) throw new Error(wrong.join(' '));
+    return made;
   };
 
   return (

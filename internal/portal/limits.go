@@ -30,6 +30,7 @@ type limits struct {
 	reads, changes, drafts *auth.MemoryLimiter
 	person, game           *turns.Named
 	all                    turns.Turns
+	metrics                *Metrics
 }
 
 func newLimits(now func() time.Time) *limits {
@@ -38,6 +39,15 @@ func newLimits(now func() time.Time) *limits {
 		drafts: auth.NewMemoryLimiter(draftsPerHour, time.Hour, now),
 		person: turns.NewNamed(placesPerPerson), game: turns.NewNamed(placesPerGame), all: turns.New(places),
 	}
+}
+
+// allow takes one from who's share of limit, and counts a refusal.
+func (l *limits) allow(ctx context.Context, limit auth.RateLimiter, who Staff, reason string) bool {
+	ok, _, _ := limit.Allow(ctx, who.ID)
+	if !ok {
+		l.metrics.refused(reason)
+	}
+	return ok
 }
 
 type placeKey struct{}
@@ -61,6 +71,7 @@ func (l *limits) room(ctx context.Context, who Staff, g Game) error {
 	if p.leave != nil {
 		return nil
 	}
+	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, placeWait)
 	defer cancel()
 	var got []func()
@@ -73,6 +84,9 @@ func (l *limits) room(ctx context.Context, who Staff, g Game) error {
 		if err != nil {
 			for _, leave := range got {
 				leave()
+			}
+			if asked.Err() == nil { // or the browser left
+				l.metrics.refused(refusedBusy)
 			}
 			return errBusy
 		}

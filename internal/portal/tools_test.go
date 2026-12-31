@@ -245,6 +245,27 @@ func TestDraftInput(t *testing.T) {
 	r.do(admin, "GET", "/api/games/city/changes/nope", "", 404)
 }
 
+// Tools that ran before the gateway had a rule can be opened in a draft and corrected one by one.
+func TestADraftOfOldTools(t *testing.T) {
+	r, admin, now, _, _ := toolRig(t)
+	const changes = "/api/games/city/changes"
+	doc := func(a, b string) string {
+		return `{"version":1,"tools":[{"name":"tool_a","description":"d","tier":"read","http":{"method":"GET","url":"/a` + a + `"}},
+			{"name":"tool_b","description":"d","tier":"read","http":{"method":"GET","url":"/b` + b + `"}}]}`
+	}
+	id := r.do(admin, "POST", changes, draft(doc("?x=1", "?x=1"), 1, 0), 201)["id"].(string)
+	r.do(admin, "PUT", changes+"/"+id, draft(doc("", "?x=1"), 1, 1), 200)
+	e := r.do(admin, "POST", changes+"/"+id+"/publish", `{"rev":2}`, 422)
+	if d, _ := e["detail"].(string); e["error"] != "invalid_manifest" || !strings.Contains(d, `"tool_b"`) || strings.Contains(d, `"tool_a"`) {
+		t.Errorf("%v", e)
+	}
+	r.do(admin, "PUT", changes+"/"+id, draft(doc("", ""), 1, 2), 200)
+	r.do(admin, "POST", changes+"/"+id+"/publish", `{"rev":3}`, 200)
+	if len(now.m.Tools) != 2 {
+		t.Errorf("%+v", now.m.Tools)
+	}
+}
+
 // Each draft is a whole document, so one person cannot fill the database with them in no time.
 func TestTooManyDrafts(t *testing.T) {
 	r, admin := gatewayRig(t, func(w http.ResponseWriter, q *http.Request) {

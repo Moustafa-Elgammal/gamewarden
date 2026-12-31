@@ -1,6 +1,6 @@
 # Tutorial 17: Connect the portal to your studio
 
-Verified against gamewarden main (commit def508e). About 20 minutes. The script
+Verified against gamewarden main (commit 6ce829f and later). About 20 minutes. The script
 [`17-connect-the-portal-to-your-studio.sh`](17-connect-the-portal-to-your-studio.sh) does the same steps, and
 CI runs it.
 
@@ -67,6 +67,13 @@ These are the settings that matter. You find them in `examples/portal/compose.ym
 | `GAMEWARDEN_PORTAL_SECRET` | At least 32 random bytes. It encrypts the admin keys. Keep a copy in another place than the database |
 | `GAMEWARDEN_PORTAL_SETUP_CODE` | Makes the first person an admin. You remove it afterwards |
 
+The portal also has a second port for your monitoring, `--ops-addr`. It is `127.0.0.1:9091` unless you change it,
+so nobody outside can read it. Look at it from inside:
+
+```bash
+pdc exec dex wget -qO- http://127.0.0.1:9091/metrics | grep portal_sign_ins
+```
+
 The demo also has `--oidc-allow-insecure-http` and `--allow-http-gateways`, because everything is on your
 computer. Leave them out in production.
 
@@ -131,10 +138,13 @@ send the first invite:
 - [ ] The portal is on a private network, behind a VPN or an internal load balancer, with https.
 - [ ] The proxy limits requests per address for `/login`.
 - [ ] The portal has its own database, and a backup of it.
-- [ ] `GAMEWARDEN_PORTAL_SECRET` is random, and a copy is in your secret store.
+- [ ] `GAMEWARDEN_PORTAL_SECRET` is random, and a copy is in your secret store. You can
+      [replace it](../RUNBOOK.md#replace-the-portals-secret) later without stopping the portal.
 - [ ] Every game has an admin key that only the portal uses.
 - [ ] The setup code is gone from the settings, and the portal was restarted.
 - [ ] There are two admins.
+- [ ] Your monitoring reads `--ops-addr`, and [the portal's alerts](../RUNBOOK.md#watch-the-portal) reach
+      somebody. The staff's address does not serve `/metrics`.
 - [ ] Whoever is on call has done [tutorial 14](14-handle-an-incident-in-the-portal.md) once.
 
 ## When it does not work

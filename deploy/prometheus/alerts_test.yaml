@@ -1,0 +1,168 @@
+# Tests of the portal's alert rules, and of the gateway rules that must not fire for the portal:
+#   docker compose run --rm promtool test rules /deploy/prometheus/alerts_test.yaml
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: a portal is down, and only the portal's alerts fire
+    interval: 1m
+    input_series:
+      - { series: 'up{job="studio-gamewarden-portal-ops", instance="p:9091"}', values: "0x20" }
+      - { series: 'up{job="agents-gamewarden-ops", instance="g:9090"}', values: "1x20" }
+      - { series: 'kube_deployment_status_replicas_unavailable{deployment="studio-gamewarden-portal"}', values: "1x20" }
+      - { series: 'kube_deployment_status_replicas_unavailable{deployment="agents-gamewarden"}', values: "0x20" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing", alertname=~".*(Down|NotReady)"})
+        eval_time: 2m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing", alertname=~".*(Down|NotReady)"})
+        eval_time: 15m
+        exp_samples:
+          - { labels: '{alertname="GamewardenPortalDown"}', value: 1 }
+          - { labels: '{alertname="GamewardenPortalReplicasNotReady"}', value: 1 }
+
+  - name: a gateway is down, and only the gateway's alerts fire
+    interval: 1m
+    input_series:
+      - { series: 'up{job="studio-gamewarden-portal-ops", instance="p:9091"}', values: "1x20" }
+      - { series: 'up{job="agents-gamewarden-ops", instance="g:9090"}', values: "0x20" }
+      - { series: 'kube_deployment_status_replicas_unavailable{deployment="studio-gamewarden-portal"}', values: "0x20" }
+      - { series: 'kube_deployment_status_replicas_unavailable{deployment="agents-gamewarden"}', values: "2x20" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing", alertname=~".*(Down|NotReady)"})
+        eval_time: 15m
+        exp_samples:
+          - { labels: '{alertname="GamewardenReplicaDown"}', value: 1 }
+          - { labels: '{alertname="GamewardenReplicasNotReady"}', value: 1 }
+
+  - name: a healthy portal raises nothing
+    interval: 1m
+    input_series:
+      - { series: 'portal_sign_ins_total{way="password", result="ok"}', values: "0+30x30" }
+      - { series: 'portal_sign_ins_total{way="password", result="failed"}', values: "0+1x30" }
+      - { series: 'portal_sign_ins_total{way="sso", result="unavailable"}', values: "0x30" }
+      - { series: 'portal_gateway_requests_total{result="ok"}', values: "0+60x30" }
+      - { series: 'portal_gateway_requests_total{result="refused"}', values: "0+5x30" }
+      - { series: 'portal_gateway_requests_total{result="unreachable"}', values: "0 0 0 2x27" }
+      - { series: 'portal_staff_log_failures_total', values: "0x30" }
+      - { series: 'portal_sealed_values{state="old"}', values: "5x30" }
+      - { series: 'portal_sealed_values{state="unreadable"}', values: "0x30" }
+    promql_expr_test:
+      - expr: ALERTS{alertname=~"GamewardenPortal.*"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: ALERTS{alertname=~"GamewardenPortal.*"}
+        eval_time: 30m
+        exp_samples: []
+
+  - name: failed and locked sign-ins count together
+    interval: 1m
+    input_series:
+      - { series: 'portal_sign_ins_total{way="password", result="failed"}', values: "0 0 0+2x20" }
+      - { series: 'portal_sign_ins_total{way="password", result="locked"}', values: "0 0 0+1x20" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 4m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 12m
+        exp_samples: [{ labels: '{alertname="GamewardenPortalSignInFailures"}', value: 1 }]
+
+  - name: the identity provider is down, once is not enough
+    interval: 1m
+    input_series:
+      - { series: 'portal_sign_ins_total{way="sso", result="unavailable"}', values: "0 0 1x7 1+1x20" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 8m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 20m
+        exp_samples: [{ labels: '{alertname="GamewardenPortalSignInUnavailable"}', value: 1 }]
+
+  - name: a gateway is unreachable, then refuses the key
+    interval: 1m
+    input_series:
+      - { series: 'portal_gateway_requests_total{result="unreachable"}', values: "0 0 1 2x20" }
+      - { series: 'portal_gateway_requests_total{result="key_refused"}', values: "0 0 0 0 0 0 1x17" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 10m
+        exp_samples: [{ labels: '{alertname="GamewardenPortalGatewayUnreachable"}', value: 1 }]
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 23m
+        exp_samples: []
+
+  - name: one lost log entry is enough
+    interval: 1m
+    input_series:
+      - { series: 'portal_staff_log_failures_total{instance="p"}', values: "0 0 0 1x10" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 2m
+        exp_samples: []
+      - expr: count by (alertname, severity) (ALERTS{alertstate="firing"})
+        eval_time: 4m
+        exp_samples: [{ labels: '{alertname="GamewardenPortalStaffLogFailing", severity="page"}', value: 1 }]
+
+  - name: an unreadable value on one replica
+    interval: 1m
+    input_series:
+      - { series: 'portal_sealed_values{state="unreadable", instance="a"}', values: "0x30" }
+      - { series: 'portal_sealed_values{state="unreadable", instance="b"}', values: "0 0 2x28" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 11m
+        exp_samples: []
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 13m
+        exp_samples: [{ labels: '{alertname="GamewardenPortalSecretUnreadable"}', value: 1 }]
+
+  - name: the portal waits for connections and leaks, and only its own alerts fire
+    interval: 1m
+    input_series:
+      - { series: 'gamewarden_pgx_pool_acquired_conns{job="studio-gamewarden-portal-ops", instance="p:9091"}', values: "10x120" }
+      - { series: 'gamewarden_pgx_pool_max_conns{job="studio-gamewarden-portal-ops", instance="p:9091"}', values: "10x120" }
+      - { series: 'gamewarden_pgx_pool_empty_acquire_total{job="studio-gamewarden-portal-ops", instance="p:9091"}', values: "0+5x120" }
+      - { series: 'go_goroutines{job="studio-gamewarden-portal-ops", instance="p:9091"}', values: "2000+60x120" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 100m
+        exp_samples:
+          - { labels: '{alertname="GamewardenPortalGoroutinesGrowing"}', value: 1 }
+          - { labels: '{alertname="GamewardenPortalPostgresPoolSaturated"}', value: 1 }
+
+  - name: a gateway waits for connections and leaks, and only its own alerts fire
+    interval: 1m
+    input_series:
+      - { series: 'gamewarden_pgx_pool_acquired_conns{job="agents-gamewarden-ops", instance="g:9090"}', values: "10x120" }
+      - { series: 'gamewarden_pgx_pool_max_conns{job="agents-gamewarden-ops", instance="g:9090"}', values: "10x120" }
+      - { series: 'gamewarden_pgx_pool_empty_acquire_total{job="agents-gamewarden-ops", instance="g:9090"}', values: "0+5x120" }
+      - { series: 'go_goroutines{job="agents-gamewarden-ops", instance="g:9090"}', values: "2000+60x120" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 100m
+        exp_samples:
+          - { labels: '{alertname="GamewardenGoroutinesGrowing"}', value: 1 }
+          - { labels: '{alertname="GamewardenPostgresPoolSaturated"}', value: 1 }
+
+  - name: a gateway whose name has the word portal keeps the gateway's alerts
+    interval: 1m
+    input_series:
+      - { series: 'up{job="playerportal-gamewarden-ops", instance="g:9090"}', values: "0x120" }
+      - { series: 'kube_deployment_status_replicas_unavailable{deployment="playerportal-gamewarden"}', values: "1x120" }
+      - { series: 'gamewarden_pgx_pool_acquired_conns{job="playerportal-gamewarden-ops", instance="g:9090"}', values: "10x120" }
+      - { series: 'gamewarden_pgx_pool_max_conns{job="playerportal-gamewarden-ops", instance="g:9090"}', values: "10x120" }
+      - { series: 'gamewarden_pgx_pool_empty_acquire_total{job="playerportal-gamewarden-ops", instance="g:9090"}', values: "0+5x120" }
+      - { series: 'go_goroutines{job="playerportal-gamewarden-ops", instance="g:9090"}', values: "2000+60x120" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 100m
+        exp_samples:
+          - { labels: '{alertname="GamewardenReplicaDown"}', value: 1 }
+          - { labels: '{alertname="GamewardenReplicasNotReady"}', value: 1 }
+          - { labels: '{alertname="GamewardenGoroutinesGrowing"}', value: 1 }
+          - { labels: '{alertname="GamewardenPostgresPoolSaturated"}', value: 1 }

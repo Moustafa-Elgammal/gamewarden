@@ -64,6 +64,10 @@ service: [DECISIONS.md](DECISIONS.md#studio-portal-a-separate-service-on-the-adm
 passwords come late on purpose: they are the riskiest part, and sign-in through an identity provider
 covers most studios.
 
+Operating the portal is done: its secret can be replaced in place, staff see and remove open links, and it
+has metrics with alerts. The design is in
+[portal-next-contracts.md](design/portal-next-contracts.md).
+
 ## Road to 1.0
 
 Version 1.0 is a promise, not a grade: from 1.0 on, the manifest format, the signed request, the

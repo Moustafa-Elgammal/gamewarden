@@ -116,6 +116,11 @@ lock per game, and only over the version it was compared with. Stop and start us
 The pages are a React app in `web/portal`, built into the `portal` image and served by the same
 process. `examples/portal` runs it with two games, and `deploy/helm/gamewarden-portal` is its chart.
 
+Each encrypted value names its key (`internal/portal/vault.go`). `portal_settings.write_key` in the
+database says which key may write. The portal encrypts with that key if it has it, and
+`internal/portal/reseal.go` moves the values to a new one. Metrics are served on `--ops-addr`, never on
+the address that staff open.
+
 ## Integration levels
 
 | Level | Studio effort | How |

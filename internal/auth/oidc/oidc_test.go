@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -600,5 +601,31 @@ func TestPlayerID(t *testing.T) {
 				t.Fatalf("got %q, %v; want %q, err=%v", got, err, tt.want, tt.err)
 			}
 		})
+	}
+}
+
+// Callers that know only ErrExchange see no difference, not even in the text.
+func TestRefusedCode(t *testing.T) {
+	for _, tt := range []struct {
+		status int
+		body   string
+		code   bool
+	}{
+		{400, `{"error":"invalid_grant"}`, true},
+		{400, `{"error":"invalid_client"}`, false},
+		{400, `not json`, false},
+		{401, `{"error":"invalid_grant"}`, false},
+		{500, `{"error":"invalid_grant"}`, false},
+	} {
+		r := newRig(t, nil)
+		u, cookie := r.begin()
+		r.idp.tokenStatus, r.idp.tokenBody = tt.status, tt.body
+		_, _, err := r.callback(cookie, url.Values{"state": {u.Query().Get("state")}, "code": {"c"}})
+		if want := fmt.Sprintf("oidc: code exchange failed: status %d", tt.status); !errors.Is(err, oidc.ErrExchange) || err.Error() != want {
+			t.Errorf("%d %s: %v, want %s", tt.status, tt.body, err, want)
+		}
+		if errors.Is(err, oidc.ErrCode) != tt.code {
+			t.Errorf("%d %s: ErrCode is %v", tt.status, tt.body, !tt.code)
+		}
 	}
 }

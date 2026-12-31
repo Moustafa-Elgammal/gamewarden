@@ -166,6 +166,14 @@ func (p *provider) exchange(ctx context.Context, tokenURL, code, verifier string
 		return "", fmt.Errorf("%w: %v", ErrExchange, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusBadRequest {
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(&refusal) == nil && refusal.Error == "invalid_grant" {
+			return "", ErrCode
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("%w: status %d", ErrExchange, resp.StatusCode)
 	}

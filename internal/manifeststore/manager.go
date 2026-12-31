@@ -86,6 +86,20 @@ type Checked struct {
 	Tools    int             `json:"tools"`
 	SHA256   string          `json:"sha256"`
 	Manifest json.RawMessage `json:"manifest"`
+	// Problems are the later rules that a draft breaks. An upload of it is refused.
+	Problems []string `json:"problems,omitempty"`
+}
+
+// ValidateDraft is Validate for a draft, which may start as a copy of a manifest in use. So it may break
+// the rules that ParseInUse forgives, and Problems names them.
+func ValidateDraft(raw []byte, f Format) (Checked, error) {
+	m, breaks, err := manifest.ParseInUse(bytes.NewReader(raw), f == YAML)
+	if err != nil {
+		return Checked{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	c, err := check(m)
+	c.Problems = breaks
+	return c, err
 }
 
 // Validate runs the checks of Upload and stores nothing. SHA256 equals the hash the version
@@ -95,6 +109,10 @@ func Validate(raw []byte, f Format) (Checked, error) {
 	if err != nil {
 		return Checked{}, err
 	}
+	return check(m)
+}
+
+func check(m *manifest.Manifest) (Checked, error) {
 	doc, err := m.Marshal()
 	if err != nil {
 		return Checked{}, fmt.Errorf("%w: %v", ErrInvalid, err)

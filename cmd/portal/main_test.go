@@ -25,6 +25,20 @@ func TestProblems(t *testing.T) {
 		{"no scheme", func(o *options) { o.publicURL = "portal.example.com" }, "https"},
 		{"no database", func(o *options) { o.postgresURL = "" }, "POSTGRES_URL"},
 		{"short secret", func(o *options) { o.secret = "short" }, "GAMEWARDEN_PORTAL_SECRET"},
+		{"replacing the secret", func(o *options) { o.secondSecret = strings.Repeat("t", 32) }, ""},
+		{"short second secret", func(o *options) { o.secondSecret = "short" }, "SECOND_SECRET"},
+		{"the same secret twice", func(o *options) { o.secondSecret = o.secret }, "must differ"},
+		{"reseal needs little", func(o *options) {
+			*o = options{reseal: true, postgresURL: "postgres://x", secret: strings.Repeat("s", 32)}
+		}, ""},
+		{"reseal needs the secret", func(o *options) { *o = options{reseal: true, postgresURL: "postgres://x"} }, "GAMEWARDEN_PORTAL_SECRET"},
+		{"reseal needs the database", func(o *options) { *o = options{reseal: true, secret: strings.Repeat("s", 32)} }, "POSTGRES_URL"},
+		{"accepting without --reseal", func(o *options) { o.acceptUnreadable = 2 }, "--accept-unreadable needs --reseal"},
+		{"accepting less than nothing", func(o *options) { o.reseal, o.acceptUnreadable = true, -1 }, "--accept-unreadable"},
+		{"accepting", func(o *options) { o.reseal, o.acceptUnreadable = true, 2 }, ""},
+		{"metrics on their own address", func(o *options) { o.addr, o.opsAddr = ":8090", ":9091" }, ""},
+		{"metrics turned off", func(o *options) { o.addr = ":8090" }, ""},
+		{"metrics on the public address", func(o *options) { o.addr, o.opsAddr = ":8090", ":8090" }, "--ops-addr"},
 		{"short setup code", func(o *options) { o.setupCode = "1234" }, "SETUP_CODE"},
 		{"long setup code", func(o *options) { o.setupCode = strings.Repeat("c", 24) }, ""},
 	} {
