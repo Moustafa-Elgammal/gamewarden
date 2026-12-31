@@ -150,6 +150,18 @@ expect "$(api ada POST /api/games/city/versions/1/activate)" '204 '
 expect "$(api ada GET '/api/games/city/read/activity?tool=admin.manifest.activate')" '"player":"ada@example.com"'
 expect "$(api lee GET /api/games/city/read/tools)" '"per_day_amount":300'
 
+echo "==> a draft shows what its limits would have refused"
+LOOK=$(printf '%s' "$DOC" | sed 's/"name": "get_city_state",/&"caps": {"cooldown_seconds": 3600},/; s/"per_day_amount": 300/"per_day_amount": 200/; s/\\/\\\\/g; s/"/\\"/g')
+LOOK=$(api lee POST /api/games/city/changes "{\"title\":\"Look less often\",\"base\":1,\"document\":\"$LOOK\"}" | sed 's/^201 {"id":"\([^"]*\)".*/\1/')
+PAST=$(api lee GET "/api/games/city/changes/$LOOK/preview?days=7")
+expect "$PAST" '"complete":true'
+expect "$PAST" '{"name":"get_city_state","calls":3,"players":2,"refused_cooldown":1,"refused_day":0,"players_refused":1,"refused_before":0}'
+expect "$PAST" '"not_covered":[{"tool":"sell_resource","why":"amount"}]'
+case $PAST in *alice* | *bob*) fail "the preview names a player" ;; esac
+expect "$(api lee GET "/api/games/city/changes/$LOOK/preview?days=8")" '400 '
+expect "$(api lee DELETE "/api/games/city/changes/$LOOK")" '204 '
+expect "$(api lee GET "/api/games/city/changes/$LOOK/preview")" '"error":"changed_meanwhile"'
+
 echo "==> lee stops a tool and starts it again"
 expect "$(api lee PUT /api/games/city/switches '{"tool":"sell_resource","reason":"price bug","stop":true}')" '204 '
 expect "$(api lee GET /api/games/city/read/switches)" '"tool":"sell_resource"'

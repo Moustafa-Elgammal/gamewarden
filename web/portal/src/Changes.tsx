@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
 import { api, type Change, type Game, type Live, type Manifest, type Tool, type Version } from './api';
+import { Boundary } from './Boundary';
+import { Preview } from './Preview';
 import { ToolForm } from './ToolForm';
 import { compare, exact, limits, mistakes, tiers } from './tool';
 import { Dialog, Field, link, Problem, Table, useLoad, when } from './ui';
@@ -189,6 +191,11 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
         <h2>{open ? `Compared with the live version ${other.version.id}` : `Compared with version ${other.version.id}`}</h2>
         <Differences before={other.manifest} after={manifest} none="No difference." />
       </section>
+      {open && (
+        <Boundary what="The check of past calls" at={`${change.rev} ${other.version.id}`}>
+          <Preview key={`${change.rev} ${other.version.id}`} at={at} rev={change.rev} live={other.version.id} />
+        </Boundary>
+      )}
       {open && (
         <section>
           <div className="title"><h2>Tools in this draft</h2>{canEdit && safe && <button className="quiet" onClick={() => setEdit('new')}>Add tool</button>}</div>

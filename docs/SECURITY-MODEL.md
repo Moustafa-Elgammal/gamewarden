@@ -160,6 +160,7 @@ decisions are in [DECISIONS.md](DECISIONS.md#portal-sign-in-provider-accounts-in
 | A lost portal secret, or `--reseal` with a wrong one | Unreadable values are never deleted. Going on without them needs their exact number, and is in the staff log | `TestTheSecretIsLost`, `TestAcceptedByMistake` |
 | A link sent to the wrong person | Staff who may give the same access can remove it. The list has no code and no hash | `TestOpenLinks` |
 | Names in metrics | Labels are fixed words, routes and status codes, on a listener of their own | `TestMetrics` |
+| A limit preview that shows players or slows the game | Totals only, never a player, and nothing new is stored. The tenant is the gateway's own. One at a time in each gateway process, 15 seconds, 200,000 pairs of player and tool, 20 an hour for each person. Everybody who can see the game can use it | `internal/adminapi/preview_test.go`, `TestWhoMayPreview` |
 | Made-up sign-in codes | They count as failed sign-ins, not as a provider that is down | `TestSignInFailuresOfTheProvider` |
 
 What stays with you:

@@ -8,6 +8,8 @@
 //  3. the same backlog with one DELETE, as the gateway did it before. It is the comparison: how
 //     much longer inserts wait shows what the portions are worth on this machine.
 //
+// Before that it times the queries of the activity feed and of the limit preview.
+//
 // It fails when an insert is lost during 1 or 2.
 //
 // It needs an empty database and refuses one that already has an audit_events table. Run it with
@@ -27,6 +29,7 @@ import (
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit/pgstore"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/limitpreview"
 )
 
 const tenant = "volume"
@@ -150,6 +153,9 @@ func run(ctx context.Context, c config) (report, error) {
 	time.Sleep(c.quiet)
 	r.quiet = load.window(from, time.Now())
 	if r.feeds, err = feeds(ctx, store, c, start); err != nil {
+		return r, err
+	}
+	if r.previews, err = previews(ctx, store, c, start); err != nil {
 		return r, err
 	}
 
@@ -322,6 +328,45 @@ func feeds(ctx context.Context, store *pgstore.Store, c config, start time.Time)
 			}
 		}
 		logf("%s: %s", out[i].name, out[i].took.Round(time.Millisecond))
+	}
+	return out, nil
+}
+
+// previewLimit is how long the gateway lets one preview run (internal/adminapi).
+const previewLimit = 15 * time.Second
+
+// previews times the limit preview over 1 and 7 days, up to a deadline that is far above the gateway's.
+// Every row in the table is a call of the tool asked for, which is the slowest case. The days are cut to
+// what the table holds.
+func previews(ctx context.Context, store *pgstore.Store, c config, start time.Time) ([]preview, error) {
+	to := time.Now().UTC()
+	out := []preview{{days: 1}, {days: 7}}
+	for i := range out {
+		p := &out[i]
+		from := to.Truncate(24*time.Hour).AddDate(0, 0, 1-p.days)
+		if from.Before(start) {
+			from = start
+		}
+		p.window = to.Sub(from)
+		replay := limitpreview.New([]limitpreview.Limit{{Tool: "get_city_state", PerDayCalls: 1000, CooldownSeconds: 10}}, 200_000)
+		began := time.Now()
+		pctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		err := store.Calls(pctx, tenant, []string{"get_city_state"}, from, to, func(call audit.Call) bool {
+			if p.inTime == 0 && time.Since(began) > previewLimit {
+				p.inTime = p.calls
+			}
+			p.calls++
+			return replay.Add(call)
+		})
+		p.took, p.timedOut = time.Since(began), pctx.Err() != nil
+		cancel()
+		if err != nil && !p.timedOut {
+			return nil, err
+		}
+		if p.took <= previewLimit {
+			p.inTime = p.calls
+		}
+		logf("limit preview, days %d: %d calls in %s", p.days, p.calls, p.took.Round(time.Millisecond))
 	}
 	return out, nil
 }

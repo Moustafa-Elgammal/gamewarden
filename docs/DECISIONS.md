@@ -1478,3 +1478,24 @@ games must not appear in a monitoring system for that.
 
 **Compatibility.** The portal now also listens on `127.0.0.1:9091`, and does not start if that port is
 taken. `--ops-addr=` turns it off.
+
+## A draft's limits are tried on recorded calls
+
+**Problem.** Staff choose a cap or a cooldown without knowing whom it would stop.
+
+**Decision.** The design is in [portal-next-contracts.md](design/portal-next-contracts.md), part C.
+
+- `POST /v1/studio/admin/limits/preview`, signed with the admin key, replays audit events under other limits
+  and answers with totals. It names no player, changes nothing and stores nothing new.
+- A call counts when the gateway kept its reservation: `ok`, or `error` with `outcome_unknown`. The order is
+  that of the policy store: cooldown first, then calls a day in UTC. A refused call uses nothing.
+- Range, time and memory are bounded, and one preview runs at a time in each process. A partial answer says
+  that it is one.
+- Staff queries have at least two turns when the pool has 4 or more connections. Before, a pool of 4 to 7
+  had one.
+
+**Limits.** Amounts a day are not covered, because the audit store keeps only a hash of the arguments. That
+rule stays. Calls that were refused at the time are counted, not judged. Calls that were cut off before the
+gateway kept their caps are judged like later ones, so numbers for that time can be slightly too high.
+
+**Compatibility.** Additive. An older gateway answers 404, and the portal says that it is too old.

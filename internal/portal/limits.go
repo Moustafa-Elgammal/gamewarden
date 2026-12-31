@@ -28,6 +28,7 @@ var errSlowDown = errors.New("portal: too many calls by one person")
 
 type limits struct {
 	reads, changes, drafts *auth.MemoryLimiter
+	previews               *auth.MemoryLimiter
 	person, game           *turns.Named
 	all                    turns.Turns
 	metrics                *Metrics
@@ -36,8 +37,9 @@ type limits struct {
 func newLimits(now func() time.Time) *limits {
 	return &limits{
 		reads: auth.NewMemoryLimiter(readsPerMinute, time.Minute, now), changes: auth.NewMemoryLimiter(changesPerMinute, time.Minute, now),
-		drafts: auth.NewMemoryLimiter(draftsPerHour, time.Hour, now),
-		person: turns.NewNamed(placesPerPerson), game: turns.NewNamed(placesPerGame), all: turns.New(places),
+		drafts:   auth.NewMemoryLimiter(draftsPerHour, time.Hour, now),
+		previews: auth.NewMemoryLimiter(previewsPerHour, time.Hour, now),
+		person:   turns.NewNamed(placesPerPerson), game: turns.NewNamed(placesPerGame), all: turns.New(places),
 	}
 }
 

@@ -88,6 +88,76 @@ func Run(t *testing.T, mk Factory) {
 		}
 	})
 
+	t.Run("calls", func(t *testing.T) {
+		s := mk(t)
+		at := func(tenant, player, tool, tier string, d time.Duration) {
+			s.Record(ctx, audit.Event{Time: base.Add(d), Tenant: tenant, Player: player, Tool: tool, Tier: tier, Outcome: "denied", Code: "cooldown", ArgsSHA: "sha"})
+		}
+		// Not in the order of time, as when replicas write their batches.
+		at("t1", "late", "build", "action", 3*time.Minute)
+		at("t1", "to", "build", "action", 4*time.Minute)
+		at("t1", "from", "build", "action", time.Minute)
+		at("t1", "before", "build", "action", time.Minute-time.Microsecond)
+		for _, p := range []string{"same1", "same2", "same3"} {
+			at("t1", p, "sell", "action", 2*time.Minute)
+		}
+		at("t1", "same4", "build", "action", 2*time.Minute)
+		at("t1", "other tool", "get_state", "read", 2*time.Minute)
+		at("t2", "other tenant", "build", "action", 2*time.Minute)
+		at("t1", "ops", "build", audit.AdminTier, 2*time.Minute)
+		at("t1", "a player who approves", "build", "player", 2*time.Minute)
+
+		read := func(tenant string, tools []string, most int) (got []audit.Call) {
+			t.Helper()
+			err := s.Calls(ctx, tenant, tools, base.Add(time.Minute), base.Add(4*time.Minute), func(c audit.Call) bool {
+				got = append(got, c)
+				return len(got) < most
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		players := func(calls []audit.Call) (out []string) {
+			for _, c := range calls {
+				out = append(out, c.Player)
+			}
+			return out
+		}
+		both := []string{"build", "sell"}
+		all := read("t1", both, 100)
+		if want := []string{"from", "same1", "same2", "same3", "same4", "late"}; !reflect.DeepEqual(players(all), want) {
+			t.Errorf("got %q, want %q", players(all), want)
+		}
+		if want := (audit.Call{Player: "from", Tool: "build", Outcome: "denied", Code: "cooldown", Time: base.Add(time.Minute)}); len(all) > 0 && all[0] != want {
+			t.Errorf("got %+v, want %+v", all[0], want)
+		}
+		for _, tc := range []struct {
+			tenant string
+			tools  []string
+			most   int
+			want   []string
+		}{
+			{"t1", both, 1, []string{"from"}}, // stops early, and
+			{"t1", both, 3, []string{"from", "same1", "same2"}},
+			{"t1", []string{"sell"}, 100, []string{"same1", "same2", "same3"}}, // the store still works
+			{"t2", both, 100, []string{"other tenant"}},
+			{"t1", nil, 100, nil},
+			{"t1", []string{"nope"}, 100, nil},
+			{"t3", both, 100, nil},
+		} {
+			if got := players(read(tc.tenant, tc.tools, tc.most)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("%+v: got %q", tc, got)
+			}
+		}
+
+		gone, cancel := context.WithCancel(ctx)
+		cancel()
+		if err := s.Calls(gone, "t1", both, base, base.Add(time.Hour), func(audit.Call) bool { return true }); err == nil {
+			t.Error("a caller who is gone gets an error, or the answer looks complete")
+		}
+	})
+
 	t.Run("newest first with all fields", func(t *testing.T) {
 		s := mk(t)
 		e := audit.Event{Time: base, Tenant: "t1", Player: "alice", Tool: "build", Tier: "action",

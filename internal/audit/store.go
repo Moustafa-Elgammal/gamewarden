@@ -55,7 +55,7 @@ func (q Query) Match(e Stored) bool {
 }
 
 // Store is an Auditor whose events can be read back for the activity feed. Implementations
-// must pass storetest.Run.
+// must pass auditest.Run.
 type Store interface {
 	Auditor
 	// Query returns matching events, newest first, at most q.Clamp() of them.
@@ -68,6 +68,15 @@ type Store interface {
 	Usage(ctx context.Context, tenant string, since time.Time) ([]ToolUsage, error)
 	// Prune deletes events older than before and returns how many were removed.
 	Prune(ctx context.Context, before time.Time) (int64, error)
+	// Calls gives each one the recorded calls of tools in [from, to), oldest first, until each
+	// returns false. Events that are not calls are left out. After an error, each has seen the oldest part of them.
+	Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(Call) bool) error
+}
+
+// Call is what Calls gives of one event.
+type Call struct {
+	Player, Tool, Outcome, Code string
+	Time                        time.Time
 }
 
 // Tiers of events that are not calls of a tool.
@@ -239,4 +248,26 @@ func (r *Ring) Prune(_ context.Context, before time.Time) (int64, error) {
 	n := int64(len(r.events) - len(kept))
 	r.events = kept
 	return n, nil
+}
+
+// Calls implements Store. each runs on a copy, so that it does not hold up Record.
+func (r *Ring) Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(Call) bool) error {
+	r.mu.Lock()
+	var found []Stored
+	for _, e := range r.events {
+		if e.Tenant == tenant && IsCall(e.Tier) && slices.Contains(tools, e.Tool) && !e.Time.Before(from) && e.Time.Before(to) {
+			found = append(found, e)
+		}
+	}
+	r.mu.Unlock()
+	slices.SortStableFunc(found, func(a, b Stored) int { return a.Time.Compare(b.Time) }) // by id within a time
+	for _, e := range found {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !each(Call{Player: e.Player, Tool: e.Tool, Outcome: e.Outcome, Code: e.Code, Time: e.Time.UTC()}) {
+			return nil
+		}
+	}
+	return nil
 }

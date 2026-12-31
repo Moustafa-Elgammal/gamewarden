@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
@@ -103,6 +105,9 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 	}
 	if _, err := s.Prune(ctx, time.Now()); err == nil {
 		t.Error("Prune must error")
+	}
+	if err := s.Calls(ctx, "t", []string{"x"}, time.Time{}, time.Now(), func(audit.Call) bool { return true }); err == nil {
+		t.Error("Calls must error")
 	}
 	s2 := New(pool) // no OnError: must not panic
 	s2.Record(ctx, audit.Event{})
@@ -250,5 +255,52 @@ func TestOneBadEventIsNotABadBatch(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Calls walks the index on time. A sort of all calls, or a parallel plan, would need temporary files.
+func TestCallsWalkTheIndex(t *testing.T) {
+	s := testStore(t)
+	fill(t, s, 3*pruneBatch, 0)
+	if _, err := s.db.Exec(t.Context(), `ANALYZE audit_events`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), callsSettings); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	found, err := tx.Query(t.Context(), `EXPLAIN `+callsQuery, "t", from, from.AddDate(0, 0, 7), []string{"x"}, audit.NotCalls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, err := pgx.CollectRows(found, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := strings.Join(lines, "\n")
+	if !strings.Contains(plan, "Index Scan using audit_events_time") || strings.Contains(strings.ReplaceAll(plan, "Incremental Sort", ""), "Sort  (") || strings.Contains(plan, "Gather") {
+		t.Errorf("plan:\n%s", plan)
+	}
+}
+
+// A preview that stops early must not read the rest, and the pool must go on working.
+func TestCallsStopEarly(t *testing.T) {
+	s := testStore(t)
+	fill(t, s, 3*pruneBatch, 0)
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for range 2 * int(s.db.Config().MaxConns) {
+		n := 0
+		if err := s.Calls(t.Context(), "t", []string{"x"}, from, from.AddDate(0, 0, 7), func(audit.Call) bool { n++; return n < 5 }); err != nil || n != 5 {
+			t.Fatalf("%d calls, %v", n, err)
+		}
+	}
+	n := 0
+	if err := s.Calls(t.Context(), "t", []string{"x"}, from, from.AddDate(0, 0, 7), func(audit.Call) bool { n++; return true }); err != nil || n != 3*pruneBatch {
+		t.Fatalf("%d calls, %v", n, err)
 	}
 }

@@ -346,7 +346,7 @@ Request body (`application/json`): What to switch. An empty body switches the wh
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | The switch and its new state. | `SwitchResult` |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `413` | The body is over the endpoint's limit. | `Error`, error `too_large` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
@@ -380,7 +380,7 @@ Request body (`application/json`): What to switch back on. An empty body clears 
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | The switch and its new state. | `SwitchResult` |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `413` | The body is over the endpoint's limit. | `Error`, error `too_large` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
@@ -418,7 +418,7 @@ Auth: `studioSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | A page of events. | `Feed` |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
@@ -459,7 +459,7 @@ Auth: `adminSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | A page of events. | `Feed` |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
@@ -482,7 +482,7 @@ Auth: `adminSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | A page of linked agents. | `StaffGrants` |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
@@ -500,7 +500,7 @@ Auth: `adminSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `204` | Revoked. |  |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `404` | Does not exist, expired, or belongs to someone else. The three look the same so ids cannot be probed. | `Error`, error `not_found` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
@@ -519,7 +519,7 @@ Auth: `adminSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | The players. | `ActivePlayers` |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
@@ -536,7 +536,7 @@ Auth: `adminSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | The players. | object |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `404` | Does not exist, expired, or belongs to someone else. The three look the same so ids cannot be probed. | `Error`, error `not_found` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
@@ -566,9 +566,54 @@ Auth: `adminSignature`.
 | Status | Meaning | Body |
 |---|---|---|
 | `200` | The tools. | `ToolUsage` |
-| `400` | A query parameter is malformed. | `Error`, error `invalid_request` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+### `POST /v1/studio/admin/limits/preview`
+
+**Preview other limits on past calls.** Replays the recorded calls of the last `days` against other limits, and counts what those would have refused. It changes nothing. The window starts at midnight UTC and ends now, so 1 is today. A call that succeeded is judged, and so is one with the result `outcome_unknown`, because the game may have acted. Calls that were refused or failed at that time use nothing. The amount a day is not covered, because the arguments of calls are not stored. The limit a minute is not covered either. One preview runs at a time in each gateway process. While it runs, others get `503`. After 15 seconds, or after 200,000 pairs of player and tool, the answer holds what was judged until then, with `complete` false. When the time ends before the first call is read, the answer is `503`. The answer holds totals only, never a player. A gateway from before this endpoint answers `404`.
+
+Auth: `adminSignature`.
+
+Request body (`application/json`): The limits to try. At most 16 KiB. An unknown field is an error.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `days` | integer | yes | Days in UTC, today included. |
+| `tools` | array of object | yes | Each tool only once. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | What the limits would have refused. | `LimitsPreview` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `413` | The body is over the endpoint's limit. | `Error`, error `too_large` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "from": "2026-01-01T00:00:00Z",
+  "to": "2026-01-07T10:20:30Z",
+  "complete": true,
+  "stopped": "",
+  "first_call": "2026-01-01T06:12:00Z",
+  "players_refused": 12,
+  "tools": [
+    {
+      "name": "collect_taxes",
+      "calls": 4100,
+      "players": 310,
+      "refused_cooldown": 40,
+      "refused_day": 7,
+      "players_refused": 12,
+      "refused_before": 9
+    }
+  ]
+}
+```
 
 ## Relay
 
@@ -899,6 +944,25 @@ Request body (`application/x-www-form-urlencoded`):
 |---|---|---|---|
 | `since` | string (date-time) | yes |  |
 | `tools` | array of object | yes |  |
+
+### LimitsPreviewRequest
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `days` | integer | yes | Days in UTC, today included. |
+| `tools` | array of object | yes | Each tool only once. |
+
+### LimitsPreview
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | string (date-time) | yes |  |
+| `to` | string (date-time) | yes | Now. When complete is false, the time of the last call that was read. The numbers are right up to there. |
+| `complete` | boolean | yes |  |
+| `stopped` | string: ``, `time`, `players` | yes | The bound that ended an answer that is not complete. |
+| `first_call` | [string null] (date-time) | yes | The oldest recorded call of these tools in the window. Later than from when audit events are kept for a shorter time, or when nobody called them before. |
+| `players_refused` | integer | yes | Players with at least one refused call, across all tools, each counted once. |
+| `tools` | array of object | yes | In the order asked, with zeros for a tool without calls. |
 
 ### Token
 

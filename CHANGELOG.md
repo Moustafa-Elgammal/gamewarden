@@ -55,6 +55,10 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - The portal serves metrics on `--ops-addr` (default `127.0.0.1:9091`), with alerts in
   `deploy/prometheus/alerts.yaml`. The chart has an ops Service, a ServiceMonitor and
   `networkPolicy.opsFrom`.
+- A draft in the studio portal shows how many recorded calls and players its calls a day and cooldowns would
+  have refused, over 1, 3 or 7 days. New endpoint `POST /v1/studio/admin/limits/preview`, signed with the
+  admin key. Amounts a day are not covered. Stores outside this repository need the new `Calls` of
+  `audit.Store`.
 
 ### Changed
 

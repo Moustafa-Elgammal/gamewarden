@@ -687,6 +687,55 @@ paths:
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/limits/preview:
+    post:
+      tags: [Staff]
+      operationId: previewLimits
+      summary: Preview other limits on past calls
+      description: |
+        Replays the recorded calls of the last `days` against other limits, and counts what those would have
+        refused. It changes nothing. The window starts at midnight UTC and ends now, so 1 is today.
+
+        A call that succeeded is judged, and so is one with the result `outcome_unknown`, because the game may
+        have acted. Calls that were refused or failed at that time use nothing. The amount a day is not covered,
+        because the arguments of calls are not stored. The limit a minute is not covered either.
+
+        One preview runs at a time in each gateway process. While it runs, others get `503`. After 15 seconds, or
+        after 200,000 pairs of player and tool, the answer holds what was judged until then, with `complete` false.
+        When the time ends before the first call is read, the answer is `503`. The answer holds totals only, never a
+        player. A gateway from before this endpoint answers `404`.
+      security: [{adminSignature: []}]
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        description: The limits to try. At most 16 KiB. An unknown field is an error.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LimitsPreviewRequest'}
+            example: {days: 7, tools: [{name: collect_taxes, per_day_calls: 5, cooldown_seconds: 60}]}
+      responses:
+        '200':
+          description: What the limits would have refused.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LimitsPreview'}
+              example:
+                from: "2026-01-01T00:00:00Z"
+                to: "2026-01-07T10:20:30Z"
+                complete: true
+                stopped: ""
+                first_call: "2026-01-01T06:12:00Z"
+                players_refused: 12
+                tools: [{name: collect_taxes, calls: 4100, players: 310, refused_cooldown: 40, refused_day: 7, players_refused: 12, refused_before: 9}]
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /v1/studio/relay/tickets:
     post:
       tags: [Relay]
@@ -1115,6 +1164,49 @@ components:
               denied: {type: integer}
               error: {type: integer}
               players: {type: integer, description: "Distinct players."}
+    LimitsPreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [days, tools]
+      properties:
+        days: {type: integer, minimum: 1, maximum: 7, description: "Days in UTC, today included."}
+        tools:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Each tool only once.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name: {type: string, pattern: '^[a-z][a-z0-9_]{1,63}$'}
+              per_day_calls: {type: integer, minimum: 0, maximum: 1000000000, description: "0 or left out: no limit."}
+              cooldown_seconds: {type: integer, minimum: 0, maximum: 1000000000, description: "0 or left out: no cooldown."}
+    LimitsPreview:
+      type: object
+      required: [from, to, complete, stopped, first_call, players_refused, tools]
+      properties:
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time, description: "Now. When complete is false, the time of the last call that was read. The numbers are right up to there."}
+        complete: {type: boolean}
+        stopped: {type: string, enum: ["", time, players], description: "The bound that ended an answer that is not complete."}
+        first_call: {type: [string, "null"], format: date-time, description: "The oldest recorded call of these tools in the window. Later than from when audit events are kept for a shorter time, or when nobody called them before."}
+        players_refused: {type: integer, description: "Players with at least one refused call, across all tools, each counted once."}
+        tools:
+          type: array
+          description: In the order asked, with zeros for a tool without calls.
+          items:
+            type: object
+            required: [name, calls, players, refused_cooldown, refused_day, players_refused, refused_before]
+            properties:
+              name: {type: string}
+              calls: {type: integer, description: "Calls that were judged."}
+              players: {type: integer, description: "Distinct players who made them."}
+              refused_cooldown: {type: integer, description: "Judged calls that the cooldown refuses."}
+              refused_day: {type: integer, description: "Judged calls that the calls a day refuse. A call counts for the first rule that refuses it, and the cooldown comes first."}
+              players_refused: {type: integer, description: "Distinct players with at least one refused call."}
+              refused_before: {type: integer, description: "Calls that the limits of that time refused. They are not judged, because nobody knows if they would have succeeded."}
     Token:
       type: object
       required: [access_token, token_type, expires_in, refresh_token, scope]
@@ -1132,7 +1224,7 @@ components:
           schema: {$ref: '#/components/schemas/Error'}
           example: {error: invalid_client}
     InvalidRequest:
-      description: A query parameter is malformed.
+      description: A query parameter or the body is malformed.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
