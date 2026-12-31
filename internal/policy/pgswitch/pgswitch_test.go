@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -305,7 +306,7 @@ func TestUpdatesTakeTurnsAndFailWhole(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
-			sw := policy.Switch{Tenant: "t", Player: string(rune('a' + i))}
+			sw := policy.Switch{Tenant: "t", Player: strconv.Itoa(i)}
 			if err := rec.Update(ctx, func(on []policy.Switch) ([]policy.Switch, error) { return policy.WithSwitch(on, sw, true), nil }); err != nil {
 				t.Error(err)
 			}

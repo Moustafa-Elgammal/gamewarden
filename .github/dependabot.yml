@@ -5,6 +5,12 @@ updates:
     schedule: { interval: weekly }
     groups:
       go-deps: { patterns: ["*"] }
+  # Tools of the dev image and CI. Not part of any binary.
+  - package-ecosystem: gomod
+    directory: /tools
+    schedule: { interval: weekly }
+    groups:
+      go-tools: { patterns: ["*"] }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }

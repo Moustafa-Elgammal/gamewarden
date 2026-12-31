@@ -100,6 +100,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
   [runbook](docs/RUNBOOK.md#backup-and-retention).
 - The Helm chart refuses more than one replica without `config.redisAddr`. **An install that ran two replicas
   without Redis has to set `config.redisAddr`, or `replicaCount: 1`, before the upgrade.**
+- Release images and binaries are built from inputs with fixed versions: base images by digest, and
+  GoReleaser and the Go tools by version. Dependabot raises them.
 
 ### Fixed
 
