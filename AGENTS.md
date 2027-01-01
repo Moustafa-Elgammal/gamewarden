@@ -113,7 +113,7 @@ transport is stateless on purpose: identity is resolved per request, never carri
 
 ## Current focus: M13 (pilot readiness)
 
-Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.7.0. The studio
+Status and history for every milestone live in `docs/ROADMAP.md`; the latest release is v0.8.0. The studio
 portal (M14 to M19) ships since v0.6.0. M12 is done: audit partitioning is closed as not needed yet (measured at 30 days in
 `docs/design/audit-partitioning.md`; rerun it with the hand-started `audit-volume` workflow). M13: OIDC
 against one hosted identity provider, the Unity relay client in Windows and Android players, the

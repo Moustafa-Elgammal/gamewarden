@@ -120,7 +120,7 @@ open decision (see DECISIONS.md). A day begins at midnight UTC.
 
 ### Limits for the whole game
 
-The fields in this section and the next two need a gateway after v0.7.0. An earlier one refuses a manifest that has
+The fields in this section and the next two need a gateway from v0.8.0 on. An earlier one refuses a manifest that has
 them.
 
 A cap is for one player. 10,000 players who each sell 300 units a day sell 3 million, and nobody broke a rule. A limit for

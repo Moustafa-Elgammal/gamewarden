@@ -80,7 +80,7 @@ too. So answer `4xx` whenever you know that nothing happened, and keep `5xx` for
 ## The whole game: know the largest effect of one day
 
 A cap for each player does not bound your game. 300 units a day, times 10,000 players, is 3 million units. These limits need a
-gateway after v0.7.0.
+gateway from v0.8.0 on.
 
 **Measure first, then set the limit for the game.** Add `economy` to the tools that bring in or take out currency, and watch the
 daily totals for two weeks. Then choose the limit:

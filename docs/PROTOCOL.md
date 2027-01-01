@@ -75,7 +75,7 @@ with the player's, in one step, and given back together, on the day on which the
 **A tool with a limit for the whole game does not stop when the agent leaves.** "Cancel" in the table is for the other tools. Here the
 gateway finishes the call: it waits up to 10 seconds for the game, and the game's answer decides by the same table. Nobody reads the
 result any more, but it is in the audit log. When the agent leaves before the request was sent, nothing is sent and the call does
-not count. This holds from a version after v0.7.0.
+not count. This holds from v0.8.0 on.
 
 The daily totals of a tool with `economy` follow from the same table. A call that worked adds to the total. One with
 `outcome_unknown` is counted apart, because nobody knows what it was worth. One that does not count is in neither.
@@ -211,7 +211,7 @@ the confirmation after 10 minutes.
 
 A manifest can have other limits for groups of players, see [MANIFEST.md](MANIFEST.md#groups-and-seasons). Only your backend
 says who is in which group. It signs this call with the **studio key**, like the other studio calls. The
-agent and the game client never send a group, and never see one. It needs a gateway after v0.7.0.
+agent and the game client never send a group, and never see one. It needs a gateway from v0.8.0 on.
 
 `PUT /v1/studio/player-groups` puts players into a group, or takes them out:
 
@@ -444,7 +444,7 @@ names are listed in [audit events](reference/audit-events.md). Gateways keep eve
 ## Staff endpoints for the economy, groups and agents
 
 These are signed with the **admin key**, like the admin feed. `X-AG-Player` names the acting admin. They need a
-gateway after v0.7.0. An earlier one answers `404`.
+gateway from v0.8.0 on. An earlier one answers `404`.
 
 `GET /v1/studio/admin/economy?days=30` gives the daily totals of every tool with `economy`, and how much of the limits for
 the game is used today. `days` is 1 to 90, today included, and 30 without it. More than 90 is taken as 90.

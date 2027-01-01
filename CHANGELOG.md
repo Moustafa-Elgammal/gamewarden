@@ -7,6 +7,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+Limits for the whole game, for groups of players and for a season, and daily totals of what agents do to the economy. The portal
+can edit the manifest. All new manifest fields are optional.
+
 **Update in this order: every gateway, then the portal, then publish the first manifest with the new fields below. To go back to
 v0.7.0, do it the other way round: first a manifest without them, then the portal, then the gateways.** v0.7.0 refuses a manifest that
 has them, and its portal drops them. See the
@@ -34,6 +39,8 @@ has them, and its portal drops them. See the
 
 ### Changed
 
+- A gateway that is told to stop may take longer when Redis or Postgres hang, so that no call is lost. The Helm chart gives it 75 seconds
+  now. With plain Docker, use `docker stop -t 70`. A normal stop is as fast as before.
 - The docs and the site write the name as GameWarden. Nothing in code, packages, images or settings is renamed.
 
 ### Fixed
@@ -579,7 +586,8 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.0...v0.5.1

@@ -23,7 +23,7 @@ It trusts the `X-Dev-Player` header by design and is documented as loopback-only
 
 | Version | Supported |
 |---|---|
-| Latest release (`0.7.x`) | Yes: security fixes and bug fixes |
+| Latest release (`0.8.x`) | Yes: security fixes and bug fixes |
 | Older releases | No: upgrade to the latest release |
 | `main` | Fixes land here first, but it is not a release |
 

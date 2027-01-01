@@ -62,7 +62,7 @@ uploading a manifest without it.
 ### What stops ten thousand agents that each keep their limits?
 
 A limit for the whole game: `game_per_day_calls` and `game_per_day_amount` count all players together. When it is used up, the tool
-is refused for every agent until midnight UTC. An alert tells you at 80 percent. It needs a gateway after v0.7.0. See
+is refused for every agent until midnight UTC. An alert tells you at 80 percent. It needs a gateway from v0.8.0 on. See
 [tutorial 19](../tutorials/19-see-and-limit-the-economy.md).
 
 ### Does the gateway know how much players spend?
@@ -172,7 +172,7 @@ Yes. `examples/city` is a fake backend that runs with `docker compose up`, and t
 
 ### Is it production ready?
 
-It is a `0.7` release, before 1.0 (see the [road to 1.0](../ROADMAP.md#road-to-10)). The manifest format, the signed request and some protocol details may still
+It is a `0.8` release, before 1.0 (see the [road to 1.0](../ROADMAP.md#road-to-10)). The manifest format, the signed request and some protocol details may still
 change, and each change has an entry in [DECISIONS.md](../DECISIONS.md) and the changelog. Pin a
 version.
 
@@ -187,7 +187,7 @@ put compatibility changes in `docs/DECISIONS.md` first.
 
 ## Limits for some players
 
-These need a gateway after v0.7.0.
+These need a gateway from v0.8.0 on.
 
 ### Can new accounts get less, or subscribers more?
 

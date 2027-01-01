@@ -1,4 +1,4 @@
-image: { repository: registry.example.com/gamewarden-portal, tag: "0.7.0" }
+image: { repository: registry.example.com/gamewarden-portal, tag: "0.8.0" }
 existingSecret: portal-secrets
 publicURL: https://portal.example.com
 oidc: { issuer: https://login.example.com, clientId: portal }

@@ -1,6 +1,6 @@
 # Tutorial 20: Limits for groups of players and for a season
 
-Verified against GameWarden main, because it needs a version after v0.7.0 (see the
+Verified against GameWarden main, because it needs v0.8.0 (see the
 [changelog](../../CHANGELOG.md)). About 20 minutes. The script
 [`20-limits-for-groups-and-seasons.sh`](20-limits-for-groups-and-seasons.sh) does the same steps, and CI runs it.
 

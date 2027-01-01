@@ -2,8 +2,8 @@ apiVersion: v2
 name: gamewarden-portal
 description: Studio portal for gamewarden (staff sign-in, games, roles)
 type: application
-version: 0.7.0
-appVersion: "0.7.0"
+version: 0.8.0
+appVersion: "0.8.0"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/Moustafa-Elgammal/gamewarden
 sources:
