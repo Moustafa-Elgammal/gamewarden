@@ -7,7 +7,7 @@ The studio portal is a website for your staff. They see what agents do in your g
 incident, and change tools without a command line. In this tutorial you run it for the example game, as
 two people: **you**, the admin, and **Lee**, a team lead.
 
-[![Video, 29 seconds: add a game, then look at its overview, tools, activity and players](../images/portal/overview.webp)](../images/portal/tour.mp4)
+[![Video, 28 seconds: add a game, then look at its overview, tools, activity and players](../images/portal/overview.webp)](../images/portal/tour.mp4)
 
 ## What you need
 

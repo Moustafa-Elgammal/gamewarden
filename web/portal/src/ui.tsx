@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from './api';
+import { Icon, type IconName } from './icons';
 
 /** Loads data once, again on reload(), and every so many seconds while the page is visible. */
 export function useLoad<T>(load: () => Promise<T>, every = 0) {
@@ -26,6 +27,59 @@ export function useLoad<T>(load: () => Promise<T>, every = 0) {
 
 export function Problem({ text }: { text: string }) {
   return text ? <p className="problem" role="alert">{text}</p> : null;
+}
+
+/** ok: it works or was allowed. warn: the gateway said no, or look at this. bad: stopped or failed. */
+export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'plain';
+
+/** A state in one or two words. The color never says something that the words do not. */
+export function Badge({ tone = 'plain', icon, children }: { tone?: Tone; icon?: IconName; children: ReactNode }) {
+  return <span className={'badge ' + tone}>{icon && <Icon name={icon} />}{children}</span>;
+}
+
+export function Empty({ icon, children }: { icon: IconName; children: ReactNode }) {
+  return <div className="empty"><Icon name={icon} /><p>{children}</p></div>;
+}
+
+/** Holds the place of a list while it loads, so that nothing jumps. */
+export function Loading({ rows = 3 }: { rows?: number }) {
+  return <div className="loading" aria-hidden="true">{Array.from({ length: rows }, (_, i) => <div key={i} />)}</div>;
+}
+
+interface Counted { ok: number; denied: number; error: number }
+const total = (c: Counted) => c.ok + c.denied + c.error;
+/** The longest bar of a list. Give it to each Calls, so that the bars can be compared. */
+export const most = (list: Counted[]) => Math.max(0, ...list.map(total));
+
+/** Calls as a bar, with the same numbers in words next to it. */
+export function Calls({ ok, denied, error, of }: Counted & { of: number }) {
+  const all = total({ ok, denied, error });
+  if (!all) return <span className="muted">No calls</span>;
+  const parts = ([['ok', ok, 'successful'], ['warn', denied, 'refused'], ['bad', error, 'failed']] as const).filter(([, n]) => n > 0);
+  return (
+    <div className="calls">
+      <div className="track" aria-hidden="true" style={{ width: `${Math.max(4, (100 * all) / of)}%` }}>{parts.map(([tone, n]) => <i key={tone} className={tone} style={{ flexGrow: n }} />)}</div>
+      <span>{parts.map(([tone, n, name], i) => <span key={tone} className={tone === 'bad' ? 'failed' : undefined}>{i > 0 && ', '}{count(n)} {name}</span>)}</span>
+    </div>
+  );
+}
+
+let show: (text: string) => void = () => {};
+/** Says that something worked. What went wrong belongs next to the button, in a Problem. */
+export const notify = (text: string) => show(text);
+
+export function Toast() {
+  const [text, setText] = useState('');
+  const timer = useRef(0);
+  useEffect(() => {
+    show = (t) => {
+      setText(t);
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setText(''), 6000);
+    };
+    return () => { show = () => {}; };
+  }, []);
+  return <div className="toast" role="status">{text && <p><Icon name="check" />{text}</p>}</div>;
 }
 
 export function Field(p: { label: string; value: string; set: (v: string) => void; hint?: string; type?: string; auto?: string; required?: boolean; disabled?: boolean }) {
@@ -64,7 +118,7 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; wid
         <h2 id={title}>{p.title}</h2>
         {p.children}
         <Problem text={error} />
-        <div className="actions">
+        <div className="actions foot">
           <button type="button" className="quiet" onClick={p.close}>Cancel</button>
           <button className={p.danger ? 'danger' : ''} disabled={busy}>{busy ? 'Working…' : p.submit}</button>
         </div>
@@ -73,14 +127,14 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; wid
   );
 }
 
-const numeric = new Set(['Successful', 'Refused', 'Failed', 'Players']);
+const numeric = new Set(['Players']);
 
 /** A table that scrolls inside its own box when the screen is narrow. The columns in wide are hidden there. */
 export function Table({ label, head, wide, children }: { label: string; head: string[]; wide?: string[]; children: ReactNode }) {
   return (
     <div className="scroll" tabIndex={0} role="region" aria-label={label}>
       <table>
-        <thead><tr>{head.map((h) => <th key={h} scope="col" className={numeric.has(h) ? 'num' : wide?.includes(h) ? 'wide' : undefined}>{h}</th>)}</tr></thead>
+        <thead><tr>{head.map((h) => <th key={h} scope="col" className={[numeric.has(h) && 'num', wide?.includes(h) && 'wide'].filter(Boolean).join(' ') || undefined}>{h}</th>)}</tr></thead>
         <tbody>{children}</tbody>
       </table>
     </div>
@@ -123,5 +177,13 @@ export function Check(p: { label: string; value: boolean; set: (v: boolean) => v
 /** Tells people with the same name apart. The log and the staff list show the same one. */
 export const shortId = (id: string) => id.slice(0, 8);
 
-export const when = (t: string) => new Date(t).toLocaleString();
+/** A moment the way people say it: Today, 14:05. The seconds matter when calls are compared. */
+export function when(t: string, seconds = false) {
+  const d = new Date(t);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return `${day}, ${d.toLocaleTimeString(undefined, { timeStyle: seconds ? 'medium' : 'short' })}`;
+}
+/** The same inside a sentence: today, 14:05. */
+export const whenIn = (t: string) => when(t).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase());
 export const count = (n: number) => n.toLocaleString();

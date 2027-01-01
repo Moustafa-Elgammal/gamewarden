@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Param, Tool } from './api';
+import { Icon } from './icons';
 import { mistakes, tiers } from './tool';
 import { Area, Check, Dialog, Field, Select } from './ui';
 
@@ -66,6 +67,7 @@ export function ToolForm({ tool, taken, close, save }: { tool?: Tool; taken: str
     <Dialog wide title={tool ? `Edit ${tool.name}` : 'Add a tool'} submit="Save to draft" close={close} run={async () => save(build())}>
       <Field label="Tool name" value={name} set={setName} required hint="Lowercase letters, digits and underscores. Agents call it by this name." />
       <Area label="Description" value={description} set={setDescription} required hint="The agent reads this to decide when to use the tool." />
+      <h3 className="part">Risk and limits</h3>
       <div className="pair">
         <div className="field"><Select label="Risk" value={tier} set={setTier} options={Object.entries(tiers)} /></div>
         <Field label="Seconds between calls" value={cooldown} set={setCooldown} hint="Empty for no pause." />
@@ -80,12 +82,13 @@ export function ToolForm({ tool, taken, close, save }: { tool?: Tool; taken: str
           <Check label="The player confirms each call" value={confirm} set={setConfirm} />
         </>
       )}
+      <h3 className="part">Where a call goes</h3>
       <div className="pair">
         <div className="field"><Select label="Goes to" value={backend} set={setBackend} options={[['http', 'The game’s server'], ['relay', 'The player’s game client']]} /></div>
         {backend === 'http' && <div className="field"><Select label="Method" value={method} set={setMethod} options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => [m, m])} /></div>}
         {backend === 'http' && <Field label="Path" value={url} set={setUrl} required hint="Starts with /. {name} is filled from that input." />}
       </div>
-      <h3>Inputs</h3>
+      <h3 className="part">Inputs</h3>
       {inputs.map((i, n) => (
         <fieldset key={i.key} className="param">
           <legend>{i.name || `Input ${n + 1}`}</legend>
@@ -106,7 +109,7 @@ export function ToolForm({ tool, taken, close, save }: { tool?: Tool; taken: str
           </div>
         </fieldset>
       ))}
-      <button type="button" className="quiet" onClick={() => setInputs([...inputs, input()])}>Add input</button>
+      <button type="button" className="quiet" onClick={() => setInputs([...inputs, input()])}><Icon name="plus" />Add input</button>
     </Dialog>
   );
 }

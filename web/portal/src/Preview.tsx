@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, ApiError } from './api';
-import { count, Problem, Select, when } from './ui';
+import { Icon } from './icons';
+import { count, Empty, Problem, Select, whenIn } from './ui';
 
 interface Judged {
   name: string; calls: number; players: number;
@@ -55,7 +56,7 @@ export function Preview({ at, rev, live }: { at: string; rev: number; live: numb
       <p className="muted">Checks the recorded calls of players against the calls a day and the seconds between calls in this draft. It changes nothing. The amount a day is not covered, because the amounts of past calls are not kept.</p>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <Select label="Recorded calls of" value={days} set={setDays} options={periods} />
-        <button disabled={busy}>{busy ? 'Working…' : 'Check past calls'}</button>
+        <button className="quiet" disabled={busy}><Icon name="search" />{busy ? 'Working…' : 'Check past calls'}</button>
       </form>
       <Problem text={problem} />
       <div role="status">
@@ -69,7 +70,7 @@ export function Preview({ at, rev, live }: { at: string; rev: number; live: numb
 
 /** The answer in short. It is read out when it arrives, so it has everything that limits it. */
 function Summary({ data }: { data: Answer }) {
-  if (!data.tools.length) return <p className="empty">This draft does not change the calls a day or the seconds between calls of any tool, so there is nothing to check.</p>;
+  if (!data.tools.length) return <Empty icon="info">This draft does not change the calls a day or the seconds between calls of any tool, so there is nothing to check.</Empty>;
   const calls = data.tools.reduce((sum, t) => sum + t.calls, 0);
   const refused = data.players_refused > 0 ? `These limits would have refused calls of ${data.complete ? '' : 'at least '}${n(data.players_refused, 'player')}.`
     : calls > 0 ? `${data.complete ? 'None' : 'So far, none'} of the ${n(calls, 'judged call')} would have been refused.`
@@ -79,12 +80,12 @@ function Summary({ data }: { data: Answer }) {
       {!data.complete && (
         <p className="notice">
           <strong>Only a part of the period.</strong> {data.stopped === 'players' ? 'There were too many players to check all of them.' : 'There were too many calls to check all of them in time.'} The
-          numbers end at {when(data.to!)}. What came after that is not in them, so the real numbers can be higher. Try fewer days.
+          numbers end at {whenIn(data.to!)}. What came after that is not in them, so the real numbers can be higher. Try fewer days.
         </p>
       )}
       {data.first_call
-        ? <p><strong>{refused}</strong> From {when(data.from!)} to {when(data.to!)}.</p>
-        : <p className="empty">No recorded calls of these tools from {when(data.from!)} to {when(data.to!)}. This says nothing about how the new limits will work.</p>}
+        ? <p><strong>{refused}</strong> From {whenIn(data.from!)} to {whenIn(data.to!)}.</p>
+        : <Empty icon="info">No recorded calls of these tools from {whenIn(data.from!)} to {whenIn(data.to!)}. This says nothing about how the new limits will work.</Empty>}
     </>
   );
 }
@@ -96,7 +97,7 @@ function Details({ data }: { data: Answer }) {
     <>
       {data.first_call && (
         <>
-          <p className="muted">The oldest recorded call of these tools in this period is from {when(data.first_call)}. If your studio keeps calls for a shorter time, older ones are missing here.</p>
+          <p className="muted">The oldest recorded call of these tools in this period is from {whenIn(data.first_call)}. If your studio keeps calls for a shorter time, older ones are missing here.</p>
           {data.tools.map((t) => <ToolResult key={t.name} t={t} />)}
         </>
       )}

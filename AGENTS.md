@@ -31,7 +31,8 @@ The compose stack also serves HTTPS on `https://gamewarden.test` and `https://lo
 
 Binaries in `cmd/`: `gateway` (the server), `gwctl` (validate and list manifest tools, `preflight`), `gwbridge`
 (stdio MCP to the gateway's `/mcp` for stdio-only desktop clients; logic in `internal/bridge`, holds no
-policy), `portal` (studio staff portal, logic in `internal/portal`; pages in `web/portal`, React;
+policy), `portal` (studio staff portal, logic in `internal/portal`; pages in `web/portal`, React, read
+`.claude/skills/portal-ui/SKILL.md` before you change them;
 `examples/portal/check.sh [browser]` runs it end to end, `scripts/portal-load.sh` loads it), `docgen` (writes `docs/reference`). Non-unit tests live in `test/`: `conformance`, `docs`
 (manifest fences and guide checks), `load`.
 

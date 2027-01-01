@@ -110,10 +110,11 @@ export function Enroll({ kind, code, ways }: { kind: 'join' | 'reset'; code: str
       throw e;
     }
   };
-  if (recovery) return <main className="signin"><Recovery codes={recovery} /></main>;
+  if (recovery) return <main className="signin"><img className="mark" src="/icon.svg" alt="" /><Recovery codes={recovery} /></main>;
   const name = setup?.email || email.trim().toLowerCase() || 'account';
   return (
     <main className="signin">
+      <img className="mark" src="/icon.svg" alt="" />
       <h1>{kind === 'join' ? 'Join the studio portal' : 'Set a new password'}</h1>
       {onlyStudio && !error && <p>Going to your studio’s sign-in page…</p>}
       {error ? <><Problem text={error} /><a href="/">Go to the sign-in page</a></> : setup && (

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { api, type Access, type Game, type Role, type Staff as Person } from './api';
 import { Gives, Links } from './Links';
 import { Roles } from './Roles';
-import { Dialog, Problem, shortId, useLoad } from './ui';
+import { Icon } from './icons';
+import { Badge, Dialog, Loading, notify, Problem, shortId, useLoad } from './ui';
 
 function AccessEditor({ access, set, games, roles }: { access: Access; set: (a: Access) => void; games: Game[]; roles: Role[] }) {
   const change = (key: string, role: string) => {
@@ -65,7 +66,7 @@ function Edit({ person, games, roles, close, saved, reset }: { person: Person; g
   const [disabled, setDisabled] = useState(person.disabled);
   return (
     <Dialog title={person.login} submit="Save" close={close}
-      run={async () => { await api('PUT', `/staff/${person.id}`, { access, disabled }); saved(); }}>
+      run={async () => { await api('PUT', `/staff/${person.id}`, { access, disabled }); saved(); notify('Saved.'); }}>
       <AccessEditor access={access} set={setAccess} games={games} roles={roles} />
       <label className="check"><input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} /> Block this person. They are signed out at once.</label>
       {person.local && !person.disabled && <p><button type="button" className="quiet" onClick={reset}>Reset password and app</button></p>}
@@ -104,9 +105,10 @@ export function Staff() {
     <>
       <header className="title">
         <h1>Staff</h1>
-        <button disabled={!data} onClick={() => setInvite(true)}>Invite</button>
+        <button disabled={!data} onClick={() => setInvite(true)}><Icon name="plus" />Invite</button>
       </header>
       <Problem text={error} />
+      {!data && !error && <Loading />}
       {data && (
         <section><div className="scroll" tabIndex={0} role="region" aria-label="Staff list">
           <table>
@@ -114,7 +116,10 @@ export function Staff() {
             <tbody>
               {data.staff.map((p) => (
                 <tr key={p.id}>
-                  <th scope="row">{p.login}{p.disabled && <span className="tag">Blocked</span>} <small>{shortId(p.id)}</small>{p.local && <div><small>Signs in with a password</small></div>}</th>
+                  <th scope="row"><div className="person">
+                    <span className="sign avatar wide" aria-hidden="true">{p.login.slice(0, 1).toUpperCase()}</span>
+                    <div>{p.login}{p.disabled && <> <Badge tone="bad">Blocked</Badge></>} <small>{shortId(p.id)}</small>{p.local && <div><small>Signs in with a password</small></div>}</div>
+                  </div></th>
                   <td><Gives access={p.access} games={data.games} roles={data.roles} /></td>
                   <td className="wide">{new Date(p.created_at).toLocaleDateString()}</td>
                   <td><button className="quiet" aria-label={`Edit ${p.login}`} onClick={() => setEdit(p)}>Edit</button></td>

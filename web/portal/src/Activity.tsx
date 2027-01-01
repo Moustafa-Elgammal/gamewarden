@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { api, type Event, type Tool } from './api';
-import { link, Problem, Select, Table, useLoad, when } from './ui';
+import { Icon } from './icons';
+import { reason } from './reasons';
+import { Badge, Empty, link, Loading, Problem, Select, Table, useLoad, when, type Tone } from './ui';
 
 const outcomes: Record<string, string> = { ok: 'Successful', denied: 'Refused', error: 'Failed' };
+const tones: Record<string, Tone> = { ok: 'ok', denied: 'warn', error: 'bad' };
 const periods: [string, string][] = [['', 'Any time'], ['hour', 'Last hour'], ['today', 'Today'], ['week', 'Last 7 days']];
 
 function since(from: string) {
@@ -54,27 +57,29 @@ export function Activity({ id, query }: { id: string; query: string }) {
         </div>
         <Select label="Result" value={outcome} set={setOutcome} options={[['', 'All results'], ...Object.entries(outcomes)]} />
         <Select label="Time" value={from} set={setFrom} options={periods} />
-        <button>Show</button>
+        <button><Icon name="search" />Show</button>
+        {query && <a className="button quiet" href={link(id, 'activity')}>Clear</a>}
       </form>
       <Problem text={error} />
-      {data && events.length === 0 && <p className="empty">Nothing matches these filters.</p>}
+      {!data && !error && <Loading rows={6} />}
+      {data && events.length === 0 && <Empty icon="search">{query ? 'Nothing matches these filters.' : 'No agent has used a tool yet.'}</Empty>}
       {events.length > 0 && (
         <>
-          <Table label="Activity" head={['Time', 'Player', 'Tool', 'Result', 'Reason']}>
+          <Table label="Activity" head={['Time', 'Player', 'Tool', 'Result']}>
             {events.map((e) => (
               <tr key={e.id}>
-                <td className="nowrap">{when(e.time)}</td>
-                <td>{e.tier === 'admin' ? <>{e.player} <small>(staff)</small></> : <a href={link(id, 'activity', { player: e.player })}>{e.player}</a>}</td>
-                <td>{e.tool}{note(e) && <> <small>({note(e)})</small></>}</td>
-                <td className={'outcome-' + e.outcome}>{outcomes[e.outcome] ?? e.outcome}</td>
-                <td>{e.code}</td>
+                <td className="time">{when(e.time, true)}</td>
+                <td className="tight">{e.tier === 'admin' ? <>{e.player} <small>(staff)</small></> : <a href={link(id, 'activity', { player: e.player })}>{e.player}</a>}</td>
+                <td className="tight">{e.tool}{note(e) && <> <small>({note(e)})</small></>}</td>
+                <td><Badge tone={tones[e.outcome]}>{outcomes[e.outcome] ?? e.outcome}</Badge>
+                  {e.code && <span className="why">{reason(e.code)} <small><code>{e.code}</code></small></span>}</td>
               </tr>
             ))}
           </Table>
           <Problem text={moreError} />
           <div className="actions">
             {next && <button className="quiet" onClick={() => void more()}>Show older</button>}
-            <a className="button" href={`/api/games/${id}/activity.csv?${filter}`} download>Export CSV</a>
+            <a className="button quiet" href={`/api/games/${id}/activity.csv?${filter}`} download><Icon name="download" />Export CSV</a>
           </div>
           <p className="muted">An export holds the newest 5,000 entries that match. What an agent sent to a tool is not kept, only a fingerprint of it.</p>
         </>
