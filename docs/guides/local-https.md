@@ -1,6 +1,6 @@
 # Test over HTTPS on a local domain
 
-Verified against gamewarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 10 minutes.
+Verified against GameWarden v0.1.0 (see the [changelog](../../CHANGELOG.md)). About 10 minutes.
 
 The compose stack serves the gateway over HTTPS at `https://gamewarden.test`, with a self-signed
 certificate. Use it when you want to test what a real deployment does: an agent or MCP client

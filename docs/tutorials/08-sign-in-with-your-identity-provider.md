@@ -1,6 +1,6 @@
 # Tutorial 8: Sign in with your identity provider
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`08-sign-in-with-your-identity-provider.sh`](08-sign-in-with-your-identity-provider.sh)
 runs every command below against a throwaway Docker project, and CI runs that script.
 
@@ -18,7 +18,7 @@ identity provider's login form, back to the gateway, and on to a token for an ag
 - Docker with Compose v2, plus `curl` and `openssl` on your machine.
 - The repository: `git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`
 - Tutorial 4 helps, because it explains consent, scopes and grants.
-- Stop any other gamewarden stack first. This one uses `127.0.0.1:8080`, `127.0.0.1:9091` and
+- Stop any other GameWarden stack first. This one uses `127.0.0.1:8080`, `127.0.0.1:9091` and
   `127.0.0.1:15556`. (The script uses other ports for the gateway, so it can run next to a stack
   you already have.)
 

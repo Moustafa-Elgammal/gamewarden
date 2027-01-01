@@ -1,6 +1,6 @@
-# gamewarden relay client for Unity (C#)
+# GameWarden relay client for Unity (C#)
 
-A small reference client for the [gamewarden](../../README.md) relay. Use it when your game's
+A small reference client for the [GameWarden](../../README.md) relay. Use it when your game's
 logic runs in the client (a Unity game, for example) and has no backend endpoint the gateway can
 call. The game opens an outbound WebSocket to the gateway, and the gateway sends it the tool calls
 an AI agent makes for the player. The game runs them and answers.

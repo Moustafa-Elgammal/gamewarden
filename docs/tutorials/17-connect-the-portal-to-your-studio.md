@@ -1,6 +1,6 @@
 # Tutorial 17: Connect the portal to your studio
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes. The script
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes. The script
 [`17-connect-the-portal-to-your-studio.sh`](17-connect-the-portal-to-your-studio.sh) does the same steps, and
 CI runs it.
 

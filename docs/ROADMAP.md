@@ -54,7 +54,7 @@ players, and for weeks. These four items close the gaps that only real infrastru
   replace the two open items above: preflight checks the identity provider's discovery and keys, but
   cannot sign anybody in.
 
-**Not in M13.** A hosted offering: whether to run gamewarden for studios is a product decision,
+**Not in M13.** A hosted offering: whether to run GameWarden for studios is a product decision,
 not an engineering milestone.
 
 ## Portal notes (M14 to M19)

@@ -1,15 +1,15 @@
-# gamewarden
+# GameWarden
 
 [![ci](https://github.com/Moustafa-Elgammal/gamewarden/actions/workflows/ci.yml/badge.svg)](https://github.com/Moustafa-Elgammal/gamewarden/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/Moustafa-Elgammal/gamewarden.svg)](https://pkg.go.dev/github.com/Moustafa-Elgammal/gamewarden)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Moustafa-Elgammal/gamewarden?include_prereleases)](https://github.com/Moustafa-Elgammal/gamewarden/releases)
-[![gamewarden MCP server on Glama](https://glama.ai/mcp/servers/Moustafa-Elgammal/gamewarden/badges/score.svg)](https://glama.ai/mcp/servers/Moustafa-Elgammal/gamewarden)
+[![GameWarden MCP server on Glama](https://glama.ai/mcp/servers/Moustafa-Elgammal/gamewarden/badges/score.svg)](https://glama.ai/mcp/servers/Moustafa-Elgammal/gamewarden)
 
 **An open-source gateway that lets a player's own AI agent act safely inside a game.**
 
 Players are starting to bring their own AI agents. A studio that lets them in needs limits the
-agent cannot talk its way past: caps, cooldowns, confirmations and an off switch. gamewarden puts
+agent cannot talk its way past: caps, cooldowns, confirmations and an off switch. GameWarden puts
 those limits in one place, in front of your existing backend, with no change to your game code.
 
 A game studio describes its game actions in a manifest. The gateway turns them into
@@ -19,7 +19,7 @@ signed request, and records every attempt in an audit log. It works with any bac
 because the contract is a manifest plus a signed HTTP request, not a library. Games whose logic
 runs in the client can use a WebSocket relay instead.
 
-![gamewarden demo: a sale succeeds, then a daily cap and a cooldown stop the agent](site/public/demo.gif)
+![GameWarden demo: a sale succeeds, then a daily cap and a cooldown stop the agent](site/public/demo.gif)
 
 ## What an agent cannot talk its way past
 
@@ -59,7 +59,7 @@ operator later.
 
 You only need Docker with Compose v2.20 or newer. Nothing is installed on your machine. The
 stack uses host ports 8080, 9091 and 443 on 127.0.0.1 (set `GAMEWARDEN_HTTP_PORT`,
-`GAMEWARDEN_OPS_PORT` or `GAMEWARDEN_HTTPS_PORT` to move them). If another gamewarden checkout's stack is running, stop it
+`GAMEWARDEN_OPS_PORT` or `GAMEWARDEN_HTTPS_PORT` to move them). If another GameWarden checkout's stack is running, stop it
 first (`docker compose down` there), or start this one with its own project name and ports:
 `GAMEWARDEN_HTTP_PORT=18080 GAMEWARDEN_OPS_PORT=19091 GAMEWARDEN_HTTPS_PORT=18443 docker compose -p mygame up --build`.
 

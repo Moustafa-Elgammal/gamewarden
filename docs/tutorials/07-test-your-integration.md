@@ -1,6 +1,6 @@
 # Tutorial 7: Test your integration
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`07-test-your-integration.sh`](07-test-your-integration.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 
@@ -13,7 +13,7 @@ test. `gwctl preflight` then checks the whole setup with one command.
 ## Prerequisites
 
 - Docker with Compose v2, and the repository checked out.
-- Stop any other gamewarden stack first. The tutorial uses the demo stack, so it needs
+- Stop any other GameWarden stack first. The tutorial uses the demo stack, so it needs
   `127.0.0.1:8080` and `127.0.0.1:9091`.
 - Tutorial 3 helps: it is about the backend side of signing.
 
