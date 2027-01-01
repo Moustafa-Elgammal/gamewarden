@@ -28,7 +28,8 @@ tools:
   - name: sell_resource
     description: Sell food, water or materials at the current sell price.
     tier: medium
-    caps: {per_day_amount: 300, amount_param: quantity}
+    caps: {per_day_amount: 300, amount_param: quantity, game_per_day_amount: 2000000}
+    economy: {flow: in, unit: coins, result_field: earned}
     http: {method: POST, url: /api/v1/market/sell}
     params:
       resource: {type: string, enum: [food, water, materials]}

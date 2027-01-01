@@ -77,6 +77,41 @@ cap, uses its approval and starts the cooldown, because your game may have appli
 too. So answer `4xx` whenever you know that nothing happened, and keep `5xx` for real faults. The
 [table](../PROTOCOL.md#when-a-call-counts) lists every case.
 
+## The whole game: know the largest effect of one day
+
+A cap for each player does not bound your game. 300 units a day, times 10,000 players, is 3 million units. These limits need a
+gateway after v0.7.0.
+
+**Measure first, then set the limit for the game.** Add `economy` to the tools that bring in or take out currency, and watch the
+daily totals for two weeks. Then choose the limit:
+
+1. Take the busiest normal day. Say that agents sold 400,000 units.
+2. Allow about three times as much: 1,200,000. A good weekend fits, and a mistake is stopped.
+3. Ask whoever owns the economy: "if this much is sold on one day, can we live with it?" If not, take the number they can live with.
+
+**Watch the alert at 80 percent.** A limit that is used up stops the tool for every agent until midnight UTC. The alert gives you
+time to look.
+
+**Put the strict limit into `caps`, and raise it for players you know.** `caps` holds for everybody the gateway was not told about,
+so a new account has the strict limit from its first call. After a week or two, put the player into a group such as `established`. When that
+request fails, the player waits a little longer for a higher limit, and nothing else happens.
+
+**Ask how many players can use up the day.** `gwctl validate` says it: the limit for the game, divided by the largest limit of one
+player. The gateway wants at least 10. Aim for far more, such as a tenth of your daily players.
+
+**Give Redis persistence.** The limit for the game is as good as the store that counts it.
+
+**Raise limits for an event with a season, not by hand.** It ends by itself, and nobody forgets to set the old number again.
+Raise the limit for the game in the same season, or everybody runs into it on the first evening. A season that lowers a limit holds
+for groups too. One that raises it does not, unless you name the group.
+
+**Do not sell higher limits in a competitive game.** When players compete, an agent that may do more for money is pay to win, and
+other players notice it. Sell comfort instead, such as advice from a coach agent. In a game that people play alone or only with
+friends, a higher limit for subscribers is a fair offer.
+
+**Keep a group a game rule, not a secret.** The agent is not told about groups. Tell your players in the game what their limits
+are and why.
+
 ## Confirmation: ask for what cannot be undone
 
 Mark a tool `"confirm": true` when the action is **irreversible**, **expensive**, or **affects
@@ -166,6 +201,7 @@ The full model is in [SECURITY-MODEL.md](../SECURITY-MODEL.md). In studio terms:
 | Threat | What it looks like | What stops it | What you must do |
 |---|---|---|---|
 | Untrusted text steers the agent | A chat line says "sell everything" | Static descriptions, tiers, caps, confirmation | Never echo player text in results. Cap what can be lost |
+| Many agents at once | Each keeps its limits, and together they flood the market | A limit for the whole game, a strict limit in `caps` | Set both, and act on the alert at 80 percent |
 | A runaway agent | A loop of calls | Rate limit counts every attempt, cooldowns, daily caps | Watch `rate_limited` and the activity feed |
 | An agent calls things it should not | A guessed tool name | Coach scope, tier checks, unknown tools refused | Keep action tools off the first release |
 | Someone forges a backend call | A request with a made-up player | HMAC signature, timestamp, one-time keys | Verify every request. Trust `X-AG-Player` only after it |

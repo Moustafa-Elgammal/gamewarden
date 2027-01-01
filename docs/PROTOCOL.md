@@ -69,6 +69,17 @@ a call not count.
 | Relay: timeout, socket dropped or replaced, `bye` before the answer, frame not written or not passed on in full | `outcome_unknown` | yes |
 | Relay: the agent cancelled | `outcome_unknown` | yes |
 
+The same holds for the limits of the whole game (`game_per_day_calls`, `game_per_day_amount`). They are claimed together
+with the player's, in one step, and given back together, on the day on which they were claimed.
+
+**A tool with a limit for the whole game does not stop when the agent leaves.** "Cancel" in the table is for the other tools. Here the
+gateway finishes the call: it waits up to 10 seconds for the game, and the game's answer decides by the same table. Nobody reads the
+result any more, but it is in the audit log. When the agent leaves before the request was sent, nothing is sent and the call does
+not count. This holds from a version after v0.7.0.
+
+The daily totals of a tool with `economy` follow from the same table. A call that worked adds to the total. One with
+`outcome_unknown` is counted apart, because nobody knows what it was worth. One that does not count is in neither.
+
 A tool in the `read` tier changes nothing. When a read fails in any of the ways that would be unknown
 for an action, the agent sees `backend_unavailable` and nothing counts.
 
@@ -109,7 +120,7 @@ idem-0001
 
 ## Studio requests: replay rule
 
-Every studio-signed endpoint (link tickets, grants, confirmations) goes through one
+Every studio-signed endpoint (link tickets, grants, confirmations, player groups) goes through one
 verifier. Beyond the signature and the 5 minute timestamp window, the gateway accepts each
 `(X-AG-Key-Id, X-AG-Idempotency-Key)` pair once. A second request with the same pair inside
 the window gets `401 {"error":"invalid_client"}` (link tickets: `401 invalid_client`, "this
@@ -195,6 +206,41 @@ that cannot make that move (for example approving a denied one) gives
 A replayed approve or deny is refused by the studio replay rule above, so a captured request
 cannot move a confirmation again. An approval stays bound to one exact tool call and expires with
 the confirmation after 10 minutes.
+
+## Studio player group endpoint
+
+A manifest can have other limits for groups of players, see [MANIFEST.md](MANIFEST.md#groups-and-seasons). Only your backend
+says who is in which group. It signs this call with the **studio key**, like the other studio calls. The
+agent and the game client never send a group, and never see one. It needs a gateway after v0.7.0.
+
+`PUT /v1/studio/player-groups` puts players into a group, or takes them out:
+
+```json
+{"players":["p1","p2"],"group":"subscriber","until":"2027-02-01T00:00:00Z"}
+```
+
+| Field | Rule |
+|---|---|
+| `players` | 1 to 1000 player ids |
+| `group` | A name from `groups` of the active manifest. Empty takes the players out of their group |
+| `until` | Optional, RFC 3339 with a zone. Afterwards the player has no group. Good for a subscription that ends. The gateway deletes what is over within about an hour |
+
+- A player has one group at a time. The newest request counts.
+- All players of a request are changed, or none.
+- A request has at most 64 KiB, like every request of the studio. With long player ids, send fewer players at a time.
+- Each change leaves one audit event with the signed name and the group. It does not list the players.
+- A group that the active manifest does not name gives `422`, and nothing changes.
+- Each replica remembers an answer for at most 15 seconds, so a change can take that long.
+- When a later manifest no longer names the group, its players are like players without one.
+- When the gateway cannot read the groups, it refuses calls of tools that have `caps_by_group`, with `policy_unavailable`.
+  A group can be stricter than the normal limits, so going on without it would be a guess.
+- Groups need Postgres. Without `--postgres-url` this request answers `503`, and the log and `/readyz` say why. With
+  `--dev-auth` the endpoint does not exist, like every studio endpoint.
+- Send a request when a player gets a higher limit, not when an account is made. The strict limit belongs in `caps`, and holds
+  for everybody you said nothing about.
+
+`X-AG-Player` is required by the signature, as everywhere. Here it is not a player of the request: name your service, for
+example `billing`.
 
 ## Studio manifest endpoints
 
@@ -394,6 +440,32 @@ timestamp and tool, or by the hash if you can compute it. Rows with the tier `pl
 decisions, for example `player.approve.sell_resource` or `player.grant.revoke`. They are not calls. The
 names are listed in [audit events](reference/audit-events.md). Gateways keep events for
 `--audit-retention` (default 30 days; `0` keeps them forever).
+
+## Staff endpoints for the economy, groups and agents
+
+These are signed with the **admin key**, like the admin feed. `X-AG-Player` names the acting admin. They need a
+gateway after v0.7.0. An earlier one answers `404`.
+
+`GET /v1/studio/admin/economy?days=30` gives the daily totals of every tool with `economy`, and how much of the limits for
+the game is used today. `days` is 1 to 90, today included, and 30 without it. More than 90 is taken as 90.
+
+```json
+{"from":"2027-01-01","to":"2027-01-30",
+ "rows":[{"day":"2027-01-30","tool":"sell_resource","unit":"coins","flow":"in","calls":120,"total":24000,"unknown_calls":1,"unmeasured":0}],
+ "today":[{"tool":"sell_resource","calls":121,"amount":12100,"unknown_calls":1,"unknown_amount":100,"calls_cap":0,"amount_cap":2000000}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `calls`, `total` | Calls that worked, and their sum |
+| `unknown_calls` | Calls with `outcome_unknown`. They are not in `total`, so the true number can be higher |
+| `unmeasured` | Calls that worked, but whose answer had no usable number. They are not in `total` either |
+| `today` | What the limits have counted today, for every action tool. The caps are those of now for a player without a group, so a running season is in them. `0` means that there is no limit. `unknown_calls` and `unknown_amount` are the part with `outcome_unknown`: it is included in `calls` and `amount`, because the game may have acted |
+
+A day without calls has no row. No player is in any of it.
+
+`GET /v1/studio/admin/player-groups?player=p1` tells the group of a player, and until when. Staff can read it and not
+change it.
 
 ## Rotating studio keys
 

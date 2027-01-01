@@ -46,6 +46,15 @@ order.
 | [17. Connect the portal to your studio](../tutorials/17-connect-the-portal-to-your-studio.md) | 20&nbsp;min | let staff sign in with their studio account, and give the portal a key that you can replace |
 | [18. Run the portal on Kubernetes](../tutorials/18-run-the-studio-portal-on-kubernetes.md) | 30&nbsp;min | install the portal with its Helm chart next to a gateway, open it over https, and see who can reach it |
 
+## Game economy
+
+For whoever owns the limits and the balance of the game. The first two use the studio of tutorial 13.
+
+| Tutorial | Time | You will |
+|---|---|---|
+| [19. See and limit what agents do to your economy](../tutorials/19-see-and-limit-the-economy.md) | 20&nbsp;min | set a limit for all players together, run into it, and read the daily totals. Needs a version after v0.7.0 |
+| [20. Limits for groups of players and for a season](../tutorials/20-limits-for-groups-and-seasons.md) | 20&nbsp;min | start everybody with a strict limit, give established players and subscribers more, run an event, and see which limit counts. Needs a version after v0.7.0 |
+
 ## How-to guides
 
 - [Add your manifest to the gateway](add-your-manifest.md): run the gateway on your own manifest locally, then change it in production without a restart.

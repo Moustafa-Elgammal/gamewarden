@@ -111,7 +111,7 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Symptom:** A sale or purchase is refused although the player has used little.
 - **Likely cause:** The call does not fit into `game_per_day_amount`, which counts all players together.
 - **Check:** The metric `gamewarden_game_cap_used_ratio`, and which players called the tool most.
-- **Fix:** Retry with a smaller amount, wait for the next UTC day, or raise the limit.
+- **Fix:** Wait for the next UTC day, or raise the limit when the use is what you want. After an outage, see the [runbook](../RUNBOOK.md#limits-for-the-whole-game): calls with an unknown outcome count too.
 
 ### `policy_unavailable`
 

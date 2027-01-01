@@ -33,6 +33,12 @@ cannot see your secrets, your databases or your identity provider. When the setu
 - **The studio portal, if you run it, has its own database, a backup of it, and a copy of its secret.**
   See [run the studio portal](../RUNBOOK.md#studio-portal).
 
+- **Redis keeps its data on disk, if you use `game_per_day_calls` or `game_per_day_amount`** (`appendonly yes`, on a volume).
+  A Redis that lost its data gives the whole game the limit of a day once more.
+- **Postgres is set, if you use `caps_by_group`.** Without it those tools are refused.
+- **Update in this order: every gateway, the portal, then the first manifest with new fields.** Going back is the other way round. See
+  [the update from v0.7.0](../RUNBOOK.md#update-from-v070-and-the-way-back).
+
 ## 2. Addresses
 
 - **`--public-url` is the final `https://` address.** **Checked.** Tokens are bound to it, so
@@ -43,6 +49,8 @@ cannot see your secrets, your databases or your identity provider. When the setu
   share one registration limit. If the proxy only appends to it, a caller can fake its address.
 - **The proxy limits connections and requests for each client address.** The gateway bounds what one
   request costs, not how many there are.
+- **The proxy's access log leaves out the query of `/v1/studio/`.** Staff requests name a player there (`?player=`). In nginx use
+  `$uri` in the `log_format`, not `$request`.
 - **The ops port is not public.** It serves health and metrics without a login.
 - **`--tenant` is the game's name.** **Checked.** Grants, limits and audit events belong to it.
 

@@ -26,11 +26,13 @@ another's data, and runaway agents.
 6. **Untrusted results.** Backend output and player-written text are data, size-limited
    and never copied into instructions.
 7. **Signed requests.** The backend only trusts `X-AG-Player` after verifying the signature.
-8. **Hashed audit.** Events store a SHA-256 of the arguments, not the arguments.
+8. **The studio says who a player is.** Only a request signed with the studio key can put a player into a group with other
+   limits. The agent and the game client never send a group.
+9. **Hashed audit.** Events store a SHA-256 of the arguments, not the arguments.
 
 ## Implemented in M0
 
-Rules 1 to 4, 7 and 8 are implemented and tested. Rules 5 and 6 need the MCP layer (M1).
+Rules 1 to 4, 7 and 9 are implemented and tested since M0. Rules 5 and 6 came with the MCP layer (M1), rule 8 after v0.7.0.
 
 ## Kill switches (M2)
 
@@ -135,6 +137,26 @@ header-trusting dev API is not mounted.
   acting admin. Whoever holds the key can put any name there, so a portal that signs for its staff
   must check who they are and what they may do first.
 - Revoking an agent needs the player and the grant id, and is an audit event (`admin.grant.revoke`).
+
+## The game's economy (M20)
+
+| Threat | Control |
+|---|---|
+| The effect of all players together | A limit for the whole game, claimed in the same atomic step as the player's |
+| A few players who use up the day for everybody | The limit for the game is at least 10 times the one for a player, for every group and season |
+| A limit for everybody that depends on a player's client | Limits for the game and `result_field` are not allowed on `relay` tools |
+| A call whose agent leaves | For tools with a limit for the game the gateway finishes the call, and the game's answer decides |
+| Numbers that are too large to count | Every limit and the sum for the game have a highest value, and sums never wrap around |
+| Who is in a group | Only a request with the studio key says it. No tool list and no refusal names a group |
+| A player the gateway was not told about | Gets `caps`, which is the place for the strict limit |
+| A store that fails | Calls of tools with `caps_by_group` are refused until the group is known |
+| Persons in the statistics | No player is stored in the daily totals, and amounts never go into the audit log |
+
+What stays with you:
+
+- Redis with persistence, when you rely on a limit for the whole game. A Redis that lost its data starts the day again.
+- The alert at 80 percent: when the limit is used up, the tool is refused for every agent until midnight UTC.
+- The access log of your proxy. Requests of staff name a player in the query, so leave the query of `/v1/studio/` out of that log.
 
 ## Studio portal (M15 to M19)
 
