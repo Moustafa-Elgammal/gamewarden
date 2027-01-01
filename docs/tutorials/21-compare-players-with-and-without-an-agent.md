@@ -1,6 +1,6 @@
 # Tutorial 21: Compare players with and without an agent
 
-Verified against GameWarden main, because it needs v0.8.0 (see the
+Verified against GameWarden v0.8.0 (see the
 [changelog](../../CHANGELOG.md)). About 15 minutes. The script
 [`21-compare-players-with-and-without-an-agent.sh`](21-compare-players-with-and-without-an-agent.sh) does the same steps, and CI
 runs it.

@@ -1,6 +1,6 @@
 # Tutorial 16: Give staff the right access
 
-Verified against GameWarden v0.7.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes. The script
+Verified against GameWarden v0.8.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes. The script
 [`16-give-staff-the-right-access.sh`](16-give-staff-the-right-access.sh) does the same steps, and CI runs
 it.
 
