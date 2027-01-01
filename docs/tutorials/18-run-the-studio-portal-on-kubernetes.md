@@ -1,6 +1,6 @@
 # Tutorial 18: Run the studio portal on Kubernetes
 
-Verified against GameWarden v0.7.0 (see the [changelog](../../CHANGELOG.md)) on kind v0.33.0
+Verified against GameWarden v0.8.0 (see the [changelog](../../CHANGELOG.md)) on kind v0.33.0
 (Kubernetes v1.37.0). About 30 minutes. The script
 [`18-run-the-studio-portal-on-kubernetes.sh`](18-run-the-studio-portal-on-kubernetes.sh) does the same steps,
 and plays your browser. It needs a Kubernetes cluster, so it is not part of `make guides-check`. It runs

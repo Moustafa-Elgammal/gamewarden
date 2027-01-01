@@ -1,6 +1,6 @@
 # Tutorial 10: Connect a Unity game through the relay
 
-Verified against GameWarden v0.7.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
+Verified against GameWarden v0.8.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
 The script [`10-connect-a-unity-game-through-the-relay.sh`](10-connect-a-unity-game-through-the-relay.sh)
 runs every command below against a throwaway Docker project, and CI can run that script.
 

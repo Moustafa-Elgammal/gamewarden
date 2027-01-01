@@ -1,6 +1,6 @@
 # Tutorial 13: Run the studio portal
 
-Verified against GameWarden v0.7.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes. The script
+Verified against GameWarden v0.8.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes. The script
 [`13-run-the-studio-portal.sh`](13-run-the-studio-portal.sh) does the same steps, and CI runs it.
 
 The studio portal is a website for your staff. They see what agents do in your games, stop a tool in an

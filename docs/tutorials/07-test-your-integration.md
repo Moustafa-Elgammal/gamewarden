@@ -1,6 +1,6 @@
 # Tutorial 7: Test your integration
 
-Verified against GameWarden v0.7.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against GameWarden v0.8.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`07-test-your-integration.sh`](07-test-your-integration.sh) runs every command below
 against a throwaway Docker project, and CI runs that script.
 
