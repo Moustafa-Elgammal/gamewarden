@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { api, type Change, type Game, type Live, type Manifest, type Tool, type Version } from './api';
 import { Boundary } from './Boundary';
 import { Preview } from './Preview';
+import { TextEditor } from './TextEditor';
 import { ToolForm } from './ToolForm';
 import { Icon } from './icons';
 import { compare, exact, mistakes } from './tool';
@@ -48,6 +49,7 @@ export function Changes({ game }: { game: Game }) {
   const list = versions.data?.versions ?? [];
   return (
     <>
+      <p className="muted lead">The manifest is the list of tools that agents can use in this game, with their limits. You change it in a draft. Agents see the change when somebody publishes the draft as a new version.</p>
       <section>
         <div className="title">
           <h2>Drafts</h2>
@@ -123,7 +125,7 @@ function NewDraft({ id, file, close }: { id: string; file: boolean; close: () =>
     location.hash = link(id, 'draft', { id: made.id });
   };
   return (
-    <Dialog title={file ? 'Upload a tools file' : 'New draft'} submit="Make draft" close={close} run={run}>
+    <Dialog title={file ? 'Upload a manifest' : 'New draft'} submit="Make draft" close={close} run={run}>
       <p>{file ? 'The file replaces the whole list of tools. You see every difference before you publish.' : 'It starts as a copy of the tools that are live now.'}</p>
       <Field label="What changes?" value={title} set={setTitle} required hint="For example: lower the daily sell limit" />
       {file && (
@@ -147,6 +149,7 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
   });
   const [edit, setEdit] = useState<Tool | 'new'>();
   const [remove, setRemove] = useState<Tool>();
+  const [asText, setAsText] = useState(false);
   const [ask, setAsk] = useState<'publish' | 'discard'>();
   const [problem, setProblem] = useState('');
   if (!data) return error ? <Problem text={error} /> : <Loading />;
@@ -163,6 +166,11 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
     await api('PUT', at, body({ ...change, base }, { ...manifest, tools }));
     setEdit(undefined);
     setRemove(undefined);
+    await reload();
+  };
+  const saveText = async (document: string, format: 'json' | 'yaml') => {
+    await api('PUT', at, { title: change.title, base: change.base, rev: change.rev, document, format });
+    setAsText(false);
     await reload();
   };
   const compared = () => save(manifest.tools, other.version.id).then(() => setProblem(''), (e: Error) => setProblem(e.message));
@@ -205,7 +213,7 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
       )}
       {open && (
         <section>
-          <div className="title"><h2>Tools in this draft</h2>{canEdit && safe && <button className="quiet" onClick={() => setEdit('new')}><Icon name="plus" />Add tool</button>}</div>
+          <div className="title"><h2>Tools in this draft</h2>{canEdit && safe && <div className="row"><button className="quiet" onClick={() => setEdit('new')}><Icon name="plus" />Add tool</button><button className="quiet" onClick={() => setAsText(true)}><Icon name="text" />Edit as text</button></div>}</div>
           {!safe && <p className="notice">A tool has a number too large to edit here. Upload a file instead.</p>}
           <Table label="Tools in this draft" head={['Tool', ...(canEdit && safe ? ['Change'] : [])]}>
             {manifest.tools.map((t) => (
@@ -226,6 +234,7 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
         <ToolForm tool={edit === 'new' ? undefined : edit} taken={manifest.tools.filter((t) => t !== edit).map((t) => t.name)} close={() => setEdit(undefined)}
           save={(t) => save(edit === 'new' ? [...manifest.tools, t] : manifest.tools.map((x) => (x === edit ? t : x)))} />
       )}
+      {asText && <TextEditor manifest={manifest} close={() => setAsText(false)} save={saveText} />}
       {remove && (
         <Dialog title={`Remove ${remove.name} from the draft?`} submit="Remove" danger close={() => setRemove(undefined)} run={() => save(manifest.tools.filter((t) => t !== remove))}>
           <p>Agents lose the tool when the draft is published. You can roll back afterwards.</p>

@@ -20,6 +20,7 @@ const paths = {
   info: <path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM10 9.5v4M10 6.7h.01" />,
   download: <path d="M10 3v9.5M6.5 9 10 12.5 13.5 9M4 16.5h12" />,
   upload: <path d="M10 13V3.5M6.5 7 10 3.5 13.5 7M4 16.5h12" />,
+  text: <path d="M3.5 5h13M3.5 8.3h8M3.5 11.7h13M3.5 15h6" />,
   arrow: <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" />,
   link: <path d="M8.5 11.5a3 3 0 0 0 4.3 0l2.8-2.8a3 3 0 0 0-4.3-4.3l-1 1M11.5 8.5a3 3 0 0 0-4.3 0l-2.8 2.8a3 3 0 0 0 4.3 4.3l1-1" />,
 } satisfies Record<string, ReactNode>;

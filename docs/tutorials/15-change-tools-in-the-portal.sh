@@ -11,7 +11,7 @@ DOC=docs/tutorials/15-change-tools-in-the-portal.md
 step "The tutorial names the buttons as the pages do"
 labels "$DOC" 'New draft' 'What changes?' 'Make draft' 'Amount a day' 'Save to draft' 'Seconds between calls' \
   'What these limits would have refused' 'Last 7 days' 'Check past calls' 'Publish' 'Roll back' \
-  'Roll back to this version' 'Download' 'Upload a file' 'A second person must publish changes' 'Discard'
+  'Roll back to this version' 'Download' 'Edit as text' 'Format' 'Upload a file' 'A second person must publish changes' 'Discard'
 
 step "The studio of tutorial 13"
 start_studio
@@ -50,7 +50,11 @@ B=$(draft_id "$(draft lee 'Second' 1 "$(tools 1 's/"per_day_amount": 300/"per_da
 expect "$(api you POST "$G/changes/$A/publish" '{"rev":1}')" '"version":3'
 expect "$(api you POST "$G/changes/$B/publish" '{"rev":1}')" '409 '
 
-step "6. Upload a file"
+step "6. Edit as text, or upload a file"
+TEXT=$(draft lee 'As text' 3 "$(tools 1)")
+AT=$G/changes/$(draft_id "$TEXT")
+expect "$(api lee PUT "$AT" "{\"title\":\"As text\",\"base\":3,\"rev\":1,\"format\":\"yaml\",\"document\":\"version: 1\\ntools: [\"}")" '422 '
+expect "$(api lee PUT "$AT" "{\"title\":\"As text\",\"base\":3,\"rev\":1,\"document\":\"$(tools 1 's/"per_day_amount": 300/"per_day_amount": 260/')\"}")" '"rev":2'
 cp examples/city/manifest.yaml "$TMP/tools.yaml"
 YAML=$(awk '{gsub(/\\/,"\\\\"); gsub(/"/,"\\\""); gsub(/\t/,"\\t"); printf "%s\\n", $0}' "$TMP/tools.yaml")
 expect "$(api lee POST $G/changes "{\"title\":\"From a file\",\"base\":3,\"format\":\"yaml\",\"document\":\"$YAML\"}")" '"state":"draft"'

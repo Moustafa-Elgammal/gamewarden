@@ -36,6 +36,8 @@ As Lee, open Tiny City, then **Changes**.
 The gateway checks every save with the same rules as `gwctl validate`. A mistake is explained in the form,
 and nothing that you typed is lost.
 
+In a hurry? **Edit** next to a tool on the **Tools** page makes the draft for you, and opens it when you save.
+
 The draft page now shows the difference. Read it like a code review: it is exactly what will change for
 players.
 
@@ -113,7 +115,15 @@ Read the new difference. It also shows what your draft would undo. If that is wh
 button to continue from the new version, and publish. Nobody overwrites a colleague's change without
 seeing it.
 
-## 6. Upload a file
+## 6. Edit as text, or upload a file
+
+The list of tools with their limits is the game's **manifest**. To change much at once, or to copy a tool, edit
+it as a whole: open a draft and click **Edit as text**.
+
+![The manifest of a draft as text, in the window Edit the manifest as text](../images/portal/edit-as-text.webp)
+
+Under **Format** you choose YAML or JSON. The gateway checks the text when you click **Save to draft**, and a mistake
+is shown with its line. The gateway keeps the content, not your comments.
 
 Do you keep the manifest in a repository? Then work with files:
 

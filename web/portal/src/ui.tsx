@@ -95,13 +95,18 @@ export function Field(p: { label: string; value: string; set: (v: string) => voi
   );
 }
 
-/** A modal form. The browser's own dialog keeps the focus inside and closes on Escape. */
-export function Dialog(p: { title: string; submit: string; danger?: boolean; wide?: boolean; close: () => void; run: () => Promise<void>; children: ReactNode }) {
+/**
+ * A modal form. The browser's own dialog keeps the focus inside and closes on Escape. With unsaved it says that
+ * instead, because Escape is pressed by accident. Cancel always closes.
+ */
+export function Dialog(p: { title: string; submit: string; danger?: boolean; wide?: boolean; unsaved?: string; close: () => void; run: () => Promise<void>; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => ref.current?.showModal(), []);
+  // A long form hides its end, and an error that nobody sees looks like a button that does nothing.
+  useEffect(() => { if (error) ref.current?.querySelector('.problem')?.scrollIntoView({ block: 'nearest' }); }, [error]);
   const run = async () => {
     setBusy(true);
     try {
@@ -113,7 +118,8 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; wid
     }
   };
   return (
-    <dialog ref={ref} className={p.wide ? 'large' : undefined} aria-labelledby={title} onClose={p.close}>
+    <dialog ref={ref} className={p.wide ? 'large' : undefined} aria-labelledby={title} onClose={p.close}
+      onCancel={(e) => { if (p.unsaved && e.target === e.currentTarget) { e.preventDefault(); setError(p.unsaved); } }}>
       <form onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <h2 id={title}>{p.title}</h2>
         {p.children}
@@ -141,12 +147,12 @@ export function Table({ label, head, wide, children }: { label: string; head: st
   );
 }
 
-export function Select(p: { label: string; value: string; set: (v: string) => void; options: [string, string][] }) {
+export function Select(p: { label: string; value: string; set: (v: string) => void; options: [string, string][]; disabled?: boolean }) {
   const id = useId();
   return (
     <div className="filter">
       <label htmlFor={id}>{p.label}</label>
-      <select id={id} value={p.value} onChange={(e) => p.set(e.target.value)}>
+      <select id={id} value={p.value} disabled={p.disabled} onChange={(e) => p.set(e.target.value)}>
         {p.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
       </select>
     </div>
