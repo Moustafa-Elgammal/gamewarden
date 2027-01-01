@@ -281,6 +281,6 @@
     "version",
     "tools"
   ],
-  "title": "gamewarden manifest",
+  "title": "GameWarden manifest",
   "type": "object"
 }

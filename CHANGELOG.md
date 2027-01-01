@@ -12,6 +12,10 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 - `make site-ui` looks at every page of the docs site like a visitor, and presses every copy button. The portal's browser
   check uses the same rules.
 
+### Changed
+
+- The docs and the site write the name as GameWarden. Nothing in code, packages, images or settings is renamed.
+
 ### Fixed
 
 - On a small screen, the portal's message that something worked no longer covers buttons.

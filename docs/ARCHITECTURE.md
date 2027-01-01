@@ -1,6 +1,6 @@
 # Architecture
 
-gamewarden is a stateless gateway. A player's AI agent connects to a per-game endpoint,
+GameWarden is a stateless gateway. A player's AI agent connects to a per-game endpoint,
 every call passes one pipeline, and approved calls reach the studio's backend as signed
 HTTP requests. The gateway holds no game logic.
 

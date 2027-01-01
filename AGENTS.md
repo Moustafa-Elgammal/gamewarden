@@ -1,4 +1,7 @@
-# gamewarden: contributor guide
+# GameWarden: contributor guide
+
+The name people read is **GameWarden**: in text, headings and titles. Code keeps `gamewarden`: the repository, module, images,
+charts, commands, metrics, settings and addresses.
 
 Works for people and for coding agents. Claude Code reads it through `CLAUDE.md`.
 

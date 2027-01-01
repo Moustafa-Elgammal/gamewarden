@@ -1,11 +1,11 @@
 # Tutorial 12: Connect Claude Desktop to a game (for players)
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 10 minutes.
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 10 minutes.
 The script [`12-connect-claude-desktop-as-a-player.sh`](12-connect-claude-desktop-as-a-player.sh)
 plays Claude's part against a local gateway and checks every page and message this tutorial
 describes. CI runs that script.
 
-This tutorial is for **players**. Your game runs a gamewarden gateway, and you want Claude to
+This tutorial is for **players**. Your game runs a GameWarden gateway, and you want Claude to
 look at your game and, if you allow it, play a little for you. You will add the game as a
 connector in Claude Desktop, link it to your game account with a code, and choose how much
 Claude may do.

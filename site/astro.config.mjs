@@ -86,7 +86,7 @@ export default defineConfig({
       },
     },
     starlight({
-      title: 'gamewarden',
+      title: 'GameWarden',
       description: DESCRIPTION,
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Moustafa-Elgammal/gamewarden' }],
@@ -94,10 +94,10 @@ export default defineConfig({
       lastUpdated: false,
       disable404Route: true, // the page is src/content/docs/404.md
       head: [
-        { tag: 'meta', attrs: { property: 'og:site_name', content: 'gamewarden' } },
+        { tag: 'meta', attrs: { property: 'og:site_name', content: 'GameWarden' } },
         { tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
         { tag: 'meta', attrs: { property: 'og:image', content: `${SITE}${BASE}/og.png` } },
-        { tag: 'meta', attrs: { property: 'og:image:alt', content: 'gamewarden: let a player\'s AI agent play your game, safely.' } },
+        { tag: 'meta', attrs: { property: 'og:image:alt', content: 'GameWarden: let a player\'s AI agent play your game, safely.' } },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: `${SITE}${BASE}/og.png` } },
         { tag: 'meta', attrs: { name: 'theme-color', content: '#0f766e' } },

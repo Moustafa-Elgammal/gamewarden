@@ -1,6 +1,6 @@
 # Tutorial 6: Go live
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes.
 The script [`06-go-live.sh`](06-go-live.sh) runs every command below against a throwaway Docker
 project, and CI runs that script.
 
@@ -15,7 +15,7 @@ end.
 - Docker with Compose v2, and the repository checked out.
 - Tutorials [4](04-link-a-player.md) and [5](05-ask-before-big-actions.md), or at least a feel for
   signed studio calls. The helpers are the same.
-- Stop any other gamewarden stack first (this one uses `127.0.0.1:8080` and `127.0.0.1:9091`).
+- Stop any other GameWarden stack first (this one uses `127.0.0.1:8080` and `127.0.0.1:9091`).
 
 ## What "live" needs
 

@@ -1,6 +1,6 @@
 # Tutorial 14: Handle an incident in the portal
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes. The script
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes. The script
 [`14-handle-an-incident-in-the-portal.sh`](14-handle-an-incident-in-the-portal.sh) does the same steps, and
 CI runs it.
 

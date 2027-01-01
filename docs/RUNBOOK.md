@@ -1,6 +1,6 @@
 # Runbook
 
-How to run, watch and fix gamewarden. Everything here matches the code in `cmd/gateway` and the
+How to run, watch and fix GameWarden. Everything here matches the code in `cmd/gateway` and the
 design docs. For what the endpoints accept, see [PROTOCOL.md](PROTOCOL.md); for why, see
 [SECURITY-MODEL.md](SECURITY-MODEL.md).
 

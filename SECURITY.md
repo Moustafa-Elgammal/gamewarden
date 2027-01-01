@@ -1,6 +1,6 @@
 # Security policy
 
-gamewarden sits between AI agents and game economies, so security reports matter.
+GameWarden sits between AI agents and game economies, so security reports matter.
 
 ## Reporting a vulnerability
 

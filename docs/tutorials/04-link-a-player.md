@@ -1,6 +1,6 @@
 # Tutorial 4: Link a player
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 15 minutes.
 The script [`04-link-a-player.sh`](04-link-a-player.sh) runs every command below against a
 throwaway Docker project, and CI runs that script.
 
@@ -13,7 +13,7 @@ scope, call a tool with the token, and list and revoke the player's linked agent
 - Docker with Compose v2. Nothing else is installed on your machine.
 - The repository: `git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`
 - Tutorial 1 helps, but is not required.
-- Stop any other gamewarden stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
+- Stop any other GameWarden stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
   script uses other ports, so it can run next to a stack you already have.)
 
 ## How linking works

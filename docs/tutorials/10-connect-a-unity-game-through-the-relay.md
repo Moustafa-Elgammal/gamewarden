@@ -1,6 +1,6 @@
 # Tutorial 10: Connect a Unity game through the relay
 
-Verified against gamewarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
+Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 25 minutes.
 The script [`10-connect-a-unity-game-through-the-relay.sh`](10-connect-a-unity-game-through-the-relay.sh)
 runs every command below against a throwaway Docker project, and CI can run that script.
 
@@ -24,7 +24,7 @@ stand-in game, and call it as an agent.
 - Docker with Compose v2, plus `curl`.
 - The repository: `git clone https://github.com/Moustafa-Elgammal/gamewarden && cd gamewarden`
 - [Tutorial 4](04-link-a-player.md) helps, because the agent links to a player in the same way.
-- Stop any other gamewarden stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
+- Stop any other GameWarden stack first. This one uses `127.0.0.1:8080` and `127.0.0.1:9091`. (The
   script uses other ports for the gateway, so it can run next to a stack you already have.)
 
 ## How it fits together

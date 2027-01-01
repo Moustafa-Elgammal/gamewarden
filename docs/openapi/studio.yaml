@@ -2,7 +2,7 @@
 # this file lists every route the handlers register, and nothing else.
 openapi: 3.1.0
 info:
-  title: gamewarden studio, admin and relay API
+  title: GameWarden studio, admin and relay API
   version: 0.1.0
   summary: The HTTP endpoints a game studio's backend and game client call on the gateway.
   description: |

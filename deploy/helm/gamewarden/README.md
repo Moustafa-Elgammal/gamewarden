@@ -1,4 +1,4 @@
-# gamewarden Helm chart
+# GameWarden Helm chart
 
 Install command, secrets and options: [runbook, "Deploy with Helm"](../../../docs/RUNBOOK.md#deploy-with-helm).
 Every value is explained in [`values.yaml`](values.yaml).

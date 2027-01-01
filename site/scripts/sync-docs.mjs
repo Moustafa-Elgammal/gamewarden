@@ -161,7 +161,7 @@ function tutorialFacts(rel, title, text) {
   const facts = { number: Number(number[1]) };
   const minutes = /About (\d+) minutes/.exec(first);
   if (minutes) facts.minutes = Number(minutes[1]);
-  const verified = /^Verified against gamewarden (v[\d.]+\d|main)/.exec(first);
+  const verified = /^Verified against GameWarden (v[\d.]+\d|main)/.exec(first);
   if (verified) facts.verified = verified[1];
   return { title: title.replace(/^Tutorial \d+: /, ''), facts, text: `${rest.join('\n\n').trimEnd()}\n\n## How this page is checked\n\n${first}\n` };
 }
