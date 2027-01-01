@@ -55,7 +55,7 @@ limit for one player too, and is at least 10 times as large. They are not for `r
 
 **Groups and seasons.** The limits in `caps` hold for everybody you said nothing about, so make them strict. Groups, such as
 established players, can have higher ones, and so can a time, such as an event. Your backend says who is in a group. The more specific limit counts, see
-[which limit counts](../MANIFEST.md#which-limit-counts). These limits need a gateway after v0.7.0.
+[which limit counts](../MANIFEST.md#which-limit-counts). These limits need a gateway from v0.8.0 on.
 
 **Cooldowns.** `cooldown_seconds` is the wait after a call of that tool that worked or may have. A call
 that the game refused, or that never reached it, does not start one (`cooldown` says how many seconds

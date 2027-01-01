@@ -1,6 +1,6 @@
 # Tutorial 19: See and limit what agents do to your economy
 
-Verified against GameWarden main, because it needs a version after v0.7.0 (see the
+Verified against GameWarden main, because it needs v0.8.0 (see the
 [changelog](../../CHANGELOG.md)). About 20 minutes. The script
 [`19-see-and-limit-the-economy.sh`](19-see-and-limit-the-economy.sh) does the same steps, and CI runs it.
 

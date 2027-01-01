@@ -52,9 +52,9 @@ For whoever owns the limits and the balance of the game. The first two use the s
 
 | Tutorial | Time | You will |
 |---|---|---|
-| [19. See and limit what agents do to your economy](../tutorials/19-see-and-limit-the-economy.md) | 20&nbsp;min | set a limit for all players together, run into it, and read the daily totals. Needs a version after v0.7.0 |
-| [20. Limits for groups of players and for a season](../tutorials/20-limits-for-groups-and-seasons.md) | 20&nbsp;min | start everybody with a strict limit, give established players and subscribers more, run an event, and see which limit counts. Needs a version after v0.7.0 |
-| [21. Compare players with and without an agent](../tutorials/21-compare-players-with-and-without-an-agent.md) | 15&nbsp;min | join your own numbers with who used an agent, on your computer, and read the result with care. Needs a version after v0.7.0 |
+| [19. See and limit what agents do to your economy](../tutorials/19-see-and-limit-the-economy.md) | 20&nbsp;min | set a limit for all players together, run into it, and read the daily totals. Needs v0.8.0 |
+| [20. Limits for groups of players and for a season](../tutorials/20-limits-for-groups-and-seasons.md) | 20&nbsp;min | start everybody with a strict limit, give established players and subscribers more, run an event, and see which limit counts. Needs v0.8.0 |
+| [21. Compare players with and without an agent](../tutorials/21-compare-players-with-and-without-an-agent.md) | 15&nbsp;min | join your own numbers with who used an agent, on your computer, and read the result with care. Needs v0.8.0 |
 
 ## How-to guides
 

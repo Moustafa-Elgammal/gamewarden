@@ -3,7 +3,7 @@
 Install command, secrets and options: [runbook, "Deploy with Helm"](../../../docs/RUNBOOK.md#deploy-with-helm).
 Every value is explained in [`values.yaml`](values.yaml).
 
-**Update and going back.** After v0.7.0 a manifest can have limits for the whole game, groups, seasons and `economy`. An earlier
+**Update and going back.** Since v0.8.0 a manifest can have limits for the whole game, groups, seasons and `economy`. An earlier
 gateway refuses such a manifest. So run `helm upgrade` for every gateway first, then for the portal, and publish the manifest afterwards.
 Going back is the other way round: publish a manifest without these fields, then `helm rollback` the portal, then the gateways. The steps are in the
 [runbook](../../../docs/RUNBOOK.md#update-from-v070-and-the-way-back).

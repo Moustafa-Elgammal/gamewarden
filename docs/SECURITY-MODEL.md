@@ -32,7 +32,7 @@ another's data, and runaway agents.
 
 ## Implemented in M0
 
-Rules 1 to 4, 7 and 9 are implemented and tested since M0. Rules 5 and 6 came with the MCP layer (M1), rule 8 after v0.7.0.
+Rules 1 to 4, 7 and 9 are implemented and tested since M0. Rules 5 and 6 came with the MCP layer (M1), rule 8 in v0.8.0.
 
 ## Kill switches (M2)
 

@@ -97,7 +97,7 @@ failing. When it does fail, `daily_amount_cap` tells it how many units are left.
 ## Limits for the whole game
 
 One player may sell 300 units a day. All players together may sell a million. The daily totals show how many coins that brought
-into the game. This recipe and the next three need a gateway after v0.7.0.
+into the game. This recipe and the next three need a gateway from v0.8.0 on.
 
 ```yaml manifest
 version: 1

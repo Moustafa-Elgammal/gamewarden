@@ -62,7 +62,7 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--startup-wait` | `30s` | how long to keep retrying Redis and Postgres at startup (connect, migration lock, migrations) before exiting, one budget for both. Each retry logs `waiting for redis` or `waiting for postgres`. Keep it under the startup probe window (60s in the chart). `0` tries each once |
 | `--audit-retention` | `720h` | audit events older than this are deleted hourly. `0` keeps them forever |
 | `--audit-queue`, `--audit-batch-size`, `--audit-flush-interval`, `--audit-overflow` | `0`, `500`, `200ms`, `drop` | batch audit writes (Postgres only). `--audit-queue` is the queue size in events, 0 writes each event before the call returns. See "Audit write path" below |
-| `--economy-retention` | `9600h` | daily totals of the economy older than this are deleted (400 days). `0` keeps them forever. Since the version after v0.7.0 |
+| `--economy-retention` | `9600h` | daily totals of the economy older than this are deleted (400 days). `0` keeps them forever. Since v0.8.0 |
 | `--manifest-poll` | `15s` | how often a replica picks up a manifest activated elsewhere. `0` disables |
 | `--relay-ticket-ttl` | `60s` | relay ticket lifetime |
 | `--register-per-hour`, `--max-clients` | `10`, `10000` | OAuth client registration limits. The rate is per client address (shared through Redis with `--redis-addr`). The cap counts live clients in the auth store, so replicas on one Postgres share it |
@@ -718,7 +718,7 @@ A rollback is also the quickest way to take a tool away from agents without a re
 ## Limits for the whole game
 
 `game_per_day_calls` and `game_per_day_amount` count all players together, see
-[MANIFEST.md](MANIFEST.md#limits-for-the-whole-game). They need a gateway after v0.7.0.
+[MANIFEST.md](MANIFEST.md#limits-for-the-whole-game). They need a gateway from v0.8.0 on.
 
 When an alert says that 80 percent are used:
 
@@ -832,7 +832,7 @@ game ask for fewer days, or run it in a quiet hour. A run that was cut off write
 - Postgres holds everything durable: manifest versions, OAuth clients and grants, confirmations
   and the audit feed. Back it up with your usual `pg_dump` or snapshots. The tables are
   `manifest_versions`, `manifest_active`, `audit_events`, `kill_switches`, the confirmation and auth
-  tables, and since the version after v0.7.0 the daily totals and the groups of players.
+  tables, and since v0.8.0 the daily totals and the groups of players.
 - **The groups of players** can come back from your own system: send them again with `PUT /v1/studio/player-groups`. A restored
   backup has the groups of its time, so do that after every restore. **The daily totals** exist only here.
 - **With Postgres**, Redis is safe to lose: rate limits, daily caps, the limits for the whole game and cooldowns start fresh, and kill
@@ -903,7 +903,7 @@ Alert on any rate of `audit_dropped_total{reason}` and on `audit_flush_errors_to
 
 ### Update from v0.7.0, and the way back
 
-After v0.7.0 a manifest can have `groups`, `economy`, `caps_by_group`, `seasons`, `game_per_day_calls` and `game_per_day_amount`.
+Since v0.8.0 a manifest can have `groups`, `economy`, `caps_by_group`, `seasons`, `game_per_day_calls` and `game_per_day_amount`.
 v0.7.0 and earlier refuse a manifest with any of them. So the order matters:
 
 - **Forward:** first every gateway, then the portal, then publish the first manifest with the new fields.

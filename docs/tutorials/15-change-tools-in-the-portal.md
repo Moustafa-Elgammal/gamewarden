@@ -36,7 +36,7 @@ As Lee, open Tiny City, then **Changes**.
 The gateway checks every save with the same rules as `gwctl validate`. A mistake is explained in the form,
 and nothing that you typed is lost.
 
-After v0.7.0 the form also has limits for the whole game, for groups of players and for seasons, and what the tool does to the
+Since v0.8.0 the form also has limits for the whole game, for groups of players and for seasons, and what the tool does to the
 economy. Update the gateways first and then the portal before you use them. Tutorials [19](19-see-and-limit-the-economy.md) and [20](20-limits-for-groups-and-seasons.md) use them.
 
 In a hurry? **Edit** next to a tool on the **Tools** page makes the draft for you, and opens it when you save.
@@ -74,7 +74,7 @@ The numbers are about the past. With other limits, players would have done other
 - **The amount a day is not covered.** The gateway keeps a fingerprint of what an agent sent, not the
   amount. The page names the tools where the draft changes it.
 - **Limits for the whole game are not covered.** Neither are the group of a player nor a season: the check uses the normal
-  limits, and names the tools where that is not the whole answer. These exist only after v0.7.0.
+  limits, and names the tools where that is not the whole answer. These exist since v0.8.0.
 - The limit a minute, stopped tools and what an agent is allowed to do are not checked.
 - A call counts from the moment it ended. The real check takes the day on which it started, so a call over
   midnight UTC can count for the next day.
