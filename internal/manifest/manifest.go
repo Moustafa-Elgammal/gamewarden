@@ -58,21 +58,34 @@ const maxManifest = 4 << 20
 
 // ParseYAML decodes and validates a YAML manifest. Unknown fields and duplicate
 // keys are rejected so typos fail loudly, the same as for JSON.
-func ParseYAML(r io.Reader) (*Manifest, error) { return checked(readYAML(r)) }
+func ParseYAML(r io.Reader) (*Manifest, error) { return checked(readNewYAML(r)) }
 
-func readYAML(r io.Reader) (*Manifest, error) {
+// readNewYAML refuses what would be read as something else.
+func readNewYAML(r io.Reader) (*Manifest, error) {
+	m, wrong, err := readYAML(r)
+	if err == nil {
+		err = wrong.err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// readYAML also returns what it read as something else than what is written.
+func readYAML(r io.Reader) (*Manifest, found, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxManifest+1))
 	if err != nil {
-		return nil, fmt.Errorf("manifest: read: %w", err)
+		return nil, found{}, fmt.Errorf("manifest: read: %w", err)
 	}
 	if len(data) > maxManifest {
-		return nil, errors.New("manifest: file too large")
+		return nil, found{}, errors.New("manifest: file too large")
 	}
 	var m Manifest
 	if err := decodeYAML(data, &m); err != nil {
-		return nil, err
+		return nil, found{}, err
 	}
-	return &m, nil
+	return &m, misread(data), nil
 }
 
 // Parse decodes and validates a manifest. Unknown fields are rejected so typos fail loudly.
@@ -93,11 +106,26 @@ func checked(m *Manifest, err error) (*Manifest, error) {
 // that came later is not an error. The caller logs what it breaks. The gateway keeps such a tool
 // safe on every call. Anything new goes through Parse or ParseYAML.
 func ParseInUse(r io.Reader, yaml bool) (m *Manifest, breaks []string, err error) {
+	var wrong found
 	if yaml {
-		m, err = readYAML(r)
+		m, wrong, err = readYAML(r)
 	} else {
 		m, err = readJSON(r)
 	}
+	m, breaks, err = forgiving(m, err)
+	return m, append(wrong.list(), breaks...), err
+}
+
+// ParseDraft reads a draft, which may start as a copy of a manifest in use, so it forgives what ParseInUse does.
+// But somebody typed it just now, so what would be read as something else is an error.
+func ParseDraft(r io.Reader, yaml bool) (m *Manifest, breaks []string, err error) {
+	if yaml {
+		return forgiving(readNewYAML(r))
+	}
+	return forgiving(readJSON(r))
+}
+
+func forgiving(m *Manifest, err error) (*Manifest, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}

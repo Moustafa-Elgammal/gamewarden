@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
@@ -120,6 +121,65 @@ func written(n ast.Node, anchors map[string]int) int {
 		size += len(n.GetToken().Value)
 	}
 	return size
+}
+
+// digits is a number that means the same to a person, to YAML and in JSON.
+var digits = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
+
+// wholeNumbers are the fields of a manifest that hold a number. A test compares them with the types.
+var wholeNumbers = map[string]bool{"version": true, "per_day_calls": true, "per_day_amount": true, "cooldown_seconds": true, "min": true, "max": true}
+
+// misread finds what the library reads as something else than what is written, without an error: 1.9 becomes 1
+// where a whole number belongs, 017 becomes 15, the text 1.10 becomes 1.1, and a second document is left out. A
+// limit would be another one than somebody typed.
+func misread(data []byte) (out found) {
+	tokens := lexer.Tokenize(string(data))
+	kind := func(i int) token.Type {
+		if i < 0 || i >= len(tokens) {
+			return token.UnknownType
+		}
+		return tokens[i].Type
+	}
+	wrong := func(t *token.Token, text string) {
+		out.add("line %d: %.40s would be read as another value. Write a whole number in digits only, and text in quotes", t.Position.Line, text)
+	}
+	anchors := map[string]string{} // the single values that have a name
+	content, second := false, 0
+	for i, t := range tokens {
+		switch t.Type {
+		case token.DocumentHeaderType, token.DocumentEndType:
+			if content && second == 0 {
+				second = t.Position.Line
+			}
+			continue
+		case token.CommentType, token.DirectiveType:
+			continue
+		case token.IntegerType, token.FloatType, token.OctetIntegerType, token.HexIntegerType, token.BinaryIntegerType, token.InfinityType, token.NanType:
+			if !digits.MatchString(t.Value) {
+				wrong(t, t.Value)
+			}
+		case token.StringType, token.SingleQuoteType, token.DoubleQuoteType:
+			switch {
+			case kind(i-2) == token.AnchorType: // &name value
+				anchors[tokens[i-1].Value] = t.Value
+			case kind(i-1) == token.AliasType && kind(i-2) == token.MappingValueType && i >= 3 && wholeNumbers[tokens[i-3].Value]: // max: *name
+				if text, ok := anchors[t.Value]; ok && !digits.MatchString(text) {
+					wrong(t, text)
+				}
+			case kind(i-1) == token.MappingValueType && kind(i+1) != token.MappingValueType && i >= 2 && wholeNumbers[tokens[i-2].Value]: // max: "1.9"
+				if !digits.MatchString(t.Value) {
+					wrong(t, t.Value)
+				}
+			}
+		default:
+		}
+		if second > 0 {
+			out.add("line %d: a second document starts here, and would be left out. Keep one manifest in a file", second)
+			return out
+		}
+		content = true
+	}
+	return out
 }
 
 // hasLongLine reports whether showing the lines around a mistake would be slow and of no use.

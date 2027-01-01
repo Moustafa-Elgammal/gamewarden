@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -118,5 +119,103 @@ func TestParseYAMLGood(t *testing.T) {
 	}
 	if len(m.Tools) != 1 || m.Tools[0].Name != "get_state" {
 		t.Fatalf("unexpected manifest %+v", m)
+	}
+}
+
+// What is written is what the gateway uses, or the manifest is refused and the line is named.
+func TestYAMLIsReadAsItIsWritten(t *testing.T) {
+	doc := func(number, text string) string {
+		return "version: 1\ntools:\n  - name: abc\n    description: d\n    tier: safe\n    caps: {cooldown_seconds: " + number + "}\n" +
+			"    http: {method: GET, url: /a}\n    params: {n: {type: string, enum: [" + text + ", zz]}}\n"
+	}
+	good := doc("30", "a")
+	for _, tc := range []struct{ name, doc, want string }{ // want "" means that it is read
+		{"a whole number", doc("30", "a"), ""},
+		{"zero", doc("0", "a"), ""},
+		{"a fraction", doc("1.9", "a"), "line 6: 1.9 "},
+		{"less than one", doc(".5", "a"), "line 6: .5 "},
+		{"a fraction of nothing", doc("1.0", "a"), "line 6: 1.0 "},
+		{"octal", doc("017", "a"), "line 6: 017 "},
+		{"octal, new form", doc("0o17", "a"), "line 6: 0o17 "},
+		{"hexadecimal", doc("0x1F", "a"), "line 6: 0x1F "},
+		{"binary", doc("0b11", "a"), "line 6: 0b11 "},
+		{"underscores", doc("1_000", "a"), "line 6: 1_000 "},
+		{"behind an anchor", "x: 1\n" + good, "x"}, // no place for one outside the tools
+		{"an anchor in a tool", strings.Replace(doc("*n", "a"), "description: d", "description: &n 1.9", 1), "line 4: 1.9 "},
+		{"with a tag", doc("!!int 1.9", "a"), "[6:30]"},
+		{"digits in quotes", doc(`"30"`, "a"), ""},
+		{"octal in quotes", doc(`"017"`, "a"), "017"},
+		{"a fraction in quotes", doc(`"1.9"`, "a"), "1.9"},
+		{"a power of ten", doc("1e3", "a"), "1e3"},
+		{"a name for text that is no number", strings.Replace(doc("*n", "a"), "description: d", `description: &n "1.9"`, 1), "line 6: 1.9 "},
+		{"a name for a number", strings.Replace(doc("*n", "a"), "description: d", `description: &n "30"`, 1), ""},
+		{"a param with the name of a field", strings.Replace(good, "params: {n:", "params:\n      max:\n        type: string\n      min: {type: string}\n      x: {type: string}\n    # was {n:", 1), ""},
+		{"text that is a number", doc("30", "1.10"), "line 8: 1.10 "},
+		{"the same in quotes", doc("30", `"1.10"`), ""},
+		{"words that other versions of YAML read", doc("30", "yes"), ""},
+		{"a date", doc("30", "2027-01-01"), ""},
+		{"a number inside a text", strings.Replace(good, "description: d", "description: At most 1.5 coins, or 007", 1), ""},
+		{"a mark at the start", "---\n" + good, ""},
+		{"a comment and a mark at the start", "# mine\n---\n" + good, ""},
+		{"a mark at the end", good + "---\n", ""},
+		{"an end mark", good + "...\n", ""},
+		{"a second document", good + "---\n" + good, "line 9: a second document"},
+		{"a second one after a comment", good + "---\n# more\n---\n" + good, "line 9: a second document"},
+		{"a second one after an end mark", good + "...\n---\nversion: 1\n", "line 9: a second document"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			check := func(from string, err error) {
+				t.Helper()
+				if (err == nil) != (tc.want == "") || (err != nil && !strings.Contains(err.Error(), tc.want)) {
+					t.Errorf("%s: want %q, got %v", from, tc.want, err)
+				}
+			}
+			_, err := ParseYAML(strings.NewReader(tc.doc))
+			check("ParseYAML", err)
+			_, _, err = ParseDraft(strings.NewReader(tc.doc), true)
+			check("ParseDraft", err)
+		})
+	}
+}
+
+// A gateway that ran with such a file runs on, and says so.
+func TestAMisreadFileInUseKeepsRunning(t *testing.T) {
+	doc := strings.Replace(yamlGood, "tier: read", "tier: read\n    caps: {cooldown_seconds: 1.9}", 1) + "---\nversion: 2\n"
+	m, breaks, err := ParseInUse(strings.NewReader(doc), true)
+	if err != nil || m.Tools[0].Caps.CooldownSeconds != 1 {
+		t.Fatalf("%+v, %v", m, err)
+	}
+	if got := strings.Join(breaks, "\n"); !strings.Contains(got, "1.9") || !strings.Contains(got, "second document") {
+		t.Errorf("breaks = %q", got)
+	}
+}
+
+// Every number of a manifest is in wholeNumbers, also one that is added later.
+func TestWholeNumbersAreKnown(t *testing.T) {
+	have := map[string]bool{}
+	var walk func(reflect.Type)
+	walk = func(v reflect.Type) {
+		switch v.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Map:
+			walk(v.Elem())
+		case reflect.Struct:
+			for i := range v.NumField() {
+				f := v.Field(i)
+				name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+				of := f.Type
+				if of.Kind() == reflect.Pointer {
+					of = of.Elem()
+				}
+				if of.Kind() >= reflect.Int && of.Kind() <= reflect.Float64 {
+					have[name] = true
+				}
+				walk(f.Type)
+			}
+		default:
+		}
+	}
+	walk(reflect.TypeFor[Manifest]())
+	if !maps.Equal(have, wholeNumbers) {
+		t.Errorf("the types have %v, wholeNumbers has %v", have, wholeNumbers)
 	}
 }

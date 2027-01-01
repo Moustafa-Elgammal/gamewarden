@@ -71,6 +71,16 @@ like `"Overview: coins and food"`). A typo in a key is reported with its line an
 Unknown fields are rejected so typos fail loudly. `gwctl validate` reports every problem
 at once.
 
+## Numbers in YAML
+
+Write a whole number in digits only: `30`, not `1.9`, `1e3`, `017`, `0x1F` or `1_000`. YAML has many ways to write a
+number, and some of them would become another limit than the one you meant. Text that looks like a number goes in quotes:
+`enum: ["1.10", "2.0"]`. A file holds one manifest, so a second document after `---` is refused too. The error names the
+line.
+
+A gateway that already starts with such a file keeps running with the values it read before, and names each one in a
+warning with `breaks newer rules`.
+
 ## Rules added after 0.5.1
 
 - `http.url` has no `?` and no `#`. A param that is not in the path is sent as the query of a `GET` or
