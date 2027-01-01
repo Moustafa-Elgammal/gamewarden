@@ -2,6 +2,7 @@ package confirm_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
@@ -50,6 +51,58 @@ func TestDecisionsAreRecorded(t *testing.T) {
 			if len(ev) != 1 || ev[0].Tool != tc.want || ev[0].Player != "alice" || ev[0].Tenant != tenant ||
 				ev[0].Tier != audit.PlayerTier || ev[0].Outcome != "ok" || ev[0].ArgsSHA == "" || ev[0].Time.IsZero() {
 				t.Fatalf("events = %+v", ev)
+			}
+		})
+	}
+}
+
+// flaky loses the answer of the first decisions. The store under it may have made them.
+type flaky struct {
+	confirm.Store
+	lose  int
+	moves bool // the decision is stored before its answer is lost
+	tries int
+}
+
+func (f *flaky) Approve(ctx context.Context, p core.Principal, id, trace string) (confirm.Confirmation, error) {
+	f.tries++
+	if f.tries > f.lose {
+		return f.Store.Approve(ctx, p, id, trace)
+	}
+	if f.moves {
+		_, _ = f.Store.Approve(ctx, p, id, trace)
+	}
+	return confirm.Confirmation{}, errors.New("connection reset")
+}
+
+// An approval never works without a trace in the log, also when the store's answer gets lost.
+func TestADecisionWhoseAnswerIsLost(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		store flaky
+		fails bool
+		want  audit.Event
+	}{
+		{"stored, answer lost once", flaky{lose: 1, moves: true}, false, audit.Event{Tool: "player.approve.sell", Outcome: "ok"}},
+		{"not stored, second try works", flaky{lose: 1}, false, audit.Event{Tool: "player.approve.sell", Outcome: "ok"}},
+		{"stored, both answers lost", flaky{lose: 2, moves: true}, true, audit.Event{Tool: "player.approve.(unknown)", Outcome: "error", Code: "outcome_unknown"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			log := &audit.Memory{}
+			tc.store.Store = confirm.NewMemory(nil)
+			s := confirm.Audited(&tc.store, log)
+			alice := pr("alice")
+			id := mustGate(t, s, alice, "sell")
+			if err := confirm.Decide(context.Background(), s, alice, id, true); (err != nil) != tc.fails {
+				t.Fatalf("err = %v, want one: %v", err, tc.fails)
+			}
+			ev := log.Events()
+			if len(ev) != 1 || ev[0].Tool != tc.want.Tool || ev[0].Outcome != tc.want.Outcome || ev[0].Code != tc.want.Code ||
+				ev[0].Player != "alice" || ev[0].Tier != audit.PlayerTier || ev[0].Time.IsZero() {
+				t.Fatalf("events = %+v", ev)
+			}
+			if tc.store.tries > 2 {
+				t.Errorf("%d tries", tc.store.tries)
 			}
 		})
 	}

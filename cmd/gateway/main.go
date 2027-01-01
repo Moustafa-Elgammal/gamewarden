@@ -328,7 +328,7 @@ func main() {
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { log.Warn("otel export", "err", err) }))
 		// Deferred first, so it runs last: spans of calls finished during shutdown are flushed.
 		defer func() {
-			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			sctx, cancel := context.WithTimeout(context.Background(), flushSpans)
 			defer cancel()
 			if err := sdk.Shutdown(sctx); err != nil {
 				log.Error("otel shutdown, some spans may be lost", "err", err)
@@ -525,7 +525,7 @@ func main() {
 						auditStore = ab
 						// Deferred after pool.Close, so it runs before it: queued events are written first.
 						defer func() {
-							dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
+							dctx, dcancel := context.WithTimeout(context.Background(), writeQueue)
 							defer dcancel()
 							if cerr := ab.Close(dctx); cerr != nil {
 								log.Error("audit queue did not drain", "err", cerr, "queued", ab.Depth())
@@ -720,9 +720,26 @@ func main() {
 		}
 	}()
 	<-stop
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdown(srv, finishCalls, log)
+}
+
+// How long each step of a stop may take. The chart's terminationGracePeriodSeconds covers all of them, and
+// drainSeconds before the first.
+const (
+	// finishCalls is enough for the slowest call: 10 seconds in the game, and the stores' deadlines after it. Cutting
+	// it off could lose its audit event.
+	finishCalls = 25 * time.Second
+	writeQueue  = 10 * time.Second // what --audit-queue still holds
+	flushSpans  = 5 * time.Second
+)
+
+// shutdown takes no new calls and lets the running ones finish.
+func shutdown(srv *http.Server, wait time.Duration, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	_ = srv.Shutdown(ctx)
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Error("stopped before every call was finished", "waited", wait.String(), "err", err)
+	}
 }
 
 // newServer is the listener that players' agents reach.
