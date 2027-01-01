@@ -150,7 +150,7 @@ response carries `Cache-Control: no-store`.
 empty if the client is gone.
 
 ```json
-{"grants":[{"id":"9f2c...","client_id":"c1","client_name":"Claude on the laptop","scope":"operator","resource":"https://gw.example/mcp","created_at":"2026-01-02T03:04:05Z"}]}
+{"grants":[{"id":"9f2c...","client_id":"c1","client_name":"Claude on the laptop","scope":"operator","resource":"https://gw.example/mcp","created_at":"2027-01-02T03:04:05Z"}]}
 ```
 
 `DELETE /v1/studio/grants/{id}` revokes one grant, every token of it and every
@@ -176,7 +176,7 @@ response carries `Cache-Control: no-store`. Request bodies are limited to 64 KiB
 first. The list is `[]` when there are none.
 
 ```json
-{"confirmations":[{"id":"3f1a...","tool":"build","state":"pending","created_at":"2026-01-02T03:04:05Z","expires_at":"2026-01-02T03:14:05Z","args_sha256":"9b7e..."}]}
+{"confirmations":[{"id":"3f1a...","tool":"build","state":"pending","created_at":"2027-01-02T03:04:05Z","expires_at":"2027-01-02T03:14:05Z","args_sha256":"9b7e..."}]}
 ```
 
 `args_sha256` is not meant for display. The gateway stores only a hash of the arguments,
@@ -214,7 +214,7 @@ serves it from the next request on. The body is JSON, or YAML when `Content-Type
 `application/yaml`. It returns `201` with the version:
 
 ```json
-{"id":3,"sha256":"ab12...","actor":"ci","created_at":"2026-01-02T03:04:05Z","tools":12,"active":true}
+{"id":3,"sha256":"ab12...","actor":"ci","created_at":"2027-01-02T03:04:05Z","tools":12,"active":true}
 ```
 
 An invalid manifest gives `422 {"error":"invalid_manifest","detail":"..."}` and changes nothing.
@@ -281,7 +281,7 @@ the other studio calls with the studio key. The signed `X-AG-Player` is the play
 for. It returns `201`:
 
 ```json
-{"ticket":"eyJ0Ijoi...","expires_at":"2026-01-02T03:05:05Z"}
+{"ticket":"eyJ0Ijoi...","expires_at":"2027-01-02T03:05:05Z"}
 ```
 
 A ticket lives 60 seconds, is signed with the relay secret and names tenant and player.
@@ -384,7 +384,7 @@ Events come newest first. When more remain, the response carries `next_before`: 
 `before` to get the next page. It is omitted on the last page.
 
 ```json
-{"events":[{"id":42,"time":"2026-03-01T10:05:00Z","tool":"sell_resource","tier":"medium","outcome":"denied","code":"daily_amount_cap","args_sha256":"9f2c..."}],"next_before":41}
+{"events":[{"id":42,"time":"2027-03-01T10:05:00Z","tool":"sell_resource","tier":"medium","outcome":"denied","code":"daily_amount_cap","args_sha256":"9f2c..."}],"next_before":41}
 ```
 
 An admin row also has `"player":"alice"`. `outcome` and `code` are the audit event's: `ok`,

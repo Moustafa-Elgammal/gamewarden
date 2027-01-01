@@ -58,7 +58,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Ticket'}
-              example: {ticket: "K7QF-9M2X", expires_at: "2026-01-02T03:09:05Z"}
+              example: {ticket: "K7QF-9M2X", expires_at: "2027-01-02T03:09:05Z"}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '413': {$ref: '#/components/responses/TooLarge'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -94,7 +94,7 @@ paths:
                     client_name: Claude on the laptop
                     scope: operator
                     resource: https://gw.example/mcp
-                    created_at: "2026-01-02T03:04:05Z"
+                    created_at: "2027-01-02T03:04:05Z"
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
     delete:
@@ -174,8 +174,8 @@ paths:
                   - id: 3f1a77
                     tool: build_structure
                     state: pending
-                    created_at: "2026-01-02T03:04:05Z"
-                    expires_at: "2026-01-02T03:14:05Z"
+                    created_at: "2027-01-02T03:04:05Z"
+                    expires_at: "2027-01-02T03:14:05Z"
                     args_sha256: 9b7e00
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -345,7 +345,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ManifestVersion'}
-              example: {id: 3, sha256: ab12cd, actor: ci, created_at: "2026-01-02T03:04:05Z", tools: 12, active: true}
+              example: {id: 3, sha256: ab12cd, actor: ci, created_at: "2027-01-02T03:04:05Z", tools: 12, active: true}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '413': {$ref: '#/components/responses/TooLarge'}
         '422': {$ref: '#/components/responses/InvalidManifest'}
@@ -520,7 +520,7 @@ paths:
               example:
                 events:
                   - id: 42
-                    time: "2026-03-01T10:05:00Z"
+                    time: "2027-03-01T10:05:00Z"
                     tool: sell_resource
                     tier: medium
                     outcome: denied
@@ -725,11 +725,11 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/LimitsPreview'}
               example:
-                from: "2026-01-01T00:00:00Z"
-                to: "2026-01-07T10:20:30Z"
+                from: "2027-01-01T00:00:00Z"
+                to: "2027-01-07T10:20:30Z"
                 complete: true
                 stopped: ""
-                first_call: "2026-01-01T06:12:00Z"
+                first_call: "2027-01-01T06:12:00Z"
                 players_refused: 12
                 tools: [{name: collect_taxes, calls: 4100, players: 310, refused_cooldown: 40, refused_day: 7, players_refused: 12, refused_before: 9}]
         '400': {$ref: '#/components/responses/InvalidRequest'}
@@ -759,7 +759,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/RelayTicket'}
-              example: {ticket: eyJ0Ijoi, expires_at: "2026-01-02T03:05:05Z"}
+              example: {ticket: eyJ0Ijoi, expires_at: "2027-01-02T03:05:05Z"}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '413': {$ref: '#/components/responses/TooLarge'}
         '503': {$ref: '#/components/responses/Unavailable'}

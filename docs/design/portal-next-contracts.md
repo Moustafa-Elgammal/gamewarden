@@ -242,8 +242,8 @@ At start and once an hour, each replica counts the states with `CountSealed`, se
 
 ```json
 {
-  "invites": [{"id": "9f2c41d07be6a853", "access": {"city": "viewer"}, "by": "ada@example.com", "expires": "2026-01-02T15:04:05Z", "works": true}],
-  "resets": [{"staff": "1a2b3c4d5e6f7a8b", "login": "bo@example.com", "by": "operator", "expires": "2026-01-02T15:04:05Z", "works": true}],
+  "invites": [{"id": "9f2c41d07be6a853", "access": {"city": "viewer"}, "by": "ada@example.com", "expires": "2027-01-02T15:04:05Z", "works": true}],
+  "resets": [{"staff": "1a2b3c4d5e6f7a8b", "login": "bo@example.com", "by": "operator", "expires": "2027-01-02T15:04:05Z", "works": true}],
   "hidden": 0
 }
 ```
@@ -351,9 +351,9 @@ Not in scope, and said on the page:
 
 ```json
 {
-  "from": "2026-01-01T00:00:00Z", "to": "2026-01-07T10:20:30Z",
+  "from": "2027-01-01T00:00:00Z", "to": "2027-01-07T10:20:30Z",
   "complete": true, "stopped": "",
-  "first_call": "2026-01-01T06:12:00Z",
+  "first_call": "2027-01-01T06:12:00Z",
   "players_refused": 12,
   "tools": [{"name": "collect_taxes", "calls": 4100, "players": 310, "refused_cooldown": 40, "refused_day": 7, "players_refused": 12, "refused_before": 9}]
 }
