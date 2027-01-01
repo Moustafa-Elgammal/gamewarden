@@ -107,7 +107,7 @@ Run the tests: `docker compose run --rm dev make test`. To connect Claude Deskto
 
 ## Status and compatibility
 
-Version `0.6` (before 1.0; latest release `v0.6.0`, see the [CHANGELOG](CHANGELOG.md) and the [road to 1.0](docs/ROADMAP.md#road-to-10)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
+Version `0.7` (before 1.0; latest release `v0.7.0`, see the [CHANGELOG](CHANGELOG.md) and the [road to 1.0](docs/ROADMAP.md#road-to-10)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
 manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optional OIDC sign-in
 at consent, the studio portal, the project site and eighteen tutorials are built. The tutorial scripts run in CI,
 except the three Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
