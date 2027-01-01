@@ -1512,7 +1512,8 @@ A limit could be another one than somebody typed. The portal's comparison shows 
 
 **Decision.** A number is written in digits only, and a file has one document. Everything else is refused with its line:
 by `gwctl validate`, in uploads and in drafts. It is one rule for every number, also for forms such as `1_000` that would
-be read as meant, because a rule without exceptions is easy to remember.
+be read as meant, because a rule without exceptions is easy to remember. An empty number is refused
+too: it means "no limit", and looks like a limit that somebody forgot to fill in.
 
 **Considered.** Another YAML library: each has its own surprises. Comparing the result with the text: it needs the same
 list of special cases.

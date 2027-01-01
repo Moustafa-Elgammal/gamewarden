@@ -82,10 +82,11 @@ func readYAML(r io.Reader) (*Manifest, found, error) {
 		return nil, found{}, errors.New("manifest: file too large")
 	}
 	var m Manifest
-	if err := decodeYAML(data, &m); err != nil {
+	wrong, err := decodeYAML(data, &m)
+	if err != nil {
 		return nil, found{}, err
 	}
-	return &m, misread(data), nil
+	return &m, wrong, nil
 }
 
 // Parse decodes and validates a manifest. Unknown fields are rejected so typos fail loudly.

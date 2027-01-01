@@ -38,9 +38,10 @@ export function TextEditor({ manifest, close, save }: { manifest: Manifest; clos
     setText(write(manifest, to as Format));
     setLine(1);
   };
-  const show = (at: number) => {
+  const show = (at: number, whole = false) => {
     area.current?.focus();
-    area.current?.setSelectionRange(at, at + 1);
+    const end = text.indexOf('\n', at);
+    area.current?.setSelectionRange(at, whole ? (end < 0 ? text.length : end) : at + 1);
     setLine(lineOf(text, at));
   };
   const run = async () => {
@@ -57,8 +58,12 @@ export function TextEditor({ manifest, close, save }: { manifest: Manifest; clos
     try {
       await save(text, format);
     } catch (e) {
-      // The gateway starts a mistake in YAML with its line and column, and draws the lines around it.
-      const [, l, c, what] = /decode yaml: \[(\d+):(\d+)\] ([^\n]+)/.exec((e as Error).message) ?? [];
+      const message = (e as Error).message;
+      // Text that YAML would read as another value. The words of the gateway say what to do.
+      const other = /(?:^|\s)- line (\d+): /.exec(message);
+      if (other) show(startOf(text, Number(other[1])), true);
+      // Where the gateway cannot read on, it gives line and column, and draws the lines around it.
+      const [, l, c, what] = /decode yaml: \[(\d+):(\d+)\] ([^\n]+)/.exec(message) ?? [];
       if (!l) throw e;
       show(Math.min(startOf(text, Number(l)) + Number(c) - 1, text.length));
       throw new Error(`The gateway cannot read line ${l}: ${what}. Look at its indentation, its quotes, and the line before it.`);

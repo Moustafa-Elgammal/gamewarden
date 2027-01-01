@@ -75,8 +75,8 @@ at once.
 
 Write a whole number in digits only: `30`, not `1.9`, `1e3`, `017`, `0x1F` or `1_000`. YAML has many ways to write a
 number, and some of them would become another limit than the one you meant. Text that looks like a number goes in quotes:
-`enum: ["1.10", "2.0"]`. A file holds one manifest, so a second document after `---` is refused too. The error names the
-line.
+`enum: ["1.10", "2.0"]`. A file holds one manifest, so a second document after `---` is refused too. So is a
+number that is empty, such as `per_day_calls:` with nothing after it, and an empty choice in a list. The error names the line.
 
 A gateway that already starts with such a file keeps running with the values it read before, and names each one in a
 warning with `breaks newer rules`.

@@ -421,6 +421,12 @@ try {
     for (let i = 0; i < 3; i++) await p.keyboard.press('Escape'); // a browser closes at the second one unless the page is careful
     await alert('Your text is not saved');
     if (!(await area.inputValue()).includes('\n   tier: read')) problems.push('Escape drops the text');
+    // 1.9 would become 1. The gateway refuses it, and the line is marked.
+    await area.fill(yaml.replace('per_day_amount: 250', 'per_day_amount: 1.9'));
+    await button(form, 'Save to draft').click();
+    await alert(`line ${lineWith(yaml, 'per_day_amount: 250')}: 1.9 would be read as another value`);
+    const marked = await area.evaluate((a) => a.value.slice(a.selectionStart, a.selectionEnd));
+    if (marked.trim() !== 'per_day_amount: 1.9') problems.push(`the wrong line is marked: "${marked}" in ${JSON.stringify(await area.evaluate((a) => [a.selectionStart, a.selectionEnd, a.value.length]))} after ${await form.getByRole('alert').textContent()}`);
     await area.fill(yaml.replace('per_day_amount: 250', 'per_day_amount: 255  # a comment'));
     await saveText();
     await diff.getByText('255').waitFor();
