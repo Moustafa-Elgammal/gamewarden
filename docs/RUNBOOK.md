@@ -289,6 +289,8 @@ it: when it is down, players notice nothing and only staff lose their pages.
 
 ### Install the portal
 
+[Tutorial 18](tutorials/18-run-the-studio-portal-on-kubernetes.md) does this on a local cluster, with an ingress controller.
+
 It holds the admin key of every game. Put it on a private network, behind TLS, with a rate limit per client
 address on the proxy for `/api/local/` and `/login`.
 

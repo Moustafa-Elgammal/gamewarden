@@ -162,6 +162,10 @@ spec:
           ports:
             - { name: http, containerPort: 8080, protocol: TCP }
             - { name: ops, containerPort: {{ .Values.ops.port }}, protocol: TCP }
+          {{- if and .Values.drainSeconds (semverCompare ">=1.30.0-0" .Capabilities.KubeVersion.Version) }}
+          lifecycle:
+            preStop: { sleep: { seconds: {{ .Values.drainSeconds }} } }
+          {{- end }}
           startupProbe:
             httpGet: { path: /healthz, port: ops }
             periodSeconds: 2

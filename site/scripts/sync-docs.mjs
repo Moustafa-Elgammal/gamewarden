@@ -77,6 +77,7 @@ const EXPECTED = new Map([
   ['docs/tutorials/15-change-tools-in-the-portal.md', '15. Change tools in the portal'],
   ['docs/tutorials/16-give-staff-the-right-access.md', '16. Give staff the right access'],
   ['docs/tutorials/17-connect-the-portal-to-your-studio.md', '17. Connect the portal to your studio'],
+  ['docs/tutorials/18-run-the-studio-portal-on-kubernetes.md', '18. Run the studio portal on Kubernetes'],
 ]);
 
 // Title overrides, by route, where the H1 would be ambiguous in the sidebar.

@@ -1,0 +1,7 @@
+# Tutorial 18: values for the Traefik chart, the cluster's entry for https. Your own cluster has an
+# ingress controller already, so you do not need this there.
+service: { spec: { type: ClusterIP } }   # the tutorial reaches it with kubectl port-forward
+ingressClass: { enabled: true, isDefaultClass: false, name: traefik }
+providers: { kubernetesCRD: { enabled: false } }
+ingressRoute: { dashboard: { enabled: false } }
+global: { checkNewVersion: false, sendAnonymousUsage: false }

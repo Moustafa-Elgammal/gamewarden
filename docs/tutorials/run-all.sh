@@ -42,10 +42,10 @@ for f in "$dir"/[0-9][0-9]-*.sh; do
   if [ -n "$only" ] && [ "${n:0:2}" != "$only" ]; then
     continue
   fi
-  # Tutorials 9 and 11 need a Kubernetes cluster, which most machines and the guides workflow do
-  # not have. Run them with `make k8s-tutorial-check` (kind) or `make k8s-docker-desktop-check`.
-  if [ -z "$only" ] && { [ "${n:0:2}" = "09" ] || [ "${n:0:2}" = "11" ]; }; then
-    echo "run-all: skipping $n (needs a Kubernetes cluster: make k8s-tutorial-check or k8s-docker-desktop-check)"
+  # Tutorials 9, 11 and 18 need a Kubernetes cluster, which most machines and the guides workflow do
+  # not have. Run them with `make k8s-tutorial-check` and `make k8s-portal-check` (kind) or `make k8s-docker-desktop-check`.
+  if [ -z "$only" ] && { [ "${n:0:2}" = "09" ] || [ "${n:0:2}" = "11" ] || [ "${n:0:2}" = "18" ]; }; then
+    echo "run-all: skipping $n (needs a Kubernetes cluster: make k8s-tutorial-check, k8s-docker-desktop-check or k8s-portal-check)"
     continue
   fi
   scripts+=("$f")

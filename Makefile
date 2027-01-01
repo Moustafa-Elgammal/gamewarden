@@ -1,4 +1,4 @@
-.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check golive-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-dashes docs-quality
+.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-portal-check k8s-portal-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check golive-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-dashes docs-quality
 
 all: fmt vet test build
 
@@ -131,6 +131,14 @@ k8s-tutorial-check:
 
 k8s-shell:
 	$(K8S_RUN) bash
+
+# Tutorial 18, the studio portal on kind. The shell publishes the portal's port on this computer, for your browser.
+K8S_PORTAL_RUN = $(subst run --rm,run --rm -e KIND_CLUSTER=$(or $(KIND_CLUSTER),gamewarden-t18) $(1),$(K8S_RUN))
+k8s-portal-check:
+	$(call K8S_PORTAL_RUN) bash docs/tutorials/18-run-the-studio-portal-on-kubernetes.sh
+
+k8s-portal-shell:
+	$(call K8S_PORTAL_RUN,-p 127.0.0.1:18443:18443) bash
 
 # Tutorial 11: the same on Docker Desktop's Kubernetes (context docker-desktop).
 k8s-docker-desktop-check:
