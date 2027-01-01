@@ -118,8 +118,12 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; wid
     }
   };
   return (
-    <dialog ref={ref} className={p.wide ? 'large' : undefined} aria-labelledby={title} onClose={p.close}
-      onCancel={(e) => { if (p.unsaved && e.target === e.currentTarget) { e.preventDefault(); setError(p.unsaved); } }}>
+    <dialog ref={ref} className={p.wide ? 'large' : undefined} aria-labelledby={title}
+      // A browser lets a page refuse to close only once in a row. So the key is refused too, and a dialog that closed
+      // all the same, as with the back button of a phone, opens again with the text in it.
+      onKeyDown={(e) => { if (e.key === 'Escape' && p.unsaved) { e.preventDefault(); setError(p.unsaved); } }}
+      onCancel={(e) => { if (p.unsaved && e.target === e.currentTarget) { e.preventDefault(); setError(p.unsaved); } }}
+      onClose={() => { if (p.unsaved) { ref.current?.showModal(); setError(p.unsaved); } else p.close(); }}>
       <form onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <h2 id={title}>{p.title}</h2>
         {p.children}

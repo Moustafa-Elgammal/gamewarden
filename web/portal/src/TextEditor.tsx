@@ -6,6 +6,9 @@ import { toYaml } from './yaml';
 type Format = 'yaml' | 'json';
 const write = (m: Manifest, format: Format) => (format === 'yaml' ? toYaml(m) : JSON.stringify(m, null, 2) + '\n');
 
+// The gateway takes 256 KiB of YAML and 1 MiB of JSON. Very large manifests open as what can be saved again.
+const fits = (m: Manifest): Format => (new TextEncoder().encode(toYaml(m)).length < 200 * 1024 ? 'yaml' : 'json');
+
 const lineOf = (text: string, at: number) => text.slice(0, at).split('\n').length;
 const startOf = (text: string, line: number) => text.split('\n').slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
 
@@ -22,8 +25,8 @@ function place(message: string, text: string): number | undefined {
  * typed, which checks it like a file, so this page needs no rules of its own.
  */
 export function TextEditor({ manifest, close, save }: { manifest: Manifest; close: () => void; save: (text: string, format: Format) => Promise<void> }) {
-  const [format, setFormat] = useState<Format>('yaml');
-  const [start, setStart] = useState(() => write(manifest, 'yaml'));
+  const [format, setFormat] = useState<Format>(() => fits(manifest));
+  const [start, setStart] = useState(() => write(manifest, format));
   const [text, setText] = useState(start);
   const [line, setLine] = useState(1);
   const area = useRef<HTMLTextAreaElement>(null);

@@ -418,8 +418,9 @@ try {
     if (await form.getByLabel('Format').isEnabled()) problems.push('changing the format would drop the text');
     await button(form, 'Save to draft').click();
     await alert(`cannot read line ${lineWith(yaml, 'tier: read')}:`);
-    await p.keyboard.press('Escape');
+    for (let i = 0; i < 3; i++) await p.keyboard.press('Escape'); // a browser closes at the second one unless the page is careful
     await alert('Your text is not saved');
+    if (!(await area.inputValue()).includes('\n   tier: read')) problems.push('Escape drops the text');
     await area.fill(yaml.replace('per_day_amount: 250', 'per_day_amount: 255  # a comment'));
     await saveText();
     await diff.getByText('255').waitFor();
