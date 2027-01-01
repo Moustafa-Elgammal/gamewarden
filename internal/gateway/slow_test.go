@@ -119,7 +119,12 @@ func (brokenSettle) Settle(context.Context, policy.Reservation, bool) error {
 func TestAFailedSettleIsLogged(t *testing.T) {
 	var buf bytes.Buffer
 	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey { // its digits could look like the quantity below
+			return slog.Attr{}
+		}
+		return a
+	}})))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	f := setup(t, policy.DefaultLimits)
 	f.svc.policy = brokenSettle{f.svc.policy}
