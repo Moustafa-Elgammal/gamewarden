@@ -132,7 +132,8 @@ rm -r .tutorial-keys
 
 ## 9. Your real installation
 
-The [runbook](../RUNBOOK.md#install-the-portal) has the commands for Kubernetes. Check this list before you
+The [runbook](../RUNBOOK.md#install-the-portal) has the commands for Kubernetes, and
+[tutorial 18](18-run-the-studio-portal-on-kubernetes.md) practises them on a local cluster. Check this list before you
 send the first invite:
 
 - [ ] The portal is on a private network, behind a VPN or an internal load balancer, with https.

@@ -73,6 +73,11 @@ resources:
   requests: { cpu: 50m, memory: 64Mi }
   limits: { memory: 256Mi }
 
+# A pod that stops keeps answering this long, until nobody sends it requests any more. Needs Kubernetes 1.30, older
+# versions ignore it. Part of terminationGracePeriodSeconds.
+drainSeconds: 5
+terminationGracePeriodSeconds: 40   # a change on its way to a gateway takes up to 28 seconds
+
 podAnnotations: {}
 nodeSelector: {}
 tolerations: []

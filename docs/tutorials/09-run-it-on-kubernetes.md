@@ -273,6 +273,7 @@ cluster.
 
 ## Next
 
+[Tutorial 18](18-run-the-studio-portal-on-kubernetes.md) adds the studio portal on Kubernetes.
 [Tutorial 6: Go live](06-go-live.md) covers key rotation and the admin key in more depth. The
 [runbook](../RUNBOOK.md#deploy-with-helm) has the production checklist, alerts and what to do when
 Redis or Postgres is down.

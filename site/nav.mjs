@@ -25,6 +25,7 @@ const portal = [
   ['15-change-tools-in-the-portal', '15. Change tools'],
   ['16-give-staff-the-right-access', '16. Give staff access'],
   ['17-connect-the-portal-to-your-studio', '17. Connect it to your studio'],
+  ['18-run-the-studio-portal-on-kubernetes', '18. Kubernetes'],
 ];
 const howTo = [
   ['add-your-manifest', 'Add your manifest'],

@@ -109,9 +109,9 @@ Run the tests: `docker compose run --rm dev make test`. To connect Claude Deskto
 
 Version `0.6` (before 1.0; latest release `v0.6.0`, see the [CHANGELOG](CHANGELOG.md) and the [road to 1.0](docs/ROADMAP.md#road-to-10)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
 manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optional OIDC sign-in
-at consent, the studio portal, the project site and seventeen tutorials are built. The tutorial scripts run in CI,
-except the two Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
-and tutorial 9 passes with `make k8s-tutorial-check` on kind v0.33.0 (Kubernetes v1.37.0, Docker
+at consent, the studio portal, the project site and eighteen tutorials are built. The tutorial scripts run in CI,
+except the three Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
+and tutorials 9 and 18 pass with `make k8s-tutorial-check` and `make k8s-portal-check` on kind v0.33.0 (Kubernetes v1.37.0, Docker
 29.10.1), with kind, kubectl and helm in a container. OIDC sign-in and back-channel logout have
 been run against Dex and Keycloak. The relay client's Unity sample runs in the editor, in Mono and
 IL2CPP macOS players and in WebGL. Not yet: a hosted offering, a hosted identity provider, and Unity

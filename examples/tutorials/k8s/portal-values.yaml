@@ -1,0 +1,23 @@
+# Tutorial 18: values for the portal's chart on a local cluster. Secrets are never in values.
+image:
+  repository: gamewarden-portal
+  tag: tutorial
+  pullPolicy: IfNotPresent   # a local image, loaded into kind
+
+existingSecret: portal-credentials
+
+# The address staff open, with the port of the tutorial's port-forward. Browsers and curl resolve every name under
+# localhost to your own computer.
+publicURL: https://portal.localhost:18443
+localAccounts: true          # no identity provider here. See oidc in the chart for yours
+allowHTTPGateways: true      # the portal reaches the gateway inside the cluster
+
+ingress:
+  enabled: true
+  className: traefik
+  host: portal.localhost
+  tlsSecret: portal-tls
+
+networkPolicy:
+  ingressFrom:               # only the ingress controller reaches the portal
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }

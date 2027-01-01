@@ -7,6 +7,17 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Added
+
+- [Tutorial 18](docs/tutorials/18-run-the-studio-portal-on-kubernetes.md): run the studio portal on Kubernetes with its Helm
+  chart, next to a gateway for another example game. `make k8s-portal-check` runs it on a throwaway kind cluster.
+
+### Fixed
+
+- A restart or an update with the Helm charts could lose a few requests, because a pod stopped before the
+  cluster had stopped sending to it. Both charts now let a stopping pod answer for 5 more seconds
+  (`drainSeconds`, on Kubernetes 1.30 and later), and give it more time to end (`terminationGracePeriodSeconds`).
+
 ## [0.6.0] - 2027-01-01
 
 The first release with the studio portal. It also has fixes that matter for every gateway of 0.5.1 or

@@ -1,8 +1,8 @@
 # Tutorials and guides
 
 Every tutorial runs against an example game on your own computer, and needs Docker and nothing else, unless
-it says so. CI runs their commands, so a step that stops working fails the build. The exceptions are the two
-Kubernetes tutorials, 9 and 11, which need a cluster and are run by hand.
+it says so. CI runs their commands, so a step that stops working fails the build. The exceptions are the three
+Kubernetes tutorials, 9, 11 and 18, which need a cluster and are run by hand.
 
 New here? Do tutorial 1, then go on with the part that is your job.
 
@@ -44,6 +44,7 @@ order.
 | [15. Change tools](../tutorials/15-change-tools-in-the-portal.md) | 20&nbsp;min | draft, compare, publish and roll back, upload a file, and require a second person |
 | [16. Give staff the right access](../tutorials/16-give-staff-the-right-access.md) | 15&nbsp;min | make a role, invite, reset, block, and read the staff log |
 | [17. Connect the portal to your studio](../tutorials/17-connect-the-portal-to-your-studio.md) | 20&nbsp;min | let staff sign in with their studio account, and give the portal a key that you can replace |
+| [18. Run the portal on Kubernetes](../tutorials/18-run-the-studio-portal-on-kubernetes.md) | 30&nbsp;min | install the portal with its Helm chart next to a gateway, open it over https, and see who can reach it |
 
 ## How-to guides
 
