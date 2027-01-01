@@ -25,7 +25,7 @@ export const server = http
     let f = path.join(DIST, p);
     if (p.endsWith('/')) f = path.join(f, 'index.html');
     fs.readFile(f, (e, d) => {
-      if (e) {
+      if (e || !f.startsWith(DIST + path.sep)) { // nothing from outside the site
         res.writeHead(404);
         res.end();
         return;
@@ -34,6 +34,6 @@ export const server = http
       res.end(d);
     });
   })
-  .listen(0);
+  .listen(0, '127.0.0.1');
 await new Promise((r) => server.once('listening', r));
 export const origin = `http://127.0.0.1:${server.address().port}`;
