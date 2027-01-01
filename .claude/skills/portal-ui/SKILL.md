@@ -75,12 +75,16 @@ same way in every list. Look there before you write a new part, and change the p
 
 ```bash
 docker build --target portal-web .                 # types and build
-examples/portal/check.sh browser                   # clicks through every page with real gateways, and runs axe
+examples/portal/check.sh browser                   # clicks through every page with real gateways, with axe and ui-rules.mjs
 ```
 
 The second one needs the ports 18090, 18091 and 15557, and takes some minutes. It writes a picture of every screen in
 every size to `examples/portal/out/`. **Look at them**, at least at the pages you changed: wide, phone, and dark. A page
 can pass every check and still be hard to read. Add a step to `browser.mjs` for what is new.
+
+`site/audit/ui-rules.mjs` holds what every page must keep to: styles in use, no control that is tiny, empty, covered or
+off the screen, no cut text. When somebody sees a fault that the check did not, add a rule, and a case to
+`ui-rules.test.mjs` that breaks a page in that way.
 
 Ask of each picture: What do I see first? Is that what matters most? What would I do next, and is that button there?
 

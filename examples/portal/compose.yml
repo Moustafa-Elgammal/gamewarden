@@ -72,7 +72,7 @@ services:
       - ../..:/repo:ro
       - ./out:/out
       - browser-deps:/deps
-    entrypoint: ["sh", "-c", "cp /repo/site/audit/package*.json /repo/examples/portal/browser.mjs /deps/ && cd /deps && npm ci --no-audit --no-fund --silent && exec node browser.mjs"]
+    entrypoint: ["sh", "-c", "cp /repo/site/audit/package*.json /repo/site/audit/ui-rules.mjs /repo/examples/portal/browser.mjs /deps/ && cd /deps && npm ci --no-audit --no-fund --silent && exec node browser.mjs"]
 
   # Records the screenshots and videos in docs/images/portal (examples/portal/media.sh starts it).
   media:
