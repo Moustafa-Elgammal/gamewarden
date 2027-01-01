@@ -7,6 +7,11 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+A new design for the studio portal, and restarts that lose nothing. Games that connect through the relay should
+upgrade soon, see "Fixed". With plain Docker, read the step in bold there first.
+
 ### Changed
 
 - The studio portal has a new design. **Stop every tool** and what is stopped are on every page of a game, calls
@@ -534,7 +539,8 @@ First public release.
 - Kill switches live in Redis, so without `--redis-addr` they are per process.
 - No hosted offering.
 
-[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Moustafa-Elgammal/gamewarden/compare/v0.4.0...v0.5.0
