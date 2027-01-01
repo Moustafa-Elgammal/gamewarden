@@ -58,6 +58,8 @@
 .gw-facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 1rem 0 0; color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); }
 .gw-facts-number { color: var(--sl-color-text-accent); font-weight: 650; }
 .gw-facts a { color: inherit; }
+/* At least 24 pixels high, so that a finger hits them. */
+.gw-facts a, footer a[href*='/edit/'] { min-height: 1.5rem; }
 .sl-markdown-content table { font-size: var(--sl-text-sm); }
 .sl-markdown-content :is(th, td) { line-height: 1.5; }
 

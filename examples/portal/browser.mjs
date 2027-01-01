@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
+import { uiProblems } from './ui-rules.mjs'; // from site/audit
 
 const P = 'http://127.0.0.1:18090';
 const LOCAL = 'http://127.0.0.1:18091'; // the portal without an identity provider
@@ -39,7 +40,7 @@ async function person(name, expected = '401|404|409|422') {
           await page.setViewportSize({ width, height });
           const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
           for (const v of violations) problems.push(`${screen} ${scheme} ${width}: ${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`);
-          if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`${screen} ${width}: scrolls sideways`);
+          for (const p of await uiProblems(page)) problems.push(`${screen} ${scheme} ${width}: ${p}`);
           await page.screenshot({ path: `/out/${screen}-${scheme}-${width}.png` });
         }
       }

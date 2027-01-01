@@ -87,7 +87,7 @@ main > .title:first-child { margin-bottom: 1.25rem; }
 .tabs a { display: flex; align-items: center; gap: 0.45rem; margin-bottom: -1px; padding: 0.6rem 0.8rem; border-bottom: 3px solid transparent; color: var(--muted); text-decoration: none; font-weight: 500; }
 .tabs a:hover { color: var(--text); border-color: var(--line); }
 .tabs a[aria-current] { color: var(--accent); border-color: var(--accent); font-weight: 600; }
-.back { display: inline-flex; align-items: center; gap: 0.35rem; margin-bottom: 0.75rem; font-size: 0.875rem; }
+.back { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 1.5rem; margin-bottom: 0.75rem; font-size: 0.875rem; }
 .back .icon { width: 1rem; height: 1rem; transform: rotate(180deg); }
 section { margin: 0 0 2.25rem; }
 section > h2 { margin-bottom: 0.75rem; }
@@ -245,6 +245,13 @@ dialog .foot { position: sticky; bottom: 0; margin: 1.25rem -1.5rem 0; padding: 
   .diff dd { margin-bottom: 0.5rem; }
   .signin { margin: 1rem; width: auto; padding: 1.25rem; }
   .codes { columns: 1; }
+}
+/* On a small screen the message that something worked sits at the edge, and the page leaves room to scroll every
+   button above it. */
+@media (max-width: 40rem), (max-height: 30rem) {
+  .toast { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; max-width: none; }
+  .toast p { padding: 0.5rem 0.75rem; font-size: 0.875rem; line-height: 1.3; }
+  main { padding-bottom: 6rem; }
 }
 /* Very low windows, and 400% zoom: nothing may cover what has the focus */
 @media (max-height: 30rem) { dialog .foot { position: static; } .side { position: static; } }

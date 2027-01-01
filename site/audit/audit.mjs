@@ -1,26 +1,13 @@
 // Accessibility and layout audit of the built site (site/dist), run by `make site-a11y`.
 // For each page, theme and width it checks: axe WCAG 2 A and AA, no horizontal page scroll, no
 // console errors or failed requests, every image has alt text, every svg role=img has a name,
-// and heading levels do not skip. Screenshots go to AUDIT_OUT (default /out).
+// and heading levels do not skip. ui.mjs checks how every page looks and works. Screenshots go to AUDIT_OUT (default /out).
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { BASE, DIST, origin, OUT, server } from './serve.mjs';
 
-const SRC_DIST = process.env.AUDIT_DIST || '/repo/site/dist';
-const OUT = process.env.AUDIT_OUT || '/out';
-// Audit a snapshot: a rebuild of site/dist during the run (another build, a watcher) must not
-// change what is being checked. Wait briefly for a build in progress to finish writing.
-for (let i = 0; i < 30 && !fs.existsSync(path.join(SRC_DIST, 'index.html')); i++) await new Promise((r) => setTimeout(r, 2000));
-if (!fs.existsSync(path.join(SRC_DIST, 'index.html'))) {
-  console.error(`audit: ${SRC_DIST}/index.html is missing. Build the site first (make site-build).`);
-  process.exit(2);
-}
-const DIST = fs.mkdtempSync(path.join(os.tmpdir(), 'site-dist-'));
-fs.cpSync(SRC_DIST, DIST, { recursive: true });
-const BASE = '/gamewarden';
 const PAGES = [
   ['home', '/'],
   ['pipeline', '/concepts/pipeline/'], // mermaid diagram
@@ -28,7 +15,6 @@ const PAGES = [
   ['tutorials', '/guides/start-here/'],
   ['tutorial', '/guides/04-link-a-player/'],
   ['portal tutorial', '/guides/14-handle-an-incident-in-the-portal/'], // pictures and a video
-  ['diagram first', '/guides/18-run-the-studio-portal-on-kubernetes/'], // its first code box is a diagram
   ['reference', '/reference/manifest/'],
   ['performance', '/project/performance/'], // charts
   ['soak history', '/project/soak-history/'], // charts and a wide table
@@ -40,26 +26,6 @@ const WIDTHS = [
 ];
 const known = JSON.parse(fs.readFileSync(new URL('./known-issues.json', import.meta.url), 'utf8')).axe;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.json': 'application/json', '.txt': 'text/plain', '.woff2': 'font/woff2', '.xml': 'application/xml' };
-const server = http
-  .createServer((req, res) => {
-    let p = decodeURIComponent(req.url.split('?')[0]);
-    if (p.startsWith(BASE)) p = p.slice(BASE.length) || '/';
-    let f = path.join(DIST, p);
-    if (p.endsWith('/')) f = path.join(f, 'index.html');
-    fs.readFile(f, (e, d) => {
-      if (e) {
-        res.writeHead(404);
-        res.end();
-        return;
-      }
-      res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' });
-      res.end(d);
-    });
-  })
-  .listen(0);
-await new Promise((r) => server.once('listening', r));
-const origin = `http://127.0.0.1:${server.address().port}`;
 
 for (const [, p] of PAGES) {
   const f = path.join(DIST, p, 'index.html');
@@ -87,7 +53,7 @@ for (const [name, p] of PAGES) {
       page.on('console', (m) => m.type() === 'error' && problems.push(`console error: ${m.text()}`));
       page.on('response', (r) => r.status() >= 400 && problems.push(`HTTP ${r.status()} for ${r.url().replace(origin, '')}`));
       await page.goto(`${origin}${BASE}${p}`, { waitUntil: 'networkidle' });
-      if (name === 'pipeline' || name === 'diagram first') {
+      if (name === 'pipeline') {
         try {
           await page.waitForSelector('pre.mermaid svg', { timeout: 15000 });
         } catch {
@@ -123,10 +89,6 @@ for (const [name, p] of PAGES) {
         });
         problems.push(`horizontal page scroll by ${overflow}px (widest: ${wide.join(', ')})`);
       }
-
-      // Without their style sheet, code boxes have no frame, and the copy button sits below the code.
-      const bare = await page.evaluate(() => [...document.querySelectorAll('.expressive-code .copy button')].filter((b) => getComputedStyle(b.closest('.copy')).position !== 'absolute').length);
-      if (bare) problems.push(`${bare} code boxes without their styles`);
 
       const noAlt = await page.evaluate(() => [...document.querySelectorAll('img:not([alt])')].map((i) => i.getAttribute('src')));
       if (noAlt.length) problems.push(`images without alt: ${noAlt.join(', ')}`);

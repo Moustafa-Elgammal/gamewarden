@@ -1,4 +1,4 @@
-.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-portal-check k8s-portal-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check golive-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-dashes docs-quality
+.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-portal-check k8s-portal-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check golive-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-ui site-dashes docs-quality
 
 all: fmt vet test build
 
@@ -157,10 +157,16 @@ site-a11y:
 	docker compose run --rm site build
 	docker compose run --rm site-audit
 
+# Looks at every page like a visitor: styles, buttons, code boxes and every copy button, search, theme, menu and tabs.
+# PAGE=guides/18 checks only the pages with that in their address.
+site-ui:
+	docker compose run --rm site build
+	docker compose run --rm site-audit ui $(PAGE)
+
 # The project forbids em dashes in prose. Generated and synced copies are not checked.
 site-dashes:
 	@if grep -rIn --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist --exclude-dir=.astro --exclude-dir=worktrees --exclude-dir=soak-results --exclude-dir=bench-results --exclude-dir=out \
 	  -e '—' -e '―' README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md AGENTS.md docs site/src/components site/src/styles site/scripts site/audit examples scripts; then \
 	  echo "site-dashes: em dashes found above, use commas, colons or full stops"; exit 1; fi
 
-docs-quality: site-dashes site-lint site-spell site-check site-a11y
+docs-quality: site-dashes site-lint site-spell site-check site-a11y site-ui

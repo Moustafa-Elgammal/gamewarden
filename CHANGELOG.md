@@ -7,6 +7,15 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Added
+
+- `make site-ui` looks at every page of the docs site like a visitor, and presses every copy button. The portal's browser
+  check uses the same rules.
+
+### Fixed
+
+- On a small screen, the portal's message that something worked no longer covers buttons.
+
 ## [0.7.0] - 2027-01-01
 
 A new design for the studio portal, and restarts that lose nothing. Games that connect through the relay should

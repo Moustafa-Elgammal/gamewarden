@@ -8,6 +8,7 @@ on:
       - "internal/**"
       - "web/portal/**"
       - "site/audit/package*.json"
+      - "site/audit/ui-rules.mjs"
       - "examples/portal/**"
       - "Dockerfile"
       - "go.mod"
