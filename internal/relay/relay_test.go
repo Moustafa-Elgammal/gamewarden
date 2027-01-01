@@ -265,6 +265,52 @@ func TestTimeoutAndCancel(t *testing.T) {
 	waitFor(t, func() bool { return r.hubs[0].pendingCount() == 0 })
 }
 
+// An agent that cancels while its call is on the way to the game does not take the player's socket with it.
+func TestCancelWhileSendingKeepsTheSocket(t *testing.T) {
+	r := newRig(t, 1)
+	ws := r.dial(0, "alice")
+	ws.SetReadLimit(-1)
+	h := r.hubs[0]
+	h.mu.Lock()
+	c := h.conns[key("t1", "alice")]
+	h.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	sent := make(chan error, 1)
+	// More than the buffers of a connection hold, so that the write waits for the client to read.
+	big := strings.Repeat("x", 12<<20)
+	go func() {
+		sent <- h.send(ctx, c, callFrame{Type: typeCall, ID: "big", Tool: "build", Args: map[string]any{"text": big}})
+	}()
+	rctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+	defer stop()
+	_, frame, err := ws.Reader(rctx) // the first bytes are here, the rest waits
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-sent:
+		t.Fatalf("the write ended before the client read it: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	n, err := io.Copy(io.Discard, frame)
+	if serr := <-sent; err != nil || serr != nil || n < int64(len(big)) {
+		t.Fatalf("read %d bytes, %v; sent: %v", n, err, serr)
+	}
+	// The next call uses the same socket.
+	var got callFrame
+	done := make(chan core.Result, 1)
+	go func() {
+		res, _ := h.Call(context.Background(), "t1", "alice", "build", nil, "")
+		done <- res
+	}()
+	readJSON(t, ws, &got)
+	writeJSON(t, ws, map[string]any{"type": "result", "id": got.ID, "ok": true})
+	if res := <-done; !res.OK {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
 func TestUnknownAndForeignResultsAreDropped(t *testing.T) {
 	r := newRig(t, 1)
 	alice := r.dial(0, "alice")

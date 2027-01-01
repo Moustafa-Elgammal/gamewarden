@@ -1,3 +1,5 @@
+import { own } from './api';
+
 // What a result code of the gateway means for staff. The full list is docs/reference/errors.md. A code that is
 // not here is shown as it is, for example one that the game's own client sent.
 const reasons: Record<string, string> = {
@@ -24,4 +26,4 @@ const reasons: Record<string, string> = {
   client_error: 'The player’s game had an error',
   bad_backend_data: 'The game’s answer could not be read',
 };
-export const reason = (code: string) => reasons[code];
+export const reason = (code: string) => own(reasons, code);

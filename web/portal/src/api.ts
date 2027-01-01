@@ -60,10 +60,13 @@ const messages: Record<string, string> = {
   temporarily_unavailable: 'The portal cannot reach its database. Try again in a moment.',
 };
 
+/** Looks up a name that came from outside. map[name] alone also finds what every object has, like constructor. */
+export const own = <T>(map: Record<string, T>, name: string): T | undefined => (Object.hasOwn(map, name) ? map[name] : undefined);
+
 export class ApiError extends Error {
   code: string;
   constructor(code: string, detail?: string) {
-    super(detail ?? messages[code] ?? 'Something went wrong. Try again.');
+    super(detail ?? own(messages, code) ?? 'Something went wrong. Try again.');
     this.code = code;
   }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, type Event, type Tool } from './api';
+import { api, own, type Event, type Tool } from './api';
 import { Icon } from './icons';
 import { reason } from './reasons';
 import { Badge, Empty, link, Loading, Problem, Select, Table, useLoad, when, type Tone } from './ui';
@@ -71,7 +71,7 @@ export function Activity({ id, query }: { id: string; query: string }) {
                 <td className="time">{when(e.time, true)}</td>
                 <td className="tight">{e.tier === 'admin' ? <>{e.player} <small>(staff)</small></> : <a href={link(id, 'activity', { player: e.player })}>{e.player}</a>}</td>
                 <td className="tight">{e.tool}{note(e) && <> <small>({note(e)})</small></>}</td>
-                <td><Badge tone={tones[e.outcome]}>{outcomes[e.outcome] ?? e.outcome}</Badge>
+                <td><Badge tone={own(tones, e.outcome)}>{own(outcomes, e.outcome) ?? e.outcome}</Badge>
                   {e.code && <span className="why">{reason(e.code)} <small><code>{e.code}</code></small></span>}</td>
               </tr>
             ))}

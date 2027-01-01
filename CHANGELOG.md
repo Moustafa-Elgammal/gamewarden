@@ -21,6 +21,15 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Fixed
 
+- An agent that cancelled a call just while the gateway sent it to the player's game closed the relay socket of that
+  game, and cut off other calls on it. The gateway now finishes sending what it has begun.
+- The portal no longer says that a tool is on, or that nothing is stopped, when the gateway does not answer any more. It
+  says that this is unknown.
+- A gateway that stops gives running calls 25 seconds, not 10, to finish and to be recorded. With slow stores
+  the audit event of a finished call could get lost. The chart's `terminationGracePeriodSeconds` is 50. **With Docker, set a
+  longer stop time yourself**, see the [runbook](docs/RUNBOOK.md#start-and-stop).
+- An approval or a denial is recorded also when the answer of the database gets lost. The gateway asks once more, so the
+  player's tap usually works too.
 - A restart or an update with the Helm charts could lose a few requests, because a pod stopped before the
   cluster had stopped sending to it. Both charts now let a stopping pod answer for 5 more seconds
   (`drainSeconds`, on Kubernetes 1.30 and later), and give it more time to end (`terminationGracePeriodSeconds`).

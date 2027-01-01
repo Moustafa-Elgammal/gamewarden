@@ -12,7 +12,7 @@ import { Badge, Calls, count, Empty, link, Loading, most, Problem, Select, Table
 
 const tabs: [string, string, IconName][] = [['', 'Overview', 'overview'], ['tools', 'Tools', 'tools'], ['changes', 'Changes', 'changes'], ['activity', 'Activity', 'activity'], ['players', 'Players', 'players']];
 
-/** What is stopped now. undefined until it is known. */
+/** What was stopped at the last answer, undefined before the first one. With an error, it may be different by now. */
 interface Stops { list?: Switch[]; error: string; reload: () => Promise<void> }
 
 export function GamePage({ id, tab, query }: { id: string; tab: string; query: string }) {
@@ -45,6 +45,7 @@ export function GamePage({ id, tab, query }: { id: string; tab: string; query: s
       {stopped > 0 && current[0] !== '' && (
         <p className="halt"><Icon name="stop" />{stopped === 1 ? 'Something is stopped in this game.' : `${count(stopped)} stops are on in this game.`} <a href={link(id)}>See what is stopped</a></p>
       )}
+      {stops.error && !['', 'tools'].includes(current[0]) && <Problem text={`Nobody can tell right now what is stopped in this game. ${stops.error}`} />}
       {/* The tabs and the stop button stay when one part breaks, so there is always a way out. */}
       <Boundary what="This part" at={`${tab}?${query}`}>
         {current[0] === '' && <Overview id={id} canStop={can('tool.stop')} stops={stops} />}
@@ -79,7 +80,7 @@ function Overview({ id, canStop, stops }: { id: string; canStop: boolean; stops:
           <ul className="stopped">{stops.list.map((s) => <li key={`${s.tool} ${s.player}`} className="row"><span><Icon name="stop" />{describe(s)}</span> {canStop && <StartButton id={id} what={s} done={stops.reload} />}</li>)}</ul>
         </section>
       )}
-      {stops.list?.length === 0 && <p className="calm"><Icon name="check" />Nothing is stopped. Agents can use the tools within their limits.</p>}
+      {stops.list?.length === 0 && !stops.error && <p className="calm"><Icon name="check" />Nothing is stopped. Agents can use the tools within their limits.</p>}
       <section>
         <h2>Last hour</h2>
         <dl className="numbers">
@@ -127,11 +128,11 @@ function Tools({ id, canStop, stops }: { id: string; canStop: boolean; stops: St
 }
 
 function ToolState({ tool, stops }: { tool: string; stops: Stops }) {
-  if (!stops.list) return stops.error ? <Badge tone="warn">Unknown</Badge> : <>…</>;
-  const hit = stops.list.filter((s) => !s.tool || s.tool === tool);
+  if (!stops.list && !stops.error) return <>…</>;
+  const hit = (stops.list ?? []).filter((s) => !s.tool || s.tool === tool);
   if (hit.some((s) => !s.player)) return <Badge tone="bad" icon="stop">Stopped</Badge>;
   if (hit.length) return <Badge tone="warn" icon="stop">{hit.length === 1 ? 'Stopped for one player' : `Stopped for ${hit.length} players`}</Badge>;
-  return <Badge tone="ok" icon="check">On</Badge>;
+  return stops.error ? <Badge tone="warn">Unknown</Badge> : <Badge tone="ok" icon="check">On</Badge>;
 }
 
 function ToolTable({ id, hours, live, stops, stop }: { id: string; hours: string; live: Live; stops: Stops; stop?: (tool: string) => void }) {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Tool } from './api';
+import { own, type Tool } from './api';
 import { limits, tiers } from './tool';
 import { Badge } from './ui';
 
@@ -10,7 +10,7 @@ export function ToolInfo({ t, children }: { t: Tool; children: ReactNode }) {
       {children}
       <small className="about">{t.description}</small>
       <div className="chips">
-        <Badge tone={t.tier === 'medium' || t.tier === 'sensitive' ? 'warn' : 'plain'}>{tiers[t.tier] ?? t.tier}</Badge>
+        <Badge tone={t.tier === 'medium' || t.tier === 'sensitive' ? 'warn' : 'plain'}>{own(tiers, t.tier) ?? t.tier}</Badge>
         {limits(t).map((l) => <Badge key={l}>{l}</Badge>)}
       </div>
     </>

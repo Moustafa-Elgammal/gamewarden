@@ -1344,6 +1344,10 @@ either. The log also said what agents did, but not who approved a call or linked
   `audit.NotCalls` lists the tiers that are not calls, and whoever counts calls or active players leaves
   them out.
 - The change and its event both happen when the caller hangs up in between.
+- When the store's answer to a decision gets lost, the same decision is tried once more. That changes nothing twice,
+  and its answer says how things are. It is then recorded, although an earlier tap may have been the one that
+  counted: one event too many is better than an approval that nobody can find. When the second answer is lost too, or
+  is a refusal because the agent used the approval in between, the event says `player.approve.(unknown)` with `outcome_unknown`, and the player gets the error.
 
 **Compatibility.** No format changes. Dashboards and alerts that select `tool="unknown"` need
 `tool="(unknown)"`. While old and new replicas run side by side, an old one shows the new events correctly
