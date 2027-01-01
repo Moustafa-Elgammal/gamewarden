@@ -30,6 +30,7 @@ const portal = [
 const economy = [
   ['19-see-and-limit-the-economy', '19. See and limit the economy'],
   ['20-limits-for-groups-and-seasons', '20. Groups and seasons'],
+  ['21-compare-players-with-and-without-an-agent', '21. Compare players'],
 ];
 const howTo = [
   ['add-your-manifest', 'Add your manifest'],

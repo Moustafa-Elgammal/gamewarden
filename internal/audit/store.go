@@ -71,6 +71,13 @@ type Store interface {
 	// Calls gives each one the recorded calls of tools in [from, to), oldest first, until each
 	// returns false. Events that are not calls are left out. After an error, each has seen the oldest part of them.
 	Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(Call) bool) error
+	// AgentPlayers returns the players whose agents made a call that succeeded in [from, to), at most limit of
+	// them, sorted by the bytes of the id. after is the last player of the page before, or empty. Events that are
+	// not calls are left out.
+	AgentPlayers(ctx context.Context, tenant, after string, from, to time.Time, limit int) ([]AgentPlayer, error)
+	// Oldest returns the time of the tenant's oldest event of any kind, and the zero time when there is none. A store may look only
+	// at the events that were recorded first.
+	Oldest(ctx context.Context, tenant string) (time.Time, error)
 }
 
 // Call is what Calls gives of one event.
@@ -124,6 +131,14 @@ type ToolUsage struct {
 	Tool string `json:"tool"`
 	Counts
 	Players int64 `json:"players"` // distinct
+}
+
+// AgentPlayer is how a player's agents used the game in a period. Only calls that succeeded count.
+type AgentPlayer struct {
+	Player string    `json:"player"`
+	First  time.Time `json:"first_call"`
+	Last   time.Time `json:"last_call"`
+	Calls  int64     `json:"calls"`
 }
 
 // Ring is an in-process Store that keeps the newest Cap events. For tests and single-process
@@ -270,4 +285,46 @@ func (r *Ring) Calls(ctx context.Context, tenant string, tools []string, from, t
 		}
 	}
 	return nil
+}
+
+// AgentPlayers implements Store.
+func (r *Ring) AgentPlayers(_ context.Context, tenant, after string, from, to time.Time, limit int) ([]AgentPlayer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	by := map[string]*AgentPlayer{}
+	for _, e := range r.events {
+		if e.Tenant != tenant || e.Player <= after || e.Outcome != "ok" || !IsCall(e.Tier) || e.Time.Before(from) || !e.Time.Before(to) {
+			continue
+		}
+		p := by[e.Player]
+		if p == nil {
+			p = &AgentPlayer{Player: e.Player, First: e.Time.UTC(), Last: e.Time.UTC()}
+			by[e.Player] = p
+		}
+		p.Calls++
+		if e.Time.Before(p.First) {
+			p.First = e.Time.UTC()
+		}
+		if e.Time.After(p.Last) {
+			p.Last = e.Time.UTC()
+		}
+	}
+	out := make([]AgentPlayer, 0, len(by))
+	for _, p := range by {
+		out = append(out, *p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Player < out[j].Player })
+	return out[:min(len(out), limit)], nil
+}
+
+// Oldest implements Store.
+func (r *Ring) Oldest(_ context.Context, tenant string) (oldest time.Time, _ error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.events {
+		if e.Tenant == tenant && (oldest.IsZero() || e.Time.Before(oldest)) {
+			oldest = e.Time.UTC()
+		}
+	}
+	return oldest, nil
 }

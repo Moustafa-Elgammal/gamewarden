@@ -751,6 +751,16 @@ restart. No player is stored in them. 50 tools for 400 days are about 20,000 sma
 The totals are for people to look at. They are not a ledger: a crash, or calls with `outcome_unknown`, make them differ from your
 game's own books.
 
+## The list of players with an agent
+
+`gwctl agent-players` asks the gateway day by day, 1000 players at a time. It reads the audit table of the same Postgres that the
+calls of players use, and it shares the turns of the other staff pages, so it never takes more than its part of the connections.
+
+On a laptop, with 10 million events of 20,000 players in 30 days, one run took 3 minutes. 100 calls per second went on at
+the same time. Their p99 was 5.1 ms, and 3.7 and 5.1 ms in the minutes before and after. The slowest call took 278 ms. The time grows with the
+players of each day: ten times as many take about ten times as long, and a run stops after `--timeout`, 2 hours by default. For a large
+game ask for fewer days, or run it in a quiet hour. A run that was cut off writes no file, and you can start it again.
+
 ## Kill switches and revoking access
 
 - A kill switch blocks a tool, a player or the whole game on the next call, on every replica.

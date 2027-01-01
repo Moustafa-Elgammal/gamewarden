@@ -560,6 +560,26 @@ Auth: `adminSignature`.
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
+### `GET /v1/studio/admin/agent-players`
+
+**List the players whose agents used the game.** Players with at least one call of a tool that succeeded from the day `from` to the day `to`, sorted by the bytes of their id. What players and staff decided does not count as a call. `more` says that there are more players: ask again with `after` set to the last one. `oldest_event` is the time of the oldest event that the gateway still has. Use before that time cannot be seen (`--audit-retention`). `gwctl agent-players` reads it day by day, which keeps each query small.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | yes | First day, UTC. |
+| `to` | query | string (date) | yes | Last day, UTC, included. At most 31 days in all. |
+| `after` | query | string | no | The last player of the page before. |
+| `limit` | query | integer | no | Page size. Default 1000, which is also the most. Larger values are clamped. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The players. | `AgentPlayers` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
 ### `GET /v1/studio/admin/relay/clients`
 
 **List connected game clients.** Players whose game client holds a relay socket on any replica, sorted by name. `404` when the relay is off. A client that vanished without closing its socket stays listed for up to 30 seconds.
@@ -1056,6 +1076,16 @@ Request body (`application/x-www-form-urlencoded`):
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `since` | string (date-time) | yes |  |
+| `more` | boolean | yes |  |
+| `players` | array of object | yes |  |
+
+### AgentPlayers
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | string (date) | yes |  |
+| `to` | string (date) | yes |  |
+| `oldest_event` | string (date-time) | no | Left out when there is no event. |
 | `more` | boolean | yes |  |
 | `players` | array of object | yes |  |
 

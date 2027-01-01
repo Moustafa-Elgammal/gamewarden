@@ -67,7 +67,9 @@ is refused for every agent until midnight UTC. An alert tells you at 80 percent.
 
 ### Does the gateway know how much players spend?
 
-No. It adds up what its own tools did, for each tool and day, without players. Your payments are never sent to the gateway.
+No. It adds up what its own tools did, for each tool and day, without players. `gwctl compare` can compare the spending of players with
+and without an agent. It does that on your computer, without a key and without the network. Your payments are never sent to the gateway. See
+[tutorial 21](../tutorials/21-compare-players-with-and-without-an-agent.md).
 
 ### Is there a panic button?
 
@@ -206,6 +208,11 @@ Within 15 seconds on every replica.
 
 No. Only a request signed with your studio key sets a group. It is not in the tool list and not in a refusal. An agent can see how
 much its player has left today, as before.
+
+### Do agents make players stay longer?
+
+`gwctl compare` shows both groups next to each other. It is a comparison, not a proof, because keen players are more likely to link
+an agent. A fair test gives the feature to a random half.
 
 ## Studio portal
 

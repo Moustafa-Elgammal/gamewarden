@@ -467,6 +467,11 @@ A day without calls has no row. No player is in any of it.
 `GET /v1/studio/admin/player-groups?player=p1` tells the group of a player, and until when. Staff can read it and not
 change it.
 
+`GET /v1/studio/admin/agent-players?from=&to=&after=&limit=` lists the players whose agent made a successful call in that
+time, by player id, at most 1000 in one answer. `from` and `to` are UTC days, such as `2027-01-28`, and both are included. Each player has the time of the first and the last
+such call, and their number. Only calls of tools count, not what players and staff did themselves. It reaches back as far as
+`--audit-retention`. `gwctl agent-players` writes the answer to a file, see [tutorial 21](tutorials/21-compare-players-with-and-without-an-agent.md).
+
 ## Rotating studio keys
 
 Studio and admin requests name their key in `X-AG-Key-Id`. The gateway accepts every key in its

@@ -60,3 +60,15 @@ func (t *throttled) Calls(ctx context.Context, tenant string, tools []string, fr
 	})
 	return err
 }
+
+// AgentPlayers implements Store.
+func (t *throttled) AgentPlayers(ctx context.Context, tenant, after string, from, to time.Time, limit int) ([]AgentPlayer, error) {
+	return inTurn(ctx, t, func(ctx context.Context) ([]AgentPlayer, error) {
+		return t.Store.AgentPlayers(ctx, tenant, after, from, to, limit)
+	})
+}
+
+// Oldest implements Store.
+func (t *throttled) Oldest(ctx context.Context, tenant string) (time.Time, error) {
+	return inTurn(ctx, t, func(ctx context.Context) (time.Time, error) { return t.Store.Oldest(ctx, tenant) })
+}

@@ -109,6 +109,12 @@ func TestFailsClosedWhenPostgresIsDown(t *testing.T) {
 	if err := s.Calls(ctx, "t", []string{"x"}, time.Time{}, time.Now(), func(audit.Call) bool { return true }); err == nil {
 		t.Error("Calls must error")
 	}
+	if _, err := s.AgentPlayers(ctx, "t", "", time.Time{}, time.Now(), 1); err == nil {
+		t.Error("AgentPlayers must error")
+	}
+	if _, err := s.Oldest(ctx, "t"); err == nil {
+		t.Error("Oldest must error")
+	}
 	s2 := New(pool) // no OnError: must not panic
 	s2.Record(ctx, audit.Event{})
 }
@@ -302,5 +308,58 @@ func TestCallsStopEarly(t *testing.T) {
 	n := 0
 	if err := s.Calls(t.Context(), "t", []string{"x"}, from, from.AddDate(0, 0, 7), func(audit.Call) bool { n++; return true }); err != nil || n != 3*pruneBatch {
 		t.Fatalf("%d calls, %v", n, err)
+	}
+}
+
+// A day out of a month is read over the index on time, for the first page and for a late one. Over the index
+// on players, each page would read the whole month of its players, from all over the table.
+func TestAgentPlayersReadOnlyTheirDays(t *testing.T) {
+	s := testStore(t)
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := s.db.Exec(t.Context(), `INSERT INTO audit_events (tenant, player, tool, tier, outcome, code, args_sha, time)
+		SELECT 't', 'p' || (g * 7919 % 2000), 'x', 'read', 'ok', '', repeat('a', 64), $1::timestamptz + g * interval '12.96 seconds'
+		FROM generate_series(0, 199999) g`, from); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(t.Context(), `ANALYZE audit_events`); err != nil {
+		t.Fatal(err)
+	}
+	// Postgres plans a statement that it has seen a few times without looking at the values. Both must be good.
+	conn, err := s.db.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	for _, sql := range []string{`PREPARE pages(text, text, timestamptz, timestamptz, text[], int) AS ` + agentPlayersQuery, `PREPARE oldest(text) AS ` + oldestQuery} {
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := func(mode, execute string) string {
+		if _, err := conn.Exec(t.Context(), `SET plan_cache_mode = `+mode); err != nil {
+			t.Fatal(err)
+		}
+		found, err := conn.Query(t.Context(), `EXPLAIN EXECUTE `+execute, pgx.QueryExecModeSimpleProtocol)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines, err := pgx.CollectRows(found, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(lines, "\n")
+	}
+	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+		for _, values := range []string{`'', '2026-12-21', '2026-12-22', '{admin,player}', 1`, `'', '2026-12-21', '2026-12-22', '{admin,player}', 1001`,
+			`'p998', '2026-12-21', '2026-12-22', '{admin,player}', 1001`} {
+			if p := plan(mode, `pages('t', `+values+`)`); !strings.Contains(p, "audit_events_time") || strings.Contains(p, "audit_events_player") {
+				t.Errorf("%s, %s:\n%s", mode, values, p)
+			}
+		}
+		for _, tenant := range []string{"t", "a", "z"} {
+			if p := plan(mode, `oldest('`+tenant+`')`); !strings.Contains(p, "audit_events_tenant") || strings.Contains(p, "Sort") {
+				t.Errorf("%s, oldest of %s:\n%s", mode, tenant, p)
+			}
+		}
 	}
 }

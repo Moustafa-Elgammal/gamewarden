@@ -81,7 +81,8 @@ across players, admin key), `limitpreview` (replays recorded calls against other
 `bodylimit` (what is taken in before anybody is known), `turns` (how many do something costly at a time),
 `preflight` (checks of a running setup from outside, used by `gwctl preflight` and `test/conformance`),
 `redisconf` (the `--redis-*` settings, shared by the gateway and gwctl), `economy` (daily totals without players; no limit
-reads them), `groups` (which group a player is in, said only by the studio's backend), `pkg/agentsig` (public signing library).
+reads them), `groups` (which group a player is in, said only by the studio's backend), `compare` (the report of `gwctl compare`,
+runs on the studio's computer), `pkg/agentsig` (public signing library).
 Details: `docs/ARCHITECTURE.md`, protocol: `docs/PROTOCOL.md`, security: `docs/SECURITY-MODEL.md`.
 
 `make fmt` only checks (fails if `gofmt -l` lists files); it does not rewrite. Fix with

@@ -88,15 +88,17 @@ func newClient(allowPrivate bool, roots *x509.CertPool) *http.Client {
 	}
 }
 
-// do sends req and returns the status and at most maxBody+1 bytes of the body, so a caller can
-// see that there was more.
-func do(hc *http.Client, req *http.Request) (int, []byte, error) {
-	resp, err := hc.Do(req)
+func do(hc *http.Client, req *http.Request) (int, []byte, error) { return Do(hc, req, maxBody) }
+
+// Do sends req and returns the status and at most limit+1 bytes of the body, so a caller can see that
+// there was more. The error is one of a few fixed texts, and quotes neither the address nor the answer.
+func Do(hc *http.Client, req *http.Request, limit int64) (int, []byte, error) {
+	resp, err := hc.Do(req) //nolint:gosec // the address that the user of the command gave
 	if err != nil {
 		return 0, nil, reduce(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return 0, nil, reduce(err)
 	}

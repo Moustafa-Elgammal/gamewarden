@@ -30,6 +30,9 @@ func secureAddress(raw string, insecure bool) bool {
 	return problem == "" && u.User == nil && (u.Scheme == "https" || insecure && onLoopback(u))
 }
 
+// SecureAddress accepts a base address with https, or with http on loopback.
+func SecureAddress(raw string) bool { return secureAddress(raw, true) }
+
 func onLoopback(u *url.URL) bool {
 	ip := net.ParseIP(u.Hostname())
 	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()

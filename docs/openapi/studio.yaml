@@ -681,6 +681,37 @@ paths:
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/agent-players:
+    get:
+      tags: [Staff]
+      operationId: agentPlayers
+      summary: List the players whose agents used the game
+      description: |
+        Players with at least one call of a tool that succeeded from the day `from` to the day `to`, sorted by the
+        bytes of their id. What players and staff decided does not count as a call. `more` says that there are more
+        players: ask again with `after` set to the last one. `oldest_event` is the time of the oldest event that the
+        gateway still has. Use before that time cannot be seen (`--audit-retention`). `gwctl agent-players`
+        reads it day by day, which keeps each query small.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: from, in: query, required: true, description: 'First day, UTC.', schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, description: 'Last day, UTC, included. At most 31 days in all.', schema: {type: string, format: date}}
+        - {name: after, in: query, required: false, description: 'The last player of the page before.', schema: {type: string}}
+        - {name: limit, in: query, required: false, description: 'Page size. Default 1000, which is also the most. Larger values are clamped.', schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The players.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentPlayers'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /v1/studio/admin/relay/clients:
     get:
       tags: [Staff]
@@ -1265,6 +1296,24 @@ components:
               denied: {type: integer}
               error: {type: integer}
               tools: {type: array, items: {type: string}, description: "Names of the tools called, sorted."}
+    AgentPlayers:
+      type: object
+      required: [from, to, players, more]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        oldest_event: {type: string, format: date-time, description: Left out when there is no event.}
+        more: {type: boolean}
+        players:
+          type: array
+          items:
+            type: object
+            required: [player, first_call, last_call, calls]
+            properties:
+              player: {type: string}
+              first_call: {type: string, format: date-time}
+              last_call: {type: string, format: date-time}
+              calls: {type: integer}
     ToolUsage:
       type: object
       required: [since, tools]

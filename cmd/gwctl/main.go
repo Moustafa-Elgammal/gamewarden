@@ -1,4 +1,5 @@
-// Command gwctl is the developer CLI: validate and inspect manifests, and check a running setup.
+// Command gwctl is the developer CLI: validate and inspect manifests, check a running setup, and
+// compare players with and without an agent.
 package main
 
 import (
@@ -46,6 +47,10 @@ func main() {
 		}
 	case "preflight":
 		os.Exit(runPreflight(os.Args[2:], os.Stdout, os.Stderr))
+	case "agent-players":
+		os.Exit(runAgentPlayers(os.Args[2:], os.Stdout, os.Stderr))
+	case "compare":
+		os.Exit(runCompare(os.Args[2:], os.Stdout, os.Stderr))
 	default:
 		usage()
 		os.Exit(2)
@@ -64,5 +69,5 @@ func reportValid(w io.Writer, m *manifest.Manifest) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: gwctl version | validate <manifest.yaml|manifest.json> | tools <manifest.yaml|manifest.json> | preflight [flags] <manifest.yaml|manifest.json>")
+	fmt.Fprintln(os.Stderr, "usage: gwctl version | validate <manifest.yaml|manifest.json> | tools <manifest.yaml|manifest.json> | preflight [flags] <manifest.yaml|manifest.json> | agent-players [flags] | compare [flags]")
 }

@@ -53,6 +53,8 @@ type Activity interface {
 	ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]audit.PlayerActivity, error)
 	Usage(ctx context.Context, tenant string, since time.Time) ([]audit.ToolUsage, error)
 	Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(audit.Call) bool) error
+	AgentPlayers(ctx context.Context, tenant, after string, from, to time.Time, limit int) ([]audit.AgentPlayer, error)
+	Oldest(ctx context.Context, tenant string) (time.Time, error)
 }
 
 // Relay lists connected game clients. relay.Hub implements it.
@@ -82,6 +84,7 @@ type Config struct {
 //	GET    /v1/studio/admin/usage          calls per tool in the last ?hours
 //	GET    /v1/studio/admin/economy        totals of each tool for the last ?days
 //	GET    /v1/studio/admin/player-groups  the group of ?player
+//	GET    /v1/studio/admin/agent-players  players whose agents used the game, for gwctl agent-players
 //	POST   /v1/studio/admin/limits/preview what other limits would have refused in the last days
 func Handler(c Config) http.Handler {
 	if c.Now == nil {
@@ -99,6 +102,7 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("GET /v1/studio/admin/usage", h.signed(h.usage))
 	mux.HandleFunc("GET /v1/studio/admin/economy", h.signed(h.economy))
 	mux.HandleFunc("GET /v1/studio/admin/player-groups", h.signed(h.playerGroup))
+	mux.HandleFunc("GET /v1/studio/admin/agent-players", h.signed(h.agentPlayers))
 	mux.HandleFunc("POST /v1/studio/admin/limits/preview", h.signedRead(h.limitsPreview))
 	return mux
 }

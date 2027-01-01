@@ -23,8 +23,10 @@ has them, and its portal drops them. See the
   `--economy-retention` (400 days).
 - Other limits for groups of players (`groups`, `caps_by_group`) and for a time (`seasons`). Your backend says who is in a group, with
   `PUT /v1/studio/player-groups`. Put the strict limit into `caps`, and let groups raise it. Groups need Postgres.
-- Tutorials [19](docs/tutorials/19-see-and-limit-the-economy.md) and [20](docs/tutorials/20-limits-for-groups-and-seasons.md)
-  show all of this. The city example has a limit for the game.
+- `gwctl agent-players` writes down who used an agent, and `gwctl compare` compares players with and without one. The comparison needs no
+  key and no network, so your payments stay on your computer.
+- Tutorials [19](docs/tutorials/19-see-and-limit-the-economy.md), [20](docs/tutorials/20-limits-for-groups-and-seasons.md) and
+  [21](docs/tutorials/21-compare-players-with-and-without-an-agent.md) show all of this. The city example has a limit for the game.
 - In the studio portal, **Edit** next to a tool on the Tools page makes a draft of the change, and **Edit as text** in a draft
   opens the whole manifest as YAML or JSON. Both go through the same checks and roles as before. The pages say what the manifest is.
 - `make site-ui` looks at every page of the docs site like a visitor, and presses every copy button. The portal's browser
