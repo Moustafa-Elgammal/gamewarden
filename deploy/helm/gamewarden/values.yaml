@@ -131,7 +131,7 @@ topologySpreadConstraints: []
 # A pod that stops keeps answering this long, until nobody sends it requests any more. Needs Kubernetes 1.30, older
 # versions ignore it. Part of terminationGracePeriodSeconds.
 drainSeconds: 5
-terminationGracePeriodSeconds: 70   # drainSeconds, then up to 55 for running calls, daily totals, queued audit events and spans, and 10 to spare
+terminationGracePeriodSeconds: 75   # drainSeconds, then up to 60 for running calls, daily totals, queued audit events and spans, and 10 to spare
 
 podSecurityContext:
   runAsNonRoot: true

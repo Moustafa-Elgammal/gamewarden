@@ -19,17 +19,34 @@ type GameLimit struct {
 	Players          int64
 }
 
-// GameLimits lists the limits for the game of a valid manifest.
+// GameLimits lists the limits for the game of a valid manifest. When groups or seasons change them, it is the
+// combination that the fewest players use up.
 func (m *Manifest) GameLimits() (out []GameLimit) {
 	for _, t := range m.Tools {
-		for _, l := range gameLimits(t.Caps) {
-			if l.Limit > 0 && l.PerPlayer > 0 {
-				l.Tool, l.Players = t.Name, (l.Limit-1)/l.PerPlayer+1
+		worst := gameLimits(t.Caps)
+		for _, c := range combinations(t) {
+			for i, l := range gameLimits(c.caps) {
+				if l.players() > 0 && l.players() < worst[i].players() {
+					worst[i] = l
+				}
+			}
+		}
+		for _, l := range worst {
+			if n := l.players(); n > 0 {
+				l.Tool, l.Players = t.Name, n
 				out = append(out, l)
 			}
 		}
 	}
 	return out
+}
+
+// players is how many use up the limit, rounded up. 0 is without a limit.
+func (l GameLimit) players() int64 {
+	if l.Limit <= 0 || l.PerPlayer <= 0 {
+		return 0
+	}
+	return (l.Limit-1)/l.PerPlayer + 1
 }
 
 func gameLimits(c core.Caps) []GameLimit {

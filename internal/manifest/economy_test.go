@@ -77,9 +77,14 @@ func TestGameLimits(t *testing.T) {
 
 // A limit per player above what is counted exactly is refused in anything new, and read when it is in use.
 func TestLargeLimitsOfAPlayerAreALaterRule(t *testing.T) {
-	for _, caps := range []string{`"per_day_calls":9007199254740992`, `"per_day_amount":9007199254740992,"amount_param":"q"`, `"cooldown_seconds":9007199254740992`} {
+	for caps, want := range map[string]string{
+		`"per_day_calls":9007199254740992`:                     "caps must not be larger than 9007199254740991",
+		`"per_day_amount":9007199254740992,"amount_param":"q"`: "caps must not be larger than 9007199254740991",
+		`"cooldown_seconds":315360001`:                         "caps.cooldown_seconds must not be above 315360000, which is 10 years",
+		`"cooldown_seconds":9223372036854775807`:               "caps.cooldown_seconds must not be above 315360000, which is 10 years",
+	} {
 		doc := economyTool(caps, "")
-		checkBoth(t, doc, "caps must not be larger than 9007199254740991")
+		checkBoth(t, doc, want)
 		if _, breaks, err := ParseInUse(strings.NewReader(doc), false); err != nil || len(breaks) != 1 {
 			t.Errorf("%s in use: %q, %v", caps, breaks, err)
 		}

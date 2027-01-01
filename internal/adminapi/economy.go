@@ -46,9 +46,6 @@ type economyToday struct {
 	AmountCap     int64  `json:"amount_cap"`
 }
 
-// capsNow are the limits of a tool at a time, for a player without a group.
-func capsNow(t core.Tool, _ time.Time) core.Caps { return t.Caps }
-
 // economy answers with the totals of the last days, and with what today's limits for the game have counted.
 func (h *handler) economy(w http.ResponseWriter, r *http.Request, _ string) {
 	if h.Economy == nil {
@@ -94,7 +91,7 @@ func (h *handler) economyToday(ctx context.Context, now time.Time) ([]economyTod
 	out, names := []economyToday{}, []string{}
 	for _, t := range h.Economy.Tools() {
 		if t.Tier.IsAction() {
-			caps := capsNow(t, now)
+			caps := t.CapsAt("", now) // of a player without a group
 			names = append(names, t.Name)
 			out = append(out, economyToday{Tool: t.Name, CallsCap: int64(caps.GamePerDayCalls), AmountCap: caps.GamePerDayAmount})
 		}

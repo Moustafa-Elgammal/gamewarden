@@ -187,6 +187,43 @@ Auth: `studioSignature`.
 | `409` | The confirmation cannot make that move, for example approving a denied one. | `Error`, error `wrong_state` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
+## Groups of players
+
+The studio's server says which players have other limits. Signed with the studio key.
+
+### `PUT /v1/studio/player-groups`
+
+**Put players into a group, or take them out.** A tool may have other limits for a group (`caps_by_group` in the manifest). A player is in one group at most, so this replaces an earlier one. All players of the request are changed, or none. A replica may go on with the earlier group for up to 15 seconds, but never after `until`. `X-AG-Player` names the server or the job that asks, not a player. It is recorded in one audit event with the group and without the players (tool `studio.group.set.<group>` or `studio.group.clear`). Groups need Postgres. Without `--postgres-url` the answer is `503`.
+
+Auth: `studioSignature`.
+
+Request body (`application/json`): The players and their group. At most 64 KiB. An unknown field is an error.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `players` | array of string | yes | Printable ASCII. |
+| `group` | string | yes | A group that the active manifest names. Empty takes the players out of their group. |
+| `until` | string (date-time) | no | When it ends, in the future and with a zone. Afterwards the player has no group. Without it there is no end. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The group, and how many players are in the request. One that is named twice counts once. | object |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `413` | The body is over the endpoint's limit. | `Error`, error `too_large` |
+| `422` | The active manifest does not name this group. Nothing changed. | `Error`, error `unknown_group` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "players": 2,
+  "group": "subscriber",
+  "until": "2027-02-01T00:00:00Z"
+}
+```
+
 ## Manifest
 
 Upload, read and roll back the tool manifest. Signed with the admin key.
@@ -619,6 +656,33 @@ Example response:
 }
 ```
 
+### `GET /v1/studio/admin/player-groups`
+
+**Show the group of a player.** What the studio's server said last, without the delay of `PUT /v1/studio/player-groups`. Staff cannot change it here. A group that the active manifest does not name is shown too, and changes no limit.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `player` | query | string | yes | The player. 1 to 128 printable ASCII characters. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The group. It is empty when the player has none or its time is over. Without `until` it has no end. | object |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "player": "p1",
+  "group": "subscriber",
+  "until": "2027-02-01T00:00:00Z"
+}
+```
+
 ### `POST /v1/studio/admin/limits/preview`
 
 **Preview other limits on past calls.** Replays the recorded calls of the last `days` against other limits, and counts what those would have refused. It changes nothing. The window starts at midnight UTC and ends now, so 1 is today. A call that succeeded is judged, and so is one with the result `outcome_unknown`, because the game may have acted. Calls that were refused or failed at that time use nothing. The amount a day is not covered, because the arguments of calls are not stored. The limit a minute is not covered either. One preview runs at a time in each gateway process. While it runs, others get `503`. After 15 seconds, or after 200,000 pairs of player and tool, the answer holds what was judged until then, with `complete` false. When the time ends before the first call is read, the answer is `503`. The answer holds totals only, never a player. A gateway from before this endpoint answers `404`.
@@ -933,6 +997,14 @@ Request body (`application/x-www-form-urlencoded`):
 | `tool` | string | no | A tool name. Omit for every tool. |
 | `player` | string | no | Printable ASCII, no spaces. Omit for every player. |
 | `reason` | string | no | Free text for the logs. Not stored in the audit event. |
+
+### PlayerGroupRequest
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `players` | array of string | yes | Printable ASCII. |
+| `group` | string | yes | A group that the active manifest names. Empty takes the players out of their group. |
+| `until` | string (date-time) | no | When it ends, in the future and with a zone. Afterwards the player has no group. Without it there is no end. |
 
 ### SwitchResult
 

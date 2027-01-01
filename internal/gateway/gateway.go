@@ -6,6 +6,7 @@
 //  2. Admit    (rate limit, tier switch)  - counts the attempt even if the tool is unknown or the call invalid,
 //     then the scope of the grant
 //  3. validate arguments against the manifest
+//     and read the player's group and the time for the limits that count (core.Tool.CapsAt)
 //  4. Confirm  (tools marked confirm need the player's approval; claims it)
 //  5. Reserve  (cooldown, daily caps of the player, daily caps of the game)
 //  6. call the backend
@@ -23,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -49,7 +51,10 @@ type Service struct {
 	confirm  confirm.Store   // nil: tools that need confirmation fail closed
 	obs      Observer        // nil: no metrics
 	economy  EconomyRecorder // nil: no daily totals
-	maxScope core.Scope      // caps every principal's scope; empty means no cap
+	groups   Groups          // nil: tools with limits by group fail closed
+	now      func() time.Time
+	named    atomic.Pointer[[]string] // the groups of the manifest
+	maxScope core.Scope               // caps every principal's scope; empty means no cap
 	tp       trace.TracerProvider
 	tracer   trace.Tracer
 
@@ -104,9 +109,18 @@ func (s *Service) Capped(p core.Principal) core.Principal {
 // marked confirm are refused with confirmation_unavailable.
 func WithConfirmations(c confirm.Store) Option { return func(s *Service) { s.confirm = c } }
 
+// Groups tells the group of a player, "" for none. groups.Cache implements it.
+type Groups interface {
+	Group(ctx context.Context, tenant, player string) (string, error)
+}
+
+// WithGroups sets where the groups of players come from. Without it, tools that have limits by group are
+// refused with policy_unavailable.
+func WithGroups(g Groups) Option { return func(s *Service) { s.groups = g } }
+
 // New builds a Service from a validated manifest.
 func New(m *manifest.Manifest, p policy.Policy, c connector.Connector, a audit.Auditor, opts ...Option) *Service {
-	s := &Service{policy: p, conn: c, audit: a, tp: noop.NewTracerProvider(), bookkeeping: bookkeepingTimeout, game: gameTimeout}
+	s := &Service{policy: p, conn: c, audit: a, now: time.Now, tp: noop.NewTracerProvider(), bookkeeping: bookkeepingTimeout, game: gameTimeout}
 	s.SetManifest(m)
 	for _, o := range opts {
 		o(s)
@@ -127,10 +141,14 @@ func (s *Service) SetManifest(m *manifest.Manifest) {
 		tools[t.Name] = t
 	}
 	s.tools.Store(&tools)
+	s.named.Store(&m.Groups)
 	if o, ok := s.obs.(GameObserver); ok {
 		o.ObserveTools(m.Tools)
 	}
 }
+
+// HasGroup reports whether the active manifest names a group of players.
+func (s *Service) HasGroup(name string) bool { return slices.Contains(*s.named.Load(), name) }
 
 // Tools lists the tools sorted by name.
 func (s *Service) Tools() []core.Tool {
@@ -249,12 +267,22 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 		return core.Denied("invalid_arguments", verr.Error())
 	}
 
+	// From here on t is a copy with the limits that count for this player now. This comes before the gate, so a store
+	// that fails uses up no approval. Validate saw the same: other limits exist only where caps has one.
+	if t.Caps, err = s.capsFor(ctx, p, t); err != nil {
+		slog.Error("the group of a player is not known, so a call was refused", "tool", t.Name, "err", err)
+		record(t, "error", "policy_unavailable")
+		return core.Denied("policy_unavailable", "safety checks are unavailable, try again later")
+	}
+
 	// Confirmation gate: a call that needs the player's approval stops here until it has one.
 	claim := ""
 	if t.Confirm {
 		var stop *core.Result
 		sctx, st := s.tracer.Start(ctx, "gamewarden.confirm")
-		claim, stop = s.gate(sctx, p, t, args, tracing.RecordingTraceparent(span))
+		gctx, cancel := context.WithTimeout(sctx, s.bookkeeping)
+		claim, stop = s.gate(gctx, p, t, args, tracing.RecordingTraceparent(span))
+		cancel()
 		var gateErr error
 		if stop != nil && stopOutcome(stop.Code) == "error" {
 			gateErr = errGate
@@ -355,6 +383,25 @@ func (s *Service) call(ctx context.Context, p core.Principal, name string, raw j
 	return result
 }
 
+// capsFor is what limits this call. It asks for the group only when it matters.
+func (s *Service) capsFor(ctx context.Context, p core.Principal, t core.Tool) (core.Caps, error) {
+	group := ""
+	if t.Tier.IsAction() && t.HasGroupCaps() {
+		sctx, st := s.tracer.Start(ctx, "gamewarden.group")
+		err := errNoGroups
+		if s.groups != nil {
+			group, err = s.groups.Group(sctx, p.TenantID, p.PlayerID)
+		}
+		endStage(st, err, true, "")
+		if err != nil {
+			return core.Caps{}, err
+		}
+	}
+	return t.CapsAt(group, s.now()), nil
+}
+
+var errNoGroups = errors.New("no store for the groups of players")
+
 // endStage closes a stage span. A store or transport error is the error status, described by a
 // fixed text (never the error itself, which can quote a URL with arguments in it). A denial at
 // the stage is an attribute, not an error.
@@ -381,7 +428,8 @@ func stopCode(r *core.Result) string {
 	return r.Code
 }
 
-// bookkeepingTimeout bounds each release, settle and audit event.
+// bookkeepingTimeout bounds the confirmation gate, and each release, settle and audit event. cmd/gateway adds the
+// times of a call up in finishCalls.
 const bookkeepingTimeout = 5 * time.Second
 
 // gameTimeout bounds the call to the game when it does not end with the agent's request.

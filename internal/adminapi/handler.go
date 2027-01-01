@@ -66,6 +66,7 @@ type Config struct {
 	Verifier *studiosig.Verifier // the admin key's
 	Grants   Grants
 	Activity Activity
+	Groups   Groups
 	Relay    Relay         // nil when the relay is off: its endpoint then answers 404
 	Audit    audit.Auditor // nil: revocations are only logged
 	Economy  *Economy      // nil: its endpoint answers 404
@@ -80,6 +81,7 @@ type Config struct {
 //	GET    /v1/studio/admin/relay/clients  players whose game client is connected
 //	GET    /v1/studio/admin/usage          calls per tool in the last ?hours
 //	GET    /v1/studio/admin/economy        totals of each tool for the last ?days
+//	GET    /v1/studio/admin/player-groups  the group of ?player
 //	POST   /v1/studio/admin/limits/preview what other limits would have refused in the last days
 func Handler(c Config) http.Handler {
 	if c.Now == nil {
@@ -96,6 +98,7 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("GET /v1/studio/admin/relay/clients", h.signed(h.clients))
 	mux.HandleFunc("GET /v1/studio/admin/usage", h.signed(h.usage))
 	mux.HandleFunc("GET /v1/studio/admin/economy", h.signed(h.economy))
+	mux.HandleFunc("GET /v1/studio/admin/player-groups", h.signed(h.playerGroup))
 	mux.HandleFunc("POST /v1/studio/admin/limits/preview", h.signedRead(h.limitsPreview))
 	return mux
 }

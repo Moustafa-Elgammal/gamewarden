@@ -52,11 +52,14 @@ func main() {
 	}
 }
 
-// reportValid also says how safe the limits for the whole game are.
+// reportValid also says how safe the limits for the whole game are, and what is rarely meant.
 func reportValid(w io.Writer, m *manifest.Manifest) {
 	_, _ = fmt.Fprintf(w, "ok: %d tools\n", len(m.Tools))
 	for _, l := range m.GameLimits() {
 		_, _ = fmt.Fprintf(w, "%s: %s of %d can be used up by %d players who each use their %d\n", l.Tool, l.Name, l.Limit, l.Players, l.PerPlayer)
+	}
+	for _, text := range m.Warnings() {
+		_, _ = fmt.Fprintln(w, "warning:", text)
 	}
 }
 

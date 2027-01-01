@@ -8,5 +8,6 @@ var Routes = []string{
 	"GET /v1/studio/admin/relay/clients",
 	"GET /v1/studio/admin/usage",
 	"GET /v1/studio/admin/economy",
+	"GET /v1/studio/admin/player-groups",
 	"POST /v1/studio/admin/limits/preview",
 }

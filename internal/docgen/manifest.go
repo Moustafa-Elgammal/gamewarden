@@ -154,7 +154,7 @@ func manifestDoc() (string, error) {
 	b.WriteString("- `caps` values must not be negative.\n")
 	b.WriteString("- `read` tools cannot set `confirm` and take no daily limits.\n")
 	fmt.Fprintf(&b, "- A limit for the game (`caps.game_per_day_calls`, `caps.game_per_day_amount`) needs the limit per player of the same kind, and is at least %d times as large, so that a few players cannot use up the day for everybody. `gwctl validate` says how many players can. Not on `relay` tools, where the player's own client says what happened.\n", core.MinGamePlayers)
-	fmt.Fprintf(&b, "- No limit is above %d. Up to there every store counts exactly.\n", int64(core.MaxLimit))
+	fmt.Fprintf(&b, "- No limit is above %d. Up to there every store counts exactly. No cooldown is above %d seconds, which is 10 years.\n", int64(core.MaxLimit), core.MaxCooldownSeconds)
 	fmt.Fprintf(&b, "- `economy` is for action tools. `unit` has 1 to %d characters. Without `result_field`, `caps.amount_param` must name an `integer` param with a `min` of 0 or more that is not `optional`.\n", manifest.MaxUnit)
 	b.WriteString("- `relay` tools take no `http` binding.\n")
 	fmt.Fprintf(&b, "- A YAML manifest is read up to %d MiB. The studio upload endpoint accepts up to 1 MiB.\n", manifest.MaxYAMLBytes>>20)
@@ -207,6 +207,7 @@ func ManifestSchema() ([]byte, error) {
 		tiers[i] = string(t)
 	}
 	limit := m{"type": "integer", "minimum": 0, "maximum": int64(core.MaxLimit)}
+	cooldown := m{"type": "integer", "minimum": 0, "maximum": core.MaxCooldownSeconds}
 	set := func(name string) m { // a limit that is there and not 0
 		return m{"required": []string{name}, "properties": m{name: m{"minimum": 1}}}
 	}
@@ -280,7 +281,7 @@ func ManifestSchema() ([]byte, error) {
 					"per_day_calls":       limit,
 					"per_day_amount":      limit,
 					"amount_param":        m{"type": "string"},
-					"cooldown_seconds":    limit,
+					"cooldown_seconds":    cooldown,
 					"game_per_day_calls":  limit,
 					"game_per_day_amount": limit,
 				},
@@ -293,7 +294,7 @@ func ManifestSchema() ([]byte, error) {
 			"group_caps": m{
 				"type":                 "object",
 				"additionalProperties": false,
-				"properties":           m{"per_day_calls": limit, "per_day_amount": limit, "cooldown_seconds": limit},
+				"properties":           m{"per_day_calls": limit, "per_day_amount": limit, "cooldown_seconds": cooldown},
 			},
 			"season": m{
 				"type":                 "object",
@@ -306,7 +307,7 @@ func ManifestSchema() ([]byte, error) {
 					"caps": m{
 						"type":                 "object",
 						"additionalProperties": false,
-						"properties": m{"per_day_calls": limit, "per_day_amount": limit, "cooldown_seconds": limit,
+						"properties": m{"per_day_calls": limit, "per_day_amount": limit, "cooldown_seconds": cooldown,
 							"game_per_day_calls": limit, "game_per_day_amount": limit},
 					},
 					"caps_by_group": m{"type": "object", "additionalProperties": m{"$ref": "#/$defs/group_caps"}},

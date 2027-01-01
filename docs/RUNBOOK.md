@@ -10,11 +10,14 @@ design docs. For what the endpoints accept, see [PROTOCOL.md](PROTOCOL.md); for 
 |---|---|---|
 | Gateway (this binary) | everything | no tools for any agent |
 | Redis (`--redis-addr`) | shared rate limits, caps, cooldowns, kill switches, relay routing, the studio replay cache, and the link code and registration limits across replicas | each replica keeps its own limits and replay cache in memory, so a captured signed studio request is accepted once per replica and each replica grants its own link code and registration budget; the relay only works within one replica |
-| Postgres (`--postgres-url`) | player confirmations, OAuth clients and grants, manifest versions, audit feed, the lasting record of kill switches | the same stores live in memory, per process, lost on restart. Kill switches are then only as lasting as Redis |
+| Postgres (`--postgres-url`) | player confirmations, OAuth clients and grants, manifest versions, audit feed, the lasting record of kill switches, daily totals of the economy, groups of players | the same stores live in memory, per process, lost on restart. Kill switches are then only as lasting as Redis |
 | Game backend (`--backend-url`) | REST tools | those calls fail with `backend_unavailable`, or with `outcome_unknown` when it fails after the request |
 | Game clients (relay) | tools with `backend: relay` | calls answer `client_offline` |
 
 Run more than one replica only with both Redis and Postgres configured.
+
+**Redis 6.2 is the oldest supported version.** CI runs the tests of everything that uses Redis against 6.2 and the newest 7.
+Redis 7.0 and Valkey 8 passed the same tests. It has to be one primary, with or without replicas, and not Redis Cluster.
 
 ## Start and stop
 
@@ -23,10 +26,10 @@ Docker Compose (demo, dev auth, loopback only): `docker compose up --build`, sto
 
 Kubernetes: `deploy/helm/gamewarden` (see [Deploy with Helm](#deploy-with-helm)).
 
-The gateway exits on SIGINT or SIGTERM after giving running calls up to 35 seconds to finish and
+The gateway exits on SIGINT or SIGTERM after giving running calls up to 40 seconds to finish and
 to be recorded. Then it has 5 seconds for the daily totals, 10 for queued audit events and 5 for spans. The Helm chart waits for all of it
-(`terminationGracePeriodSeconds`). Docker waits only 10 seconds unless you say more: `docker stop -t 65`, or
-`stop_grace_period: 65s` in Compose. A healthy gateway stops as soon as its last call is done. Open
+(`terminationGracePeriodSeconds`). Docker waits only 10 seconds unless you say more: `docker stop -t 70`, or
+`stop_grace_period: 70s` in Compose. A healthy gateway stops as soon as its last call is done. Open
 relay sockets are closed with the process; game clients must reconnect with a fresh ticket.
 On start it creates its Postgres tables if they are missing (idempotent), seeds the manifest
 store from `--manifest` only if no version is active, and logs `manifest` with the active
@@ -59,6 +62,7 @@ Flags (all in `cmd/gateway/main.go`; `gateway --help` prints them):
 | `--startup-wait` | `30s` | how long to keep retrying Redis and Postgres at startup (connect, migration lock, migrations) before exiting, one budget for both. Each retry logs `waiting for redis` or `waiting for postgres`. Keep it under the startup probe window (60s in the chart). `0` tries each once |
 | `--audit-retention` | `720h` | audit events older than this are deleted hourly. `0` keeps them forever |
 | `--audit-queue`, `--audit-batch-size`, `--audit-flush-interval`, `--audit-overflow` | `0`, `500`, `200ms`, `drop` | batch audit writes (Postgres only). `--audit-queue` is the queue size in events, 0 writes each event before the call returns. See "Audit write path" below |
+| `--economy-retention` | `9600h` | daily totals of the economy older than this are deleted (400 days). `0` keeps them forever. Since the version after v0.7.0 |
 | `--manifest-poll` | `15s` | how often a replica picks up a manifest activated elsewhere. `0` disables |
 | `--relay-ticket-ttl` | `60s` | relay ticket lifetime |
 | `--register-per-hour`, `--max-clients` | `10`, `10000` | OAuth client registration limits. The rate is per client address (shared through Redis with `--redis-addr`). The cap counts live clients in the auth store, so replicas on one Postgres share it |
@@ -160,6 +164,8 @@ On the ops port:
 | `relay_calls_total` | `result` | `ok`, `denied`, `offline`, `busy`, `error` |
 | `relay_busy_total` | none | calls refused because a player's socket was at its in-flight limit |
 | `relay_socket_closes_total` | `reason` | `bye`, `flood`, `malformed`, `unsupported`, `ping`, `replaced`, `disconnected` |
+| `gamewarden_game_cap_used_ratio` | `tool`, `kind` | how much of a limit for the whole game is used today, from 0 to 1. `kind` is `calls` or `amount`. Each replica shows what it saw at its last call, so use `max by (tool, kind)`. Only tools with such a limit have it |
+| `gamewarden_economy_dropped_total` | none | calls that are missing in the daily totals for good. A database that is down for a while does not count here, see [daily totals](#daily-totals). No limit depends on them |
 | `http_requests_total` | `route`, `code` | public listener requests by route pattern |
 | `gamewarden_build_info` | `version` | always 1 |
 
@@ -532,6 +538,9 @@ news every 30 seconds.
 | 431 | headers over 32 KiB | Look for a client or proxy that adds large headers or cookies |
 | 503 "not accepting new client registrations" on `POST /register` | `--max-clients` live clients in the auth store: clients with an active grant plus clients younger than `--client-grace` | Look for a registration burst (by address in the access log; `--register-per-hour` bounds each address). Clients that never link free their slot after `--client-grace` and the next hourly prune (`pruned auth store` log line). Raise `--max-clients` if real players fill it. With Postgres, count live clients with the query under "Backup and retention" |
 | 503 "try again later" on `POST /register` | the auth store failed (Postgres down, or the registration lock waited over 5 seconds) | The log line `register client` has the error. Restore Postgres; registration fails closed meanwhile |
+| An alert on `gamewarden_game_cap_used_ratio`: a limit for the whole game is used by 80 percent, or used up | many players use the tool, somebody uses many accounts, or the limit is too low | See [limits for the whole game](#limits-for-the-whole-game) |
+| `gamewarden_economy_dropped_total` rising | calls are missing in the daily totals for good | Look for the reason in the log. Calls go on and no limit is affected. The totals of that day stay too low |
+| `policy_unavailable` only for tools with `caps_by_group` | the gateway cannot read the groups of players | `/readyz` and the log say why: no `--postgres-url`, or Postgres is down. `/readyz` stays 200, because every other tool works. Set or restore Postgres |
 | `rate_limited` rising | an agent is looping, or limits are too tight | Look at the activity feed for the player; consider a kill switch for the tool |
 | `GamewardenPostgresPoolSaturated`, slow audit or confirmation writes | every pooled Postgres connection is in use and callers wait | Look at the "Postgres pool" panels: `acquired` at the cap and a rising wait rate. Raise `--postgres-max-conns` (stay under the database's `max_connections`, counting every replica), look for slow queries in Postgres, or add a replica. Connections that level off at the cap are normal, not a leak |
 | `GamewardenGoroutinesGrowing` | a leak, or a dependency that stopped answering so work piles up | Check `relay_connections` and backend latency first. A steady climb with flat traffic is a leak: restart the replica and keep the heap and goroutine panels for the bug report |
@@ -706,6 +715,42 @@ Signed with the admin key (see [PROTOCOL.md](PROTOCOL.md), "Studio manifest endp
 
 A rollback is also the quickest way to take a tool away from agents without a restart.
 
+## Limits for the whole game
+
+`game_per_day_calls` and `game_per_day_amount` count all players together, see
+[MANIFEST.md](MANIFEST.md#limits-for-the-whole-game). They need a gateway after v0.7.0.
+
+When an alert says that 80 percent are used:
+
+1. Open **Economy** of the game in the portal, or ask `GET /v1/studio/admin/economy`. Compare today with the days before.
+2. Look in the activity feed for who calls the tool. A few players with most of the calls, or many new accounts, are a
+   reason to stop them, or the tool, with a [kill switch](#kill-switches-and-revoking-access).
+3. If players simply play more than you thought, raise the limit: change the manifest and publish it. What was used today stays
+   counted.
+
+When the limit is used up, every agent gets `game_daily_amount_cap` or `game_daily_call_cap` until midnight UTC. People who play
+the game themselves notice nothing.
+
+**After an outage of the game,** much of the limit can be used by calls whose outcome nobody knows. `today` in the portal and the
+endpoint shows how much (`unknown_calls`, `unknown_amount`). Look in your game's own books for what really happened, then raise the limit by the
+rest and publish. What was used stays counted, so there is nothing to reset.
+
+- The limit is exact across replicas with Redis. During the update from v0.7.0 or earlier, old replicas do not count for it, so it
+  is exact from the next UTC day after the update.
+- A Redis that lost its data starts the day at zero, and the whole game gets the limit of a day once more. If you rely on this
+  limit, [give Redis persistence](#backup-and-retention).
+- When an agent leaves during a call of such a tool, the gateway finishes the call and counts it by the game's answer.
+
+## Daily totals
+
+Tools with `economy` in the manifest have a total for each day. Each replica adds up in memory and writes every 5 seconds and at
+shutdown, so a crash normally loses at most 5 seconds. When Postgres is down, the totals wait in memory and are written once when it
+is back. They are lost only when the gateway stops or crashes before that. With `--postgres-url` the totals are in Postgres, otherwise in memory until the
+restart. No player is stored in them. 50 tools for 400 days are about 20,000 small rows.
+
+The totals are for people to look at. They are not a ledger: a crash, or calls with `outcome_unknown`, make them differ from your
+game's own books.
+
 ## Kill switches and revoking access
 
 - A kill switch blocks a tool, a player or the whole game on the next call, on every replica.
@@ -759,7 +804,8 @@ A rollback is also the quickest way to take a tool away from agents without a re
   backend while limits cannot be checked.
 - **Postgres down:** calls to `confirm: true` tools fail closed (`confirmation_unavailable`),
   OAuth token checks fail so MCP calls are refused, studio endpoints answer 503
-  `temporarily_unavailable`, and audit writes are logged as errors (`audit store write failed`)
+  `temporarily_unavailable`, calls to tools with `caps_by_group` are refused (`policy_unavailable`), daily totals
+  wait in memory until it is back, and audit writes are logged as errors (`audit store write failed`)
   while the stdout audit line still records the call. `/readyz` fails the `postgres` check.
   Kill switches keep working as they are, but cannot be changed (`503`).
 - **Both, one after the other:** when Redis comes back empty while Postgres is down, calls answer
@@ -775,14 +821,17 @@ A rollback is also the quickest way to take a tool away from agents without a re
 
 - Postgres holds everything durable: manifest versions, OAuth clients and grants, confirmations
   and the audit feed. Back it up with your usual `pg_dump` or snapshots. The tables are
-  `manifest_versions`, `manifest_active`, `audit_events`, `kill_switches` and the confirmation and auth
-  tables.
-- **With Postgres**, Redis is safe to lose: rate limits, daily caps and cooldowns start fresh, and kill
+  `manifest_versions`, `manifest_active`, `audit_events`, `kill_switches`, the confirmation and auth
+  tables, and since the version after v0.7.0 the daily totals and the groups of players.
+- **The groups of players** can come back from your own system: send them again with `PUT /v1/studio/player-groups`. A restored
+  backup has the groups of its time, so do that after every restore. **The daily totals** exist only here.
+- **With Postgres**, Redis is safe to lose: rate limits, daily caps, the limits for the whole game and cooldowns start fresh, and kill
   switches come back from Postgres before the next call is allowed. A Redis that comes back with an
   old copy (an old snapshot, or a failover to a replica that was behind) is corrected within 5 seconds, or
   as soon as Postgres answers again. Until then a tool that was stopped after that copy was made can run, so
   look for `kill switches are not compared with their record` in the log after a failover. A lost Redis does give every player
-  the caps of the day again, so give it persistence if your caps protect something of value.
+  the caps of the day again, and the whole game its limit of the day. So give it persistence (`appendonly yes`, on a volume) if you use
+  `game_per_day_calls` or `game_per_day_amount`, or if your caps protect something of value.
 - **Without Postgres**, Redis is the only place that has the kill switches, and the gateway says so at
   start. Give it persistence (`appendonly yes`, on a volume) and `maxmemory-policy noeviction`. Without
   them a restart of Redis starts every tool that staff stopped. After Redis lost data, set the switches
@@ -841,6 +890,25 @@ Alert on any rate of `audit_dropped_total{reason}` and on `audit_flush_errors_to
    pods). New versions create missing tables on start; there is no destructive migration.
 4. Watch `/readyz`, the failure share and p99 for 10 minutes. To go back, `helm rollback`; the
    manifest version in the store is not touched by a binary rollback.
+
+### Update from v0.7.0, and the way back
+
+After v0.7.0 a manifest can have `groups`, `economy`, `caps_by_group`, `seasons`, `game_per_day_calls` and `game_per_day_amount`.
+v0.7.0 and earlier refuse a manifest with any of them. So the order matters:
+
+- **Forward:** first every gateway, then the portal, then publish the first manifest with the new fields.
+- **Back, the other way round:** first publish a manifest without the new fields, then the portal, then the gateways. Rolling back to
+  a manifest from before the update does the first step.
+
+The portal of v0.7.0 does not show the new fields, and its form drops them. So nobody should edit tools with it while the manifest has
+them.
+
+If you go back in the wrong order, the older gateway cannot use the active manifest. Put the newer gateway back, publish a manifest
+without the new fields, and try again. The file that `--manifest` names must be without them too.
+
+A limit for the whole game is exact from the next UTC day after the update, because the old replicas did not count for it.
+
+The new tables can stay when you go back. An earlier gateway does not look at them.
 
 ## Load and soak
 

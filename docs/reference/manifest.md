@@ -139,7 +139,7 @@ One tool argument. The key in `params` is the argument name.
 - `caps` values must not be negative.
 - `read` tools cannot set `confirm` and take no daily limits.
 - A limit for the game (`caps.game_per_day_calls`, `caps.game_per_day_amount`) needs the limit per player of the same kind, and is at least 10 times as large, so that a few players cannot use up the day for everybody. `gwctl validate` says how many players can. Not on `relay` tools, where the player's own client says what happened.
-- No limit is above 9007199254740991. Up to there every store counts exactly.
+- No limit is above 9007199254740991. Up to there every store counts exactly. No cooldown is above 315360000 seconds, which is 10 years.
 - `economy` is for action tools. `unit` has 1 to 32 characters. Without `result_field`, `caps.amount_param` must name an `integer` param with a `min` of 0 or more that is not `optional`.
 - `relay` tools take no `http` binding.
 - A YAML manifest is read up to 4 MiB. The studio upload endpoint accepts up to 1 MiB.

@@ -18,6 +18,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/economy"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/groups"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
@@ -48,7 +49,7 @@ func newRig(t *testing.T) *rig {
 	r := &rig{events: &audit.Ring{}}
 	r.grants = auth.NewMemory(func() time.Time { clock = clock.Add(time.Second); return clock })
 	r.cfg = adminapi.Config{Tenant: "t", Verifier: studiosig.New(studiosig.Config{KeyID: "admin-1", Secret: []byte(secret)}),
-		Grants: r.grants, Activity: r.events, Audit: r.events, Relay: relayList{"alice", "bob", "carol"},
+		Grants: r.grants, Activity: r.events, Audit: r.events, Relay: relayList{"alice", "bob", "carol"}, Groups: groups.Unavailable{},
 		Economy: &adminapi.Economy{Totals: economy.NewMemory(), Tools: func() []core.Tool { return nil }},
 		Now:     func() time.Time { return now }}
 	return r

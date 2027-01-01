@@ -254,8 +254,11 @@ func (m *Manifest) problems() (problems, later found) {
 		if min(t.Caps.PerDayAmount, int64(t.Caps.PerDayCalls), int64(t.Caps.CooldownSeconds), t.Caps.GamePerDayAmount, int64(t.Caps.GamePerDayCalls)) < 0 {
 			add("%s: caps must not be negative", where)
 		}
-		if max(t.Caps.PerDayAmount, int64(t.Caps.PerDayCalls), int64(t.Caps.CooldownSeconds)) > core.MaxLimit {
+		if max(t.Caps.PerDayAmount, int64(t.Caps.PerDayCalls)) > core.MaxLimit {
 			addLater("%s: caps must not be larger than %d", where, int64(core.MaxLimit))
+		}
+		if t.Caps.CooldownSeconds > core.MaxCooldownSeconds {
+			addLater("%s: caps.cooldown_seconds must not be above %d, which is 10 years", where, core.MaxCooldownSeconds)
 		}
 		switch {
 		case t.Tier == core.TierRead:
@@ -265,9 +268,6 @@ func (m *Manifest) problems() (problems, later found) {
 			for _, p := range gameCapProblems(t.Caps) {
 				add("%s: %s", where, p)
 			}
-		}
-		if len(t.CapsByGroup)+len(t.Seasons) > 0 {
-			add("%s: caps_by_group and seasons do nothing yet, so they are refused", where)
 		}
 		for _, p := range economyProblems(t) {
 			add("%s: %s", where, p)
@@ -293,6 +293,7 @@ func (m *Manifest) problems() (problems, later found) {
 			}
 		}
 	}
+	m.variantProblems(add)
 	return problems, later
 }
 

@@ -70,7 +70,7 @@
           "type": "string"
         },
         "cooldown_seconds": {
-          "maximum": 9007199254740991,
+          "maximum": 315360000,
           "minimum": 0,
           "type": "integer"
         },
@@ -126,7 +126,7 @@
       "additionalProperties": false,
       "properties": {
         "cooldown_seconds": {
-          "maximum": 9007199254740991,
+          "maximum": 315360000,
           "minimum": 0,
           "type": "integer"
         },
@@ -245,7 +245,7 @@
           "additionalProperties": false,
           "properties": {
             "cooldown_seconds": {
-              "maximum": 9007199254740991,
+              "maximum": 315360000,
               "minimum": 0,
               "type": "integer"
             },
