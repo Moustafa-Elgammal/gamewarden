@@ -117,8 +117,8 @@ guides-lint:
 oidc-keycloak-check:
 	bash scripts/oidc-keycloak-check.sh
 
-guides-check:
-	bash docs/tutorials/run-all.sh
+guides-check: # PART=1/3 runs one of three parts, as CI does
+	bash docs/tutorials/run-all.sh $(if $(PART),--part $(PART))
 
 # Tutorial 9 on a throwaway kind cluster (KIND_CLUSTER, default gamewarden-t09). kind, kubectl and
 # helm run in the k8s container (scripts/kind-run.sh), which creates the cluster through the host's

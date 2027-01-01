@@ -21,15 +21,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Three parts side by side. run-all.sh gives each part about the same work.
   tutorials:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false # one broken tutorial does not hide another
+      matrix:
+        part: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check the guides and run every tutorial script
-        run: |
-          make guides-lint
-          make guides-check
+      - name: Check the guides
+        if: matrix.part == '1/3'
+        run: make guides-lint
+      - name: Run the tutorial scripts of this part
+        run: make guides-check PART=${{ matrix.part }}
       - name: Stop the stack
         if: always()
         run: docker compose down --volumes --remove-orphans
