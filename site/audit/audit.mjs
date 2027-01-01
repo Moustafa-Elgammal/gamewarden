@@ -28,6 +28,7 @@ const PAGES = [
   ['tutorials', '/guides/start-here/'],
   ['tutorial', '/guides/04-link-a-player/'],
   ['portal tutorial', '/guides/14-handle-an-incident-in-the-portal/'], // pictures and a video
+  ['diagram first', '/guides/18-run-the-studio-portal-on-kubernetes/'], // its first code box is a diagram
   ['reference', '/reference/manifest/'],
   ['performance', '/project/performance/'], // charts
   ['soak history', '/project/soak-history/'], // charts and a wide table
@@ -86,7 +87,7 @@ for (const [name, p] of PAGES) {
       page.on('console', (m) => m.type() === 'error' && problems.push(`console error: ${m.text()}`));
       page.on('response', (r) => r.status() >= 400 && problems.push(`HTTP ${r.status()} for ${r.url().replace(origin, '')}`));
       await page.goto(`${origin}${BASE}${p}`, { waitUntil: 'networkidle' });
-      if (name === 'pipeline') {
+      if (name === 'pipeline' || name === 'diagram first') {
         try {
           await page.waitForSelector('pre.mermaid svg', { timeout: 15000 });
         } catch {
@@ -122,6 +123,10 @@ for (const [name, p] of PAGES) {
         });
         problems.push(`horizontal page scroll by ${overflow}px (widest: ${wide.join(', ')})`);
       }
+
+      // Without their style sheet, code boxes have no frame, and the copy button sits below the code.
+      const bare = await page.evaluate(() => [...document.querySelectorAll('.expressive-code .copy button')].filter((b) => getComputedStyle(b.closest('.copy')).position !== 'absolute').length);
+      if (bare) problems.push(`${bare} code boxes without their styles`);
 
       const noAlt = await page.evaluate(() => [...document.querySelectorAll('img:not([alt])')].map((i) => i.getAttribute('src')));
       if (noAlt.length) problems.push(`images without alt: ${noAlt.join(', ')}`);

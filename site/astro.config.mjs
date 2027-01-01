@@ -23,6 +23,8 @@ if (fences.length) {
     const diagram = document.createElement('pre');
     diagram.className = 'mermaid';
     diagram.textContent = lines.join('\\n');
+    // The first code box of a page holds the styles and the script of all of them. They stay.
+    holder.before(...holder.querySelectorAll(':scope > :is(link, style, script)'));
     holder.replaceWith(diagram);
   }
   const { default: mermaid } = await import('mermaid');
