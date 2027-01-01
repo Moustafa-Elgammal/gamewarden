@@ -117,7 +117,7 @@ mcp "$LIST" | tool_names
 
 ```text
 HTTP 201
-{"expires_at":"2026-11-19T12:12:00.998442046Z","ticket":"8VZJ-QCJD"}
+{"expires_at":"2027-01-01T12:12:00.998442046Z","ticket":"8VZJ-QCJD"}
 "name":"build_structure" "name":"collect_taxes" "name":"get_city_state" "name":"sell_resource"
 ```
 
@@ -140,7 +140,7 @@ mcp "$LIST" | tool_names
 
 ```text
 HTTP 201
-{"id":2,"sha256":"f92e83f3...","actor":"ci","created_at":"2026-11-19T12:07:45.754277Z","tools":2,"active":true}
+{"id":2,"sha256":"f92e83f3...","actor":"ci","created_at":"2027-01-01T12:07:45.754277Z","tools":2,"active":true}
 "name":"collect_taxes" "name":"get_city_state"
 ```
 
@@ -159,7 +159,7 @@ mcp "$LIST" | tool_names
 
 ```text
 HTTP 201
-{"id":3,"sha256":"307e152c...","actor":"ci","created_at":"2026-11-19T12:46:22.145399041Z","tools":1,"active":true}
+{"id":3,"sha256":"307e152c...","actor":"ci","created_at":"2027-01-01T12:46:22.145399041Z","tools":1,"active":true}
 "name":"get_city_state"
 ```
 
@@ -363,7 +363,7 @@ studio_b --player alice --expect 200 GET '/v1/studio/activity?limit=5'
 
 ```text
 HTTP 200
-{"events":[{"id":2,"time":"2026-11-19T12:08:39.224257Z","tool":"sell_resource","tier":"medium","outcome":"denied","code":"invalid_arguments","args_sha256":"f82ba1c7..."},{"id":1,"time":"...","tool":"get_city_state","tier":"read","outcome":"ok","args_sha256":"..."}],"next_before":...}
+{"events":[{"id":2,"time":"2027-01-01T12:08:39.224257Z","tool":"sell_resource","tier":"medium","outcome":"denied","code":"invalid_arguments","args_sha256":"f82ba1c7..."},{"id":1,"time":"...","tool":"get_city_state","tier":"read","outcome":"ok","args_sha256":"..."}],"next_before":...}
 ```
 
 You see tool, tier, outcome and code. There are no arguments, only a hash. Your support team

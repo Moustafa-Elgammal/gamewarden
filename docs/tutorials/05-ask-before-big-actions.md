@@ -74,7 +74,7 @@ mcp "$BUILD"
 ```json
 {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"code\":\"confirmation_required\",...}"}],
  "structuredContent":{"code":"confirmation_required",
-  "data":{"confirmation_id":"f774c1fe6c0115a32838ec376c4efa90","expires_at":"2026-11-19T12:10:47.368418Z"},
+  "data":{"confirmation_id":"f774c1fe6c0115a32838ec376c4efa90","expires_at":"2027-01-01T12:10:47.368418Z"},
   "message":"build_structure needs the player's approval. Ask the player to approve confirmation f774c1fe... in the game, then repeat this exact call. It expires at 12:10 UTC.",
   "ok":false},"isError":true}}
 ```
@@ -94,7 +94,7 @@ studio --player alice --expect 200 GET /v1/studio/confirmations
 
 ```text
 HTTP 200
-{"confirmations":[{"id":"f774c1fe6c0115a32838ec376c4efa90","tool":"build_structure","state":"pending","created_at":"2026-11-19T12:00:47.368418Z","expires_at":"2026-11-19T12:10:47.368418Z","args_sha256":"ce5a514223128f47ca13cbb355bab4ae1d0c670e0c9d8ac28ac053512489026b"}]}
+{"confirmations":[{"id":"f774c1fe6c0115a32838ec376c4efa90","tool":"build_structure","state":"pending","created_at":"2027-01-01T12:00:47.368418Z","expires_at":"2027-01-01T12:10:47.368418Z","args_sha256":"ce5a514223128f47ca13cbb355bab4ae1d0c670e0c9d8ac28ac053512489026b"}]}
 ```
 
 Show the player **your own words** for the action, for example "Build a farm at 1,1 for 60

@@ -146,7 +146,7 @@ studio --player alice --expect 201 POST /v1/studio/relay/tickets
 ```
 
 ```json
-{"ticket":"eyJ0Ijoi...","expires_at":"2026-01-02T03:05:05Z"}
+{"ticket":"eyJ0Ijoi...","expires_at":"2027-01-02T03:05:05Z"}
 ```
 
 A ticket lives **60 seconds**, names one player and one tenant, and is checked **before** the

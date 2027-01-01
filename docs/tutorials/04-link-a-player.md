@@ -109,7 +109,7 @@ studio --player alice --expect 201 POST /v1/studio/link-tickets
 
 ```text
 HTTP 201
-{"expires_at":"2026-11-19T12:07:20.690715889Z","ticket":"A682-25LS"}
+{"expires_at":"2027-01-01T12:07:20.690715889Z","ticket":"A682-25LS"}
 ```
 
 Show `A682-25LS` to the player. It is valid for 5 minutes and works once. Keep it for the next
@@ -209,8 +209,8 @@ studio --player alice --expect 200 GET /v1/studio/grants
 
 ```json
 {"grants":[
- {"id":"bde6f16b...","client_id":"10afc397...","client_name":"tutorial agent","scope":"coach","resource":"http://gateway:8080/mcp","created_at":"2026-11-19T12:02:21.30095Z"},
- {"id":"8ec30a33...","client_id":"8de6390b...","client_name":"tutorial agent","scope":"operator","resource":"http://gateway:8080/mcp","created_at":"2026-11-19T12:02:23.025502Z"}]}
+ {"id":"bde6f16b...","client_id":"10afc397...","client_name":"tutorial agent","scope":"coach","resource":"http://gateway:8080/mcp","created_at":"2027-01-01T12:02:21.30095Z"},
+ {"id":"8ec30a33...","client_id":"8de6390b...","client_name":"tutorial agent","scope":"operator","resource":"http://gateway:8080/mcp","created_at":"2027-01-01T12:02:23.025502Z"}]}
 ```
 
 (Wrapped for reading.) A player only ever sees their own grants, because the player is the signed

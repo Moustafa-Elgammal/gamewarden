@@ -48,7 +48,7 @@ Example response:
 ```json
 {
   "ticket": "K7QF-9M2X",
-  "expires_at": "2026-01-02T03:09:05Z"
+  "expires_at": "2027-01-02T03:09:05Z"
 }
 ```
 
@@ -75,7 +75,7 @@ Example response:
       "client_name": "Claude on the laptop",
       "scope": "operator",
       "resource": "https://gw.example/mcp",
-      "created_at": "2026-01-02T03:04:05Z"
+      "created_at": "2027-01-02T03:04:05Z"
     }
   ]
 }
@@ -143,8 +143,8 @@ Example response:
       "id": "3f1a77",
       "tool": "build_structure",
       "state": "pending",
-      "created_at": "2026-01-02T03:04:05Z",
-      "expires_at": "2026-01-02T03:14:05Z",
+      "created_at": "2027-01-02T03:04:05Z",
+      "expires_at": "2027-01-02T03:14:05Z",
       "args_sha256": "9b7e00"
     }
   ]
@@ -214,7 +214,7 @@ Example response:
   "id": 3,
   "sha256": "ab12cd",
   "actor": "ci",
-  "created_at": "2026-01-02T03:04:05Z",
+  "created_at": "2027-01-02T03:04:05Z",
   "tools": 12,
   "active": true
 }
@@ -429,7 +429,7 @@ Example response:
   "events": [
     {
       "id": 42,
-      "time": "2026-03-01T10:05:00Z",
+      "time": "2027-03-01T10:05:00Z",
       "tool": "sell_resource",
       "tier": "medium",
       "outcome": "denied",
@@ -595,11 +595,11 @@ Example response:
 
 ```json
 {
-  "from": "2026-01-01T00:00:00Z",
-  "to": "2026-01-07T10:20:30Z",
+  "from": "2027-01-01T00:00:00Z",
+  "to": "2027-01-07T10:20:30Z",
   "complete": true,
   "stopped": "",
-  "first_call": "2026-01-01T06:12:00Z",
+  "first_call": "2027-01-01T06:12:00Z",
   "players_refused": 12,
   "tools": [
     {
@@ -637,7 +637,7 @@ Example response:
 ```json
 {
   "ticket": "eyJ0Ijoi",
-  "expires_at": "2026-01-02T03:05:05Z"
+  "expires_at": "2027-01-02T03:05:05Z"
 }
 ```
 

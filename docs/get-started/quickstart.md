@@ -144,7 +144,7 @@ curl -s -X POST -H 'X-Dev-Player: p1' \
 ```
 
 ```json
-{"ok":false,"code":"confirmation_required","message":"build_structure needs the player's approval. Ask the player to approve confirmation 3959...e5bb3bd0effe5e3ff2 in the game, then repeat this exact call. It expires at 11:30 UTC.","data":{"confirmation_id":"3959...","expires_at":"2026-11-19T11:30:36Z"}}
+{"ok":false,"code":"confirmation_required","message":"build_structure needs the player's approval. Ask the player to approve confirmation 3959...e5bb3bd0effe5e3ff2 in the game, then repeat this exact call. It expires at 11:30 UTC.","data":{"confirmation_id":"3959...","expires_at":"2027-01-01T11:30:36Z"}}
 ```
 
 The agent tells the player. The player approves. In this demo the dev API does it (in a real
@@ -160,7 +160,7 @@ curl -s -X POST -H 'X-Dev-Player: p1' \
 ```
 
 ```json
-{"confirmations":[{"id":"9e366bd9f1c0ef72fdd8ae6b7ddb0b62","tenant":"dev","player":"p1","tool":"build_structure","args_sha256":"ce5a5142...","state":"pending","created_at":"2026-11-30T16:55:27Z","expires_at":"2026-11-30T17:05:27Z"}]}
+{"confirmations":[{"id":"9e366bd9f1c0ef72fdd8ae6b7ddb0b62","tenant":"dev","player":"p1","tool":"build_structure","args_sha256":"ce5a5142...","state":"pending","created_at":"2027-01-01T16:55:27Z","expires_at":"2027-01-01T17:05:27Z"}]}
 {"ok":true,"result":"approved"}
 ```
 
@@ -187,10 +187,10 @@ docker compose logs --no-log-prefix gateway | grep agent_call | grep '"player":"
 ```
 
 ```json
-{"time":"2026-11-30T16:55:27.264890006Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"ok","code":"","args_sha256":"6ac4cafb..."}
-{"time":"2026-11-30T16:55:27.359668423Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"denied","code":"invalid_arguments","args_sha256":"f82ba1c7..."}
-{"time":"2026-11-30T16:55:27.424952673Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"build_structure","tier":"medium","outcome":"denied","code":"confirmation_required","args_sha256":"ce5a5142..."}
-{"time":"2026-11-30T16:55:35.558664051Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"build_structure","tier":"medium","outcome":"ok","code":"","args_sha256":"ce5a5142..."}
+{"time":"2027-01-01T16:55:27.264890006Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"ok","code":"","args_sha256":"6ac4cafb..."}
+{"time":"2027-01-01T16:55:27.359668423Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"sell_resource","tier":"medium","outcome":"denied","code":"invalid_arguments","args_sha256":"f82ba1c7..."}
+{"time":"2027-01-01T16:55:27.424952673Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"build_structure","tier":"medium","outcome":"denied","code":"confirmation_required","args_sha256":"ce5a5142..."}
+{"time":"2027-01-01T16:55:35.558664051Z","level":"INFO","msg":"agent_call","tenant":"dev","player":"p1","tool":"build_structure","tier":"medium","outcome":"ok","code":"","args_sha256":"ce5a5142..."}
 ```
 
 Your output has more lines (one per attempt in steps 3 to 5) and your own times. `--no-log-prefix`
