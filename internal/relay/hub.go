@@ -309,14 +309,14 @@ func deadlineMS(ctx context.Context) int64 {
 }
 
 func (h *Hub) serveRemote(ctx context.Context, e envelope) {
+	wait := h.timeout
+	if e.DeadlineMS > 0 {
+		wait = time.Duration(e.DeadlineMS) * time.Millisecond
+	}
 	h.mu.Lock()
 	c := h.conns[e.Key]
 	full := c != nil && c.inFlight(time.Now()) >= h.maxInFlight
 	if c != nil && !full {
-		wait := h.timeout
-		if e.DeadlineMS > 0 {
-			wait = time.Duration(e.DeadlineMS) * time.Millisecond
-		}
 		c.served[e.ID] = servedCall{from: e.From, expires: time.Now().Add(wait + servedSlack)}
 	}
 	h.mu.Unlock()
@@ -329,12 +329,18 @@ func (h *Hub) serveRemote(ctx context.Context, e envelope) {
 		h.reply(ctx, e.From, envelope{Kind: kindResult, ID: e.ID, Result: busy()})
 		return
 	}
-	if err := h.send(ctx, c, callFrame{Type: typeCall, ID: e.ID, Tool: e.Tool, Player: e.Player, Idem: e.Idem, DeadlineMS: e.DeadlineMS, Args: e.Args}); err != nil {
-		h.mu.Lock()
-		delete(c.served, e.ID)
-		h.mu.Unlock()
-		h.reply(ctx, e.From, envelope{Kind: kindResult, ID: e.ID, Error: "send failed"})
-	}
+	// The next message of the inbox does not wait for this client, which may be slow to read. The place taken
+	// above outlives the send, so a socket never has more than maxInFlight of these.
+	go func() {
+		sctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		if err := h.send(sctx, c, callFrame{Type: typeCall, ID: e.ID, Tool: e.Tool, Player: e.Player, Idem: e.Idem, DeadlineMS: e.DeadlineMS, Args: e.Args}); err != nil {
+			h.mu.Lock()
+			delete(c.served, e.ID)
+			h.mu.Unlock()
+			h.reply(ctx, e.From, envelope{Kind: kindResult, ID: e.ID, Error: "send failed"})
+		}
+	}()
 }
 
 func offline() *core.Result {
