@@ -1,6 +1,6 @@
 # Tutorial 15: Change tools in the portal
 
-Verified against GameWarden v0.6.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes. The script
+Verified against GameWarden v0.7.0 (see the [changelog](../../CHANGELOG.md)). About 20 minutes. The script
 [`15-change-tools-in-the-portal.sh`](15-change-tools-in-the-portal.sh) does the same steps, and CI runs it.
 
 Limits need tuning, and you do not want a deployment for each one. In this tutorial Lee prepares a change,
