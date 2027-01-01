@@ -21,6 +21,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Fixed
 
+- An agent that cancelled a call just while the gateway sent it to the player's game closed the relay socket of that
+  game, and cut off other calls on it. The gateway now finishes sending what it has begun.
 - The portal no longer says that a tool is on, or that nothing is stopped, when the gateway does not answer any more. It
   says that this is unknown.
 - A gateway that stops gives running calls 25 seconds, not 10, to finish and to be recorded. With slow stores

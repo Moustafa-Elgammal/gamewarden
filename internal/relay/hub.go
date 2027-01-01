@@ -355,7 +355,17 @@ func (h *Hub) send(ctx context.Context, c *conn, f callFrame) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// A write that is cancelled half way closes the socket, and with it every other call of this player. So a
+	// frame that was begun is finished although the caller left. Only a client that does not read for too long
+	// loses its socket.
+	until := time.Now().Add(10 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(until) {
+		until = d
+	}
+	ctx, cancel := context.WithDeadline(context.WithoutCancel(ctx), until)
 	defer cancel()
 	return c.ws.Write(ctx, websocket.MessageText, b)
 }
