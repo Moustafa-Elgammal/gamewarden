@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, type Game, type Status } from './api';
-import { Check, Dialog, Field, link, Problem, useLoad } from './ui';
+import { Icon } from './icons';
+import { Badge, Check, Dialog, Empty, Field, link, Loading, notify, Problem, useLoad, type Tone } from './ui';
 
-const states: Record<Status['state'], [string, string]> = {
-  ok: ['good', 'Connected'],
+const states: Record<Status['state'], [Tone, string]> = {
+  ok: ['ok', 'Connected'],
   unreachable: ['bad', 'Gateway does not answer. Check its address and network.'],
   key_refused: ['bad', 'Gateway refuses the admin key. Enter the current key.'],
   unexpected: ['bad', 'The address answers, but not like a gateway with manifest uploads on.'],
@@ -20,7 +21,8 @@ export function Connection({ id }: { id: string }) {
   if (typeof status === 'string') return <Problem text={status} />;
   const [tone, text] = states[status.state];
   const v = status.manifest_version;
-  return <p className={'status ' + tone}>{text}{v && <span>, tools version {v.id} with {v.tools} {v.tools === 1 ? 'tool' : 'tools'}</span>}</p>;
+  if (tone === 'bad') return <p className="problem">{text}</p>;
+  return <p className="status"><Badge tone={tone} icon="link">{text}</Badge>{v && <span>Tools version {v.id}, {v.tools} {v.tools === 1 ? 'tool' : 'tools'}</span>}</p>;
 }
 
 function GameForm({ game, close, saved }: { game?: Game; close: () => void; saved: () => void }) {
@@ -35,6 +37,7 @@ function GameForm({ game, close, saved }: { game?: Game; close: () => void; save
     const body = { id, name, url, key_id: keyId, admin_key: key, approval };
     await (game ? api('PUT', `/games/${game.id}`, body) : api('POST', '/games', body));
     saved();
+    notify(game ? 'Saved.' : 'The game is added.');
   };
   return (
     <Dialog title={game ? `Edit ${game.name}` : 'Add a game'} submit={game ? 'Save' : 'Add game'} close={close} run={run}>
@@ -60,16 +63,20 @@ export function Games({ manage }: { manage: boolean }) {
     <>
       <header className="title">
         <h1>Games</h1>
-        {manage && <button onClick={() => setEdit('new')}>Add game</button>}
+        {manage && <button onClick={() => setEdit('new')}><Icon name="plus" />Add game</button>}
       </header>
       <Problem text={error} />
-      {data?.games.length === 0 && <p className="empty">{manage ? 'No games yet. Add the first one with its gateway address and admin key.' : 'You have no games yet. Ask an admin for access.'}</p>}
+      {data?.games.length === 0 && <Empty icon="games">{manage ? 'No games yet. Add the first one with its gateway address and admin key.' : 'You have no games yet. Ask an admin for access.'}</Empty>}
+      {!data && !error && <Loading rows={2} />}
       <ul className="cards">
         {data?.games.map((g) => (
           <li key={g.id}>
-            <h2><a href={link(g.id)}>{g.name}</a></h2>
-            <p className="muted">{g.id}{g.url && <>, {g.url}</>}</p>
+            <div className="game">
+              <span className="sign" aria-hidden="true">{g.name.slice(0, 1).toUpperCase()}</span>
+              <div><h2><a href={link(g.id)}>{g.name}</a></h2><p className="muted">{g.url ?? g.id}</p></div>
+            </div>
             <Connection key={round} id={g.id} />
+            {g.approval && <p className="status">A second person publishes changes</p>}
             {manage && (
               <div className="actions">
                 <button className="quiet" onClick={() => setEdit(g)} aria-label={`Edit ${g.name}`}>Edit</button>

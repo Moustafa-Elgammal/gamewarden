@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, type Entry } from './api';
-import { Problem, shortId, useLoad } from './ui';
+import { Badge, Loading, Problem, shortId, useLoad, when, type Tone } from './ui';
 
 const actions: Record<string, string> = {
   'staff.reset_link': 'Made a reset link', 'staff.reset': 'Reset password and app', 'password.change': 'Changed the password',
@@ -11,6 +11,7 @@ const actions: Record<string, string> = {
   'tool.stop': 'Stopped', 'tool.start': 'Started again', 'draft.create': 'Made a draft', 'draft.update': 'Edited a draft', 'draft.discard': 'Discarded a draft',
   'tools.publish': 'Published tools', 'tools.rollback': 'Rolled back', 'agent.revoke': 'Cut off an agent', 'activity.export': 'Exported activity',
 };
+const tones: Record<string, Tone> = { 'tool.stop': 'bad', 'tool.start': 'ok', 'tools.publish': 'info', 'tools.rollback': 'info', 'agent.revoke': 'bad' };
 const pageSize = 100;
 
 export function Log() {
@@ -33,13 +34,14 @@ export function Log() {
     <>
       <header className="title"><h1>Staff log</h1></header>
       <Problem text={error} />
+      {!data && !error && <Loading rows={6} />}
       {data && (
         <div className="scroll" tabIndex={0} role="region" aria-label="Staff actions">
           <table>
             <thead><tr><th scope="col">Time</th><th scope="col">Person</th><th scope="col">Action</th><th scope="col">Game</th><th scope="col">Details</th></tr></thead>
             <tbody>
               {all.map((e) => (
-                <tr key={e.id}><td className="nowrap">{new Date(e.time).toLocaleString()}</td><td>{e.login} <small>{shortId(e.staff_id)}</small></td><td>{actions[e.action] ?? e.action}</td><td>{e.game}</td><td className="detail">{e.detail}</td></tr>
+                <tr key={e.id}><td className="time">{when(e.time, true)}</td><td>{e.login} <small>{shortId(e.staff_id)}</small></td><td>{tones[e.action] ? <Badge tone={tones[e.action]}>{actions[e.action]}</Badge> : actions[e.action] ?? e.action}</td><td>{e.game}</td><td className="detail">{e.detail}</td></tr>
               ))}
             </tbody>
           </table>

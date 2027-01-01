@@ -3,24 +3,28 @@ import { api, type Change, type Game, type Live, type Manifest, type Tool, type 
 import { Boundary } from './Boundary';
 import { Preview } from './Preview';
 import { ToolForm } from './ToolForm';
-import { compare, exact, limits, mistakes, tiers } from './tool';
-import { Dialog, Field, link, Problem, Table, useLoad, when } from './ui';
+import { Icon } from './icons';
+import { compare, exact, mistakes } from './tool';
+import { ToolInfo } from './ToolInfo';
+import { Badge, Dialog, Empty, Field, link, Loading, notify, Problem, Table, useLoad, when, whenIn, type Tone } from './ui';
 
 const states = { draft: 'Draft', published: 'Published', discarded: 'Discarded' };
+const tones: Record<Change['state'], Tone> = { draft: 'info', published: 'ok', discarded: 'plain' };
+const kinds: Record<string, Tone> = { New: 'ok', Removed: 'bad', Changed: 'info' };
 const body = (c: { title: string; base: number; rev?: number }, m: Manifest) => ({ title: c.title, base: c.base, rev: c.rev ?? 0, document: JSON.stringify(m) });
 
 function Differences({ before, after, none }: { before: Manifest; after: Manifest; none: string }) {
   const all = compare(before, after);
-  if (!all.length) return <p className="empty">{none}</p>;
+  if (!all.length) return <Empty icon="check">{none}</Empty>;
   return all.map((d) => (
     <div key={d.tool} className="diff">
-      <h3>{d.tool} <span className={d.kind === 'Removed' ? 'tag' : 'muted'}>{d.kind}</span></h3>
+      <h3>{d.tool} <Badge tone={kinds[d.kind]}>{d.kind}</Badge></h3>
       {d.lines.length > 0 && (
         <dl>
           {d.lines.map((l) => (
             <div key={l.name} style={{ display: 'contents' }}>
               <dt>{l.name}</dt>
-              <dd>{l.before !== undefined && <del aria-label={`before: ${l.before}`}>{l.before}</del>}{l.before !== undefined && <br />}
+              <dd>{l.before !== undefined && <del aria-label={`before: ${l.before}`}>{l.before}</del>}{l.before !== undefined && <Icon name="arrow" />}
                 <ins aria-label={`after: ${l.after ?? 'not set'}`}>{l.after ?? 'Not set'}</ins></dd>
             </div>
           ))}
@@ -47,22 +51,24 @@ export function Changes({ game }: { game: Game }) {
       <section>
         <div className="title">
           <h2>Drafts</h2>
-          {can('tool.draft') && <div className="row"><button onClick={() => setOpen('new')}>New draft</button><button className="quiet" onClick={() => setOpen('file')}>Upload a file</button></div>}
+          {can('tool.draft') && <div className="row"><button onClick={() => setOpen('new')}><Icon name="plus" />New draft</button><button className="quiet" onClick={() => setOpen('file')}><Icon name="upload" />Upload a file</button></div>}
         </div>
         <Problem text={changes.error} />
-        {changes.data && !drafts.length && <p className="empty">No drafts. A draft changes nothing in the game until somebody publishes it.</p>}
+        {!changes.data && !changes.error && <Loading rows={1} />}
+        {changes.data && !drafts.length && <Empty icon="changes">No drafts. A draft changes nothing in the game until somebody publishes it.</Empty>}
         {drafts.length > 0 && <ChangeTable label="Drafts" id={id} rows={drafts} />}
-        {old.length > 0 && <button className="quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Hide' : 'Show'} published and discarded drafts</button>}
+        {old.length > 0 && <p><button className="quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Hide' : 'Show'} published and discarded drafts</button></p>}
         {all && old.length > 0 && <ChangeTable label="Published and discarded drafts" id={id} rows={old} />}
       </section>
       <section>
         <h2>Versions</h2>
         <Problem text={versions.error} />
+        {!versions.data && !versions.error && <Loading />}
         {list.length > 0 && (
           <Table label="Versions" wide={['By', 'Tools']} head={['Version', 'Published', 'By', 'Tools', ...(can('tool.publish') ? ['Change'] : [])]}>
             {list.map((v) => (
               <tr key={v.id}>
-                <th scope="row" className="nowrap"><a href={link(id, 'version', { id: String(v.id) })}>Version {v.id}</a>{v.active && <strong className="live"> Live</strong>}</th>
+                <th scope="row" className="nowrap"><a href={link(id, 'version', { id: String(v.id) })}>Version {v.id}</a>{v.active && <> <Badge tone="ok" icon="check">Live</Badge></>}</th>
                 <td>{when(v.created_at)}</td><td className="wide">{v.actor}</td><td className="wide">{v.tools}</td>
                 {can('tool.publish') && <td>{!v.active && <button className="quiet" aria-label={`Roll back to version ${v.id}`} onClick={() => setBack(v)}>Roll back</button>}</td>}
               </tr>
@@ -78,12 +84,12 @@ export function Changes({ game }: { game: Game }) {
 
 function ChangeTable({ label, id, rows }: { label: string; id: string; rows: Change[] }) {
   return (
-    <Table label={label} head={['Title', 'State', 'By', 'Last change']}>
+    <Table label={label} head={['Title', 'State', 'By', 'Last change']} wide={['By', 'Last change']}>
       {rows.map((c) => (
         <tr key={c.id}>
           <th scope="row"><a href={link(id, 'draft', { id: c.id })}>{c.title}</a></th>
-          <td>{states[c.state]}{c.version ? ` as version ${c.version}` : ''}</td><td>{c.author}</td>
-          <td className="nowrap">{when(c.updated_at)}{c.updated_by !== c.author && <><br /><small>{c.updated_by}</small></>}</td>
+          <td><Badge tone={tones[c.state]}>{states[c.state]}{c.version ? ` as version ${c.version}` : ''}</Badge></td><td className="wide">{c.author}</td>
+          <td className="wide">{when(c.updated_at)}{c.updated_by !== c.author && <><br /><small>{c.updated_by}</small></>}</td>
         </tr>
       ))}
     </Table>
@@ -93,7 +99,7 @@ function ChangeTable({ label, id, rows }: { label: string; id: string; rows: Cha
 function RollBack({ id, version, close, done }: { id: string; version: number; close: () => void; done: () => void }) {
   return (
     <Dialog title={`Roll back to version ${version}?`} submit="Roll back" danger close={close}
-      run={async () => { await api('POST', `/games/${id}/versions/${version}/activate`); done(); }}>
+      run={async () => { await api('POST', `/games/${id}/versions/${version}/activate`); done(); notify(`Version ${version} is live again.`); }}>
       <p>Agents get the tools of version {version} within seconds. The version that is live now stays in the list, so you can go back to it. Stopped tools stay stopped.</p>
     </Dialog>
   );
@@ -143,7 +149,7 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
   const [remove, setRemove] = useState<Tool>();
   const [ask, setAsk] = useState<'publish' | 'discard'>();
   const [problem, setProblem] = useState('');
-  if (!data) return <Problem text={error} />;
+  if (!data) return error ? <Problem text={error} /> : <Loading />;
   const { change, other } = data;
   const manifest = change.manifest!;
   const open = change.state === 'draft';
@@ -163,8 +169,9 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
 
   return (
     <>
+      <a className="back" href={link(game.id, 'changes')}><Icon name="arrow" />All drafts and versions</a>
       <header className="title">
-        <div><h2>{change.title}</h2><p className="muted">{states[change.state]}{change.version ? ` as version ${change.version}` : ''}, made by {change.author}, last changed by {change.updated_by}, {when(change.updated_at)}</p></div>
+        <div><div className="row"><h2 className="page">{change.title}</h2><Badge tone={tones[change.state]}>{states[change.state]}{change.version ? ` as version ${change.version}` : ''}</Badge></div><p className="muted">Made by {change.author}. Last change {whenIn(change.updated_at)}{change.updated_by !== change.author && ` by ${change.updated_by}`}</p></div>
         {open && (
           <div className="row">
             {canEdit && <button className="quiet" onClick={() => setAsk('discard')}>Discard</button>}
@@ -198,14 +205,12 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
       )}
       {open && (
         <section>
-          <div className="title"><h2>Tools in this draft</h2>{canEdit && safe && <button className="quiet" onClick={() => setEdit('new')}>Add tool</button>}</div>
+          <div className="title"><h2>Tools in this draft</h2>{canEdit && safe && <button className="quiet" onClick={() => setEdit('new')}><Icon name="plus" />Add tool</button>}</div>
           {!safe && <p className="notice">A tool has a number too large to edit here. Upload a file instead.</p>}
-          <Table label="Tools in this draft" head={['Tool', 'Risk', 'Limits', ...(canEdit && safe ? ['Change'] : [])]}>
+          <Table label="Tools in this draft" head={['Tool', ...(canEdit && safe ? ['Change'] : [])]}>
             {manifest.tools.map((t) => (
               <tr key={t.name}>
-                <th scope="row">{t.name}<br /><small>{t.description}</small></th>
-                <td>{tiers[t.tier] ?? t.tier}</td>
-                <td>{limits(t).map((l) => <div key={l}>{l}</div>)}</td>
+                <th scope="row"><ToolInfo t={t}>{t.name}</ToolInfo></th>
                 {canEdit && safe && (
                   <td><div className="row">
                     <button className="quiet" aria-label={`Edit ${t.name}`} onClick={() => setEdit(t)}>Edit</button>
@@ -228,13 +233,13 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
       )}
       {ask === 'publish' && (
         <Dialog title="Publish these tools?" submit="Publish" close={() => setAsk(undefined)}
-          run={async () => { await api('POST', at + '/publish', { rev: change.rev }); location.hash = link(game.id, 'changes'); }}>
+          run={async () => { await api('POST', at + '/publish', { rev: change.rev }); location.hash = link(game.id, 'changes'); notify('Published. Agents get the new tools within seconds.'); }}>
           <p>These differences go live for all players of {game.name} within seconds. You can roll back to version {other.version.id} at any time.</p>
           <ul>{compare(other.manifest, manifest).map((d) => <li key={d.tool}>{d.tool}: {d.kind.toLowerCase()}</li>)}</ul>
         </Dialog>
       )}
       {ask === 'discard' && (
-        <Dialog title="Discard this draft?" submit="Discard" danger close={() => setAsk(undefined)} run={async () => { await api('DELETE', at); location.hash = link(game.id, 'changes'); }}>
+        <Dialog title="Discard this draft?" submit="Discard" danger close={() => setAsk(undefined)} run={async () => { await api('DELETE', at); location.hash = link(game.id, 'changes'); notify('The draft is discarded.'); }}>
           <p>Nobody can edit or publish it any more. The live tools do not change.</p>
         </Dialog>
       )}
@@ -250,22 +255,23 @@ export function VersionPage({ game, id }: { game: Game; id: string }) {
     return { mine, live };
   });
   const [back, setBack] = useState(false);
-  if (!data) return <Problem text={error} />;
+  if (!data) return error ? <Problem text={error} /> : <Loading />;
   const { mine, live } = data;
   const active = mine.version.id === live.version.id;
   return (
     <>
+      <a className="back" href={link(game.id, 'changes')}><Icon name="arrow" />All drafts and versions</a>
       <header className="title">
-        <div><h2>Version {mine.version.id}{active && <strong className="live"> Live</strong>}</h2><p className="muted">Published by {mine.version.actor}, {when(mine.version.created_at)}</p></div>
+        <div><h2 className="page">Version {mine.version.id}{active && <> <Badge tone="ok" icon="check">Live</Badge></>}</h2><p className="muted">Published by {mine.version.actor}, {whenIn(mine.version.created_at)}</p></div>
         <div className="row">
-          <a className="button quiet" href={`/api/games/${game.id}/versions/${mine.version.id}/file`} download>Download</a>
+          <a className="button quiet" href={`/api/games/${game.id}/versions/${mine.version.id}/file`} download><Icon name="download" />Download</a>
           {!active && game.permissions.includes('tool.publish') && <button onClick={() => setBack(true)}>Roll back to this version</button>}
         </div>
       </header>
       <Problem text={error} />
       {active ? (
-        <Table label="Tools" head={['Tool', 'Risk', 'Limits']}>
-          {mine.manifest.tools.map((t) => <tr key={t.name}><th scope="row">{t.name}<br /><small>{t.description}</small></th><td>{tiers[t.tier] ?? t.tier}</td><td>{limits(t).map((l) => <div key={l}>{l}</div>)}</td></tr>)}
+        <Table label="Tools" head={['Tool']}>
+          {mine.manifest.tools.map((t) => <tr key={t.name}><th scope="row"><ToolInfo t={t}>{t.name}</ToolInfo></th></tr>)}
         </Table>
       ) : (
         <section>

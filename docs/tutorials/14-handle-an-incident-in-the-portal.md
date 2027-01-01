@@ -93,8 +93,8 @@ Stop the player's tools for that.
 
 ## 5. Stop everything
 
-When you do not know yet what is wrong, click **Stop every tool** on the **Tools** page. Agents then cannot
-do anything in this game, not even look. Players who play by hand notice nothing.
+When you do not know yet what is wrong, click **Stop every tool**, at the top of every page of the game. Agents
+then cannot do anything in this game, not even look. Players who play by hand notice nothing.
 
 ## 6. Start again
 

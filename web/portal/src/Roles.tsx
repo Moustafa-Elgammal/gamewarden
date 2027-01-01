@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type Permission, type Role } from './api';
-import { Check, Dialog, Field, Table } from './ui';
+import { Icon } from './icons';
+import { Badge, Check, Dialog, Field, notify, Table } from './ui';
 
 const names: [Permission, string][] = [
   ['game.view', 'See the game'],
@@ -29,6 +30,7 @@ function Edit({ role, close, saved }: { role?: Role; close: () => void; saved: (
       run={async () => {
         await api(role ? 'PUT' : 'POST', role ? `/roles/${role.id}` : '/roles', { name, permissions: [...has] });
         saved();
+        notify('The role is saved.');
       }}>
       <Field label="Name" value={name} set={setName} required />
       <fieldset>
@@ -54,14 +56,14 @@ export function Roles({ roles, reload }: { roles: Role[]; reload: () => void }) 
     <section>
       <header className="title">
         <h2>Roles</h2>
-        <button className="quiet" onClick={() => setEdit('new')}>New role</button>
+        <button className="quiet" onClick={() => setEdit('new')}><Icon name="plus" />New role</button>
       </header>
       <Table label="Roles" head={['Role', 'Allows', 'Change']} wide={['Allows']}>
         {roles.map((r) => (
           <tr key={r.id}>
             <th scope="row">{r.name}</th>
             <td className="wide">{names.filter(([p]) => r.permissions.includes(p)).map(([, n]) => n).join(', ')}</td>
-            <td>{r.ready_made ? <span className="muted">Ready-made</span> : (
+            <td>{r.ready_made ? <Badge>Ready-made</Badge> : (
               <div className="row">
                 <button className="quiet" aria-label={`Edit role ${r.name}`} onClick={() => setEdit(r)}>Edit</button>
                 <button className="quiet" aria-label={`Delete role ${r.name}`} onClick={() => setRemove(r)}>Delete</button>

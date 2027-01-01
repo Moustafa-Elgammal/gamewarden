@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Access, type Game, type Role } from './api';
-import { Dialog, Problem, Table, useLoad, when } from './ui';
+import { Badge, Dialog, Loading, Problem, Table, useLoad, when, whenIn } from './ui';
 
 interface Invite { id: string; access: Access; by: string; expires: string; works: boolean }
 interface Reset { staff: string; login: string; by: string; expires: string; works: boolean }
@@ -30,7 +30,7 @@ export function Links({ games, roles, seen }: { games: Game[]; roles: Role[]; se
     if (done) title.current?.focus(); // the button that had the focus is gone
   }, [done]);
   const rows: Row[] = [
-    ...(data?.invites ?? []).map((i) => ({ ...i, key: i.id, path: `/invites/${i.id}`, what: 'Invite', name: `invite made by ${i.by}, until ${when(i.expires)}` })),
+    ...(data?.invites ?? []).map((i) => ({ ...i, key: i.id, path: `/invites/${i.id}`, what: 'Invite', name: `invite made by ${i.by}, until ${whenIn(i.expires)}` })),
     ...(data?.resets ?? []).map((r) => ({ ...r, key: r.staff, path: `/staff/${r.staff}/reset`, what: `Reset for ${r.login}`, name: `reset link for ${r.login}` })),
   ].sort((a, b) => a.expires.localeCompare(b.expires));
   return (
@@ -40,13 +40,14 @@ export function Links({ games, roles, seen }: { games: Game[]; roles: Role[]; se
       </header>
       <Problem text={error} />
       <p role="status">{done}</p>
+      {!data && !error && <Loading rows={1} />}
       {data && !rows.length && <p className="muted">No invite or reset link is waiting to be used.</p>}
       {rows.length > 0 && (
         <Table label="Open links" head={['Link', 'Gives', 'Works until', 'Change']} wide={['Gives']}>
           {rows.map((r) => (
             <tr key={r.key}>
               <th scope="row">
-                {r.what}{!r.works && <span className="tag">Does not work</span>}
+                {r.what}{!r.works && <> <Badge tone="bad">Does not work</Badge></>}
                 <div><small>Made by {r.by}</small></div>
                 {!r.works && <div><small>Whoever made it may not give this any more.</small></div>}
               </th>

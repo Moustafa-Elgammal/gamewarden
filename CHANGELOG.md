@@ -7,6 +7,13 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+### Changed
+
+- The studio portal has a new design. **Stop every tool** and what is stopped are on every page of a game, calls
+  are shown as bars that can be compared, a refused call looks different from a failed one, and the activity
+  page says in words why a call was refused. The portal confirms what worked. On a phone, the
+  button that stops a tool stays in view.
+
 ### Added
 
 - [Tutorial 18](docs/tutorials/18-run-the-studio-portal-on-kubernetes.md): run the studio portal on Kubernetes with its Helm

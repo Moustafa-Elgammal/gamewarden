@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { api, ApiError, type Active, type Agent } from './api';
 import { StopDialog } from './Stop';
-import { count, Dialog, link, Problem, Select, Table, useLoad, when } from './ui';
+import { Icon } from './icons';
+import { Badge, Calls, Dialog, Empty, link, Loading, most, notify, Problem, Select, Table, useLoad, when } from './ui';
 
-export function Players({ id, canRevoke, canStop }: { id: string; canRevoke: boolean; canStop: boolean }) {
+export function Players({ id, canRevoke, canStop, stopped }: { id: string; canRevoke: boolean; canStop: boolean; stopped: () => Promise<void> }) {
   const [minutes, setMinutes] = useState('15');
   return (
     <>
@@ -12,7 +13,7 @@ export function Players({ id, canRevoke, canStop }: { id: string; canRevoke: boo
         <div className="filters">
           <Select label="Used a tool in the last" value={minutes} set={setMinutes} options={[['5', '5 minutes'], ['15', '15 minutes'], ['60', 'Hour']]} />
         </div>
-        <Recent key={minutes} id={id} minutes={minutes} canStop={canStop} />
+        <Recent key={minutes} id={id} minutes={minutes} canStop={canStop} stopped={stopped} />
       </section>
       <section>
         <h2>Connected game clients</h2>
@@ -26,28 +27,29 @@ export function Players({ id, canRevoke, canStop }: { id: string; canRevoke: boo
   );
 }
 
-function Recent({ id, minutes, canStop }: { id: string; minutes: string; canStop: boolean }) {
+function Recent({ id, minutes, canStop, stopped }: { id: string; minutes: string; canStop: boolean; stopped: () => Promise<void> }) {
   const [stop, setStop] = useState<string>();
   const { data, error } = useLoad(() => api<{ players: Active[]; more: boolean }>('GET', `/games/${id}/read/players?limit=200&minutes=${minutes}`), 30);
   return (
     <>
       <Problem text={error} />
-      {data?.players.length === 0 && <p className="empty">Nobody’s agent used a tool in this time.</p>}
+      {!data && !error && <Loading />}
+      {data?.players.length === 0 && <Empty icon="players">Nobody’s agent used a tool in this time.</Empty>}
       {!!data?.players.length && (
-        <Table label="Active players" head={['Player', 'Last call', 'Tools', 'Successful', 'Refused', 'Failed', ...(canStop ? ['Change'] : [])]}>
+        <Table label="Active players" head={['Player', 'Last call', 'Tools', 'Calls', ...(canStop ? ['Change'] : [])]} wide={['Last call', 'Tools']}>
           {data.players.map((p) => (
             <tr key={p.player}>
               <th scope="row"><a href={link(id, 'activity', { player: p.player })}>{p.player}</a></th>
-              <td className="nowrap">{when(p.last_seen)}</td>
-              <td>{p.tools.join(', ')}</td>
-              <td className="num">{count(p.ok)}</td><td className="num">{count(p.denied)}</td><td className="num">{count(p.error)}</td>
-              {canStop && <td><button className="quiet" aria-label={`Stop tools for ${p.player}`} onClick={() => setStop(p.player)}>Stop</button></td>}
+              <td className="nowrap wide">{when(p.last_seen)}</td>
+              <td className="wide">{p.tools.join(', ')}</td>
+              <td><Calls {...p} of={most(data.players)} /></td>
+              {canStop && <td><button className="danger quiet" aria-label={`Stop tools for ${p.player}`} onClick={() => setStop(p.player)}>Stop</button></td>}
             </tr>
           ))}
         </Table>
       )}
       {data?.more && <p className="muted">These are the 200 most recent. There are more.</p>}
-      {stop && <StopDialog id={id} player={stop} close={() => setStop(undefined)} done={() => { location.hash = link(id); }} />}
+      {stop && <StopDialog id={id} player={stop} close={() => setStop(undefined)} done={() => { void stopped(); location.hash = link(id); }} />}
     </>
   );
 }
@@ -65,7 +67,7 @@ function Clients({ id }: { id: string }) {
   return (
     <>
       <Problem text={error} />
-      {data?.players.length === 0 && <p className="empty">No game client is connected.</p>}
+      {data?.players.length === 0 && <Empty icon="link">No game client is connected.</Empty>}
       {!!data?.players.length && <ul className="names">{data.players.map((p) => <li key={p}><a href={link(id, 'activity', { player: p })}>{p}</a></li>)}</ul>}
       {data?.more && <p className="muted">These are the first 200 by name. There are more.</p>}
     </>
@@ -84,7 +86,7 @@ function Agents({ id, canRevoke }: { id: string; canRevoke: boolean }) {
           <label htmlFor="agents-of">Agents of player</label>
           <input id="agents-of" value={typed} placeholder="Exact player id" autoComplete="off" spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
         </div>
-        <button className="quiet">Find</button>
+        <button className="quiet"><Icon name="search" />Find</button>
       </form>
       <AgentTable key={player} id={id} player={player} canRevoke={canRevoke} />
     </>
@@ -104,16 +106,16 @@ function AgentTable({ id, player, canRevoke }: { id: string; player: string; can
   return (
     <>
       <Problem text={error} />
-      {data && agents.length === 0 && <p className="empty">{player ? 'This player has no linked agent.' : 'No player has linked an agent.'}</p>}
+      {data && agents.length === 0 && <Empty icon="link">{player ? 'This player has no linked agent.' : 'No player has linked an agent.'}</Empty>}
       {agents.length > 0 && (
-        <Table label="Linked agents" head={['Player', 'Agent', 'May', 'Linked', ...(canRevoke ? ['Change'] : [])]}>
+        <Table label="Linked agents" head={['Player', 'Agent', 'May', 'Linked', ...(canRevoke ? ['Change'] : [])]} wide={['Linked']}>
           {agents.map((a) => (
             <tr key={a.id}>
               <th scope="row"><a href={link(id, 'activity', { player: a.player })}>{a.player}</a></th>
               <td>{a.client_name || 'Unknown agent'}</td>
-              <td>{a.scope === 'coach' ? 'Look only' : a.scope === 'operator' ? 'Look and act' : a.scope}</td>
-              <td className="nowrap">{when(a.created_at)}</td>
-              {canRevoke && <td><button className="quiet" aria-label={`Cut off ${a.client_name} of ${a.player}`} onClick={() => setRevoke(a)}>Cut off</button></td>}
+              <td>{a.scope === 'coach' ? <Badge>Look only</Badge> : a.scope === 'operator' ? <Badge tone="info">Look and act</Badge> : a.scope}</td>
+              <td className="nowrap wide">{when(a.created_at)}</td>
+              {canRevoke && <td><button className="danger quiet" aria-label={`Cut off ${a.client_name} of ${a.player}`} onClick={() => setRevoke(a)}>Cut off</button></td>}
             </tr>
           ))}
         </Table>
@@ -127,6 +129,7 @@ function AgentTable({ id, player, canRevoke }: { id: string; player: string; can
             setRevoke(undefined);
             setOlder([]);
             await reload();
+            notify('The agent is cut off.');
           }}>
           <p>The agent of {revoke.player} loses access with its next call. The player can link it again. To keep an agent out for good, stop the player’s tools.</p>
         </Dialog>

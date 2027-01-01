@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, ApiError, type Session } from './api';
 import { ChangePassword, Enroll, LocalSignIn, type Ways } from './Account';
@@ -6,7 +6,9 @@ import { Boundary } from './Boundary';
 import { GamePage } from './Game';
 import { Games } from './Games';
 import { Log } from './Log';
+import { Icon } from './icons';
 import { Staff } from './Staff';
+import { Toast } from './ui';
 import './style.css';
 
 const signInErrors: Record<string, string> = {
@@ -21,6 +23,7 @@ const signInErrors: Record<string, string> = {
 function SignIn({ error, ways }: { error: string; ways: Ways }) {
   return (
     <main className="signin">
+      <img className="mark" src="/icon.svg" alt="" />
       <h1>Studio portal</h1>
       <p>Manage the tools that AI agents can use in your games.</p>
       {error && <p className="problem" role="alert">{error}</p>}
@@ -32,9 +35,9 @@ function SignIn({ error, ways }: { error: string; ways: Ways }) {
 }
 
 const pages = [
-  { path: 'games', name: 'Games', needs: undefined },
-  { path: 'staff', name: 'Staff', needs: 'staff.manage' },
-  { path: 'log', name: 'Log', needs: 'log.view' },
+  { path: 'games', name: 'Games', icon: 'games', needs: undefined },
+  { path: 'staff', name: 'Staff', icon: 'staff', needs: 'staff.manage' },
+  { path: 'log', name: 'Log', icon: 'log', needs: 'log.view' },
 ] as const;
 
 function Portal({ me }: { me: Session }) {
@@ -42,6 +45,7 @@ function Portal({ me }: { me: Session }) {
   const [path, setPath] = useState(read);
   const [error, setError] = useState('');
   const [password, setPassword] = useState<'open' | 'done'>();
+  const main = useRef<HTMLElement>(null);
   useEffect(() => {
     const go = () => setPath(read());
     addEventListener('hashchange', go);
@@ -54,17 +58,20 @@ function Portal({ me }: { me: Session }) {
   useEffect(() => { if (!game) document.title = `${page.name}, Studio portal`; }, [page, game]);
   const signOut = () => api('POST', '/logout').then(() => location.assign('/'), (e: Error) => setError(e.message));
   return (
-    <>
-      <div className="bar">
-        <strong>Studio portal</strong>
+    <div className="app">
+      <button className="skip" onClick={() => main.current?.focus()}>Skip to the content</button>
+      <header className="side">
+        <div className="brand"><img src="/icon.svg" alt="" /><strong>Studio portal</strong></div>
         <nav aria-label="Main">
-          {open.map((p) => <a key={p.path} href={'#/' + p.path} aria-current={p === page ? 'page' : undefined}>{p.name}</a>)}
+          {open.map((p) => <a key={p.path} href={'#/' + p.path} aria-current={p === page ? 'page' : undefined}><Icon name={p.icon} />{p.name}</a>)}
         </nav>
-        <span className="me">{me.login}</span>
-        {me.local && <button className="quiet" onClick={() => setPassword('open')}>Password</button>}
-        <button className="quiet" onClick={() => void signOut()}>Sign out</button>
-      </div>
-      <main>
+        <div className="account">
+          <span className="me">{me.login}</span>
+          {me.local && <button className="quiet" onClick={() => setPassword('open')}>Password</button>}
+          <button className="quiet" onClick={() => void signOut()}>Sign out</button>
+        </div>
+      </header>
+      <main ref={main} tabIndex={-1}>
         {error && <p className="problem" role="alert">{error}</p>}
         {password === 'done' && <p className="notice" role="status">Your password is changed.</p>}
         {password === 'open' && <ChangePassword close={() => setPassword(undefined)} saved={() => setPassword('done')} />}
@@ -75,7 +82,8 @@ function Portal({ me }: { me: Session }) {
           {page.path === 'log' && <Log />}
         </Boundary>
       </main>
-    </>
+      <Toast />
+    </div>
   );
 }
 

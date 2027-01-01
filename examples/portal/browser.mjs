@@ -282,7 +282,7 @@ try {
   strange = false;
 
   await sell.getByRole('link').click();
-  await lee.page.getByRole('row').filter({ hasText: 'invalid_arguments' }).waitFor();
+  await lee.page.getByRole('row').filter({ hasText: 'invalid_arguments' }).getByText('The agent sent a value that is not allowed').waitFor();
   await lee.page.getByLabel('Result').selectOption('ok');
   await button(lee.page, 'Show').click();
   await lee.page.getByText('invalid_arguments').waitFor({ state: 'detached' });
@@ -308,8 +308,15 @@ try {
   await lee.page.getByLabel('Reason').fill('price bug');
   await lee.check('stop');
   await button(lee.page, 'Stop now').click();
+  await lee.page.getByRole('status').getByText('Stopped. Agents are refused').waitFor();
   await button(lee.page, 'Start again: sell_resource').waitFor();
-  await lee.page.getByRole('link', { name: 'Overview', exact: true }).click();
+  // Every page of the game says that something is stopped, and has the button that stops everything.
+  for (const name of ['Changes', 'Activity', 'Players']) {
+    await lee.page.getByRole('link', { name, exact: true }).click();
+    await lee.page.getByText('Something is stopped in this game.').waitFor();
+    await button(lee.page, 'Stop every tool').waitFor();
+  }
+  await lee.page.getByRole('link', { name: 'See what is stopped' }).click();
   await lee.page.getByText('sell_resource is stopped for everybody').waitFor();
   await lee.check('overview-stopped');
   await button(lee.page, 'Start again: sell_resource').click();
