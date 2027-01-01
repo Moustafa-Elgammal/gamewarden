@@ -22,7 +22,8 @@ func TestDecisionsAreRecorded(t *testing.T) {
 		{"approve", alice, true, "", "player.approve.sell"},
 		{"deny", alice, false, "", "player.deny.sell"},
 		{"somebody else's", bob, true, "", ""},
-		{"no such confirmation", alice, true, "nope", ""},
+		{"no such confirmation", alice, true, "00000000000000000000000000000000", ""},
+		{"not an id", alice, true, "nope", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -105,5 +106,18 @@ func TestADecisionWhoseAnswerIsLost(t *testing.T) {
 				t.Errorf("%d tries", tc.store.tries)
 			}
 		})
+	}
+}
+
+// An id that no store ever gave out does not reach the store: a database may refuse its text, which is not unclear.
+func TestOnlyIDsReachTheStore(t *testing.T) {
+	for _, id := range []string{"", "nope", "\x00", "\xff", "0123456789abcdef0123456789abcdeg", "0123456789abcdef0123456789abcdef00"} {
+		log, store := &audit.Memory{}, &flaky{Store: confirm.NewMemory(nil), lose: 9}
+		if _, err := confirm.Audited(store, log).Approve(context.Background(), pr("alice"), id, ""); !errors.Is(err, confirm.ErrNotFound) {
+			t.Errorf("%q: err = %v", id, err)
+		}
+		if store.tries != 0 || len(log.Events()) != 0 {
+			t.Errorf("%q: %d tries, %d events", id, store.tries, len(log.Events()))
+		}
 	}
 }

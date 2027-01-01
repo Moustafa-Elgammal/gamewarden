@@ -2,6 +2,7 @@ package confirm
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -38,6 +39,9 @@ func (s audited) Deny(ctx context.Context, p core.Principal, id, trace string) (
 
 func (s audited) decide(ctx context.Context, p core.Principal, id, trace, name string,
 	move func(context.Context, core.Principal, string, string) (Confirmation, error)) (Confirmation, error) {
+	if !isID(id) { // also text that a database refuses, which would look like an unclear answer
+		return Confirmation{}, ErrNotFound
+	}
 	try := func() (Confirmation, error) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), decisionTimeout)
 		defer cancel()
@@ -63,6 +67,12 @@ func (s audited) decide(ctx context.Context, p core.Principal, id, trace, name s
 		audit.RecordDetached(ctx, s.audit, e)
 	}
 	return c, err
+}
+
+// isID tells whether id has the form of NewID.
+func isID(id string) bool {
+	b, err := hex.DecodeString(id)
+	return err == nil && len(b) == 16
 }
 
 // unclear tells an error that may hide a change from an answer of the store.

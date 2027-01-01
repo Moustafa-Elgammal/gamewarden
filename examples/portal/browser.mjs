@@ -277,6 +277,24 @@ try {
   await lee.page.getByRole('link', { name: 'Overview', exact: true }).click();
   await lee.page.getByRole('alert').filter({ hasText: 'This part cannot be shown' }).waitFor();
   await lee.page.unrouteAll();
+
+  // When the gateway goes away, nothing says that all is well, also where the last answer said so.
+  await lee.page.clock.install();
+  await lee.page.reload();
+  await lee.page.getByText('Nothing is stopped.').waitFor();
+  await lee.page.route('**/read/switches', (r) => r.fulfill({ status: 502, json: { error: 'gateway_unreachable' } }));
+  await lee.page.clock.fastForward(31000);
+  await lee.page.getByText('Nothing is stopped.').waitFor({ state: 'detached' });
+  await lee.page.getByRole('link', { name: 'Tools', exact: true }).click();
+  await sell.getByText('Unknown', { exact: true }).waitFor();
+  // A game client chooses its own codes. Every one is only text.
+  const events = ['__proto__', 'constructor', 'out_of_stock'].map((code, i) => ({ id: i + 1, time: new Date().toISOString(), player: 'alice', tool: 'sell_resource', tier: 'medium', outcome: 'denied', code }));
+  await lee.page.route('**/read/activity*', (r) => r.fulfill({ json: { events } }));
+  await lee.page.getByRole('link', { name: 'Activity', exact: true }).click();
+  for (const { code } of events) await lee.page.getByRole('cell').getByText(code, { exact: true }).waitFor();
+  await lee.page.getByRole('alert').filter({ hasText: 'Nobody can tell right now what is stopped' }).waitFor();
+  await lee.page.unrouteAll();
+  await lee.page.reload();
   await lee.page.getByRole('link', { name: 'Tools', exact: true }).click(); // the way out is still there
   await sell.getByText('300 quantity a day').waitFor();
   strange = false;

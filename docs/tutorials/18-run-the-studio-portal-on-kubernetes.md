@@ -254,7 +254,9 @@ That deletes the cluster and everything in it.
 - Use the published images: leave out `image` in both values files.
 - Use your ingress controller, a real certificate, and a name that only your private network resolves.
 - Limit the requests per client address for `/api/local/` and `/login` at the ingress.
-- Use a managed Postgres, with a backup of the portal's database.
+- Use a managed Postgres, with a backup of the portal's database, and `sslmode=require` in `postgres-url`.
+- Leave out `allowHTTPGateways` and give the gateways https addresses, unless your cluster encrypts its traffic. Over
+  http somebody on the way could read or change what the portal shows.
 - Create the Secrets with sealed-secrets or external-secrets, not with `--from-literal`.
 - Give the portal an admin key of its own, as in [tutorial 17](17-connect-the-portal-to-your-studio.md), and let your
   monitoring [read its metrics](../RUNBOOK.md#watch-the-portal).

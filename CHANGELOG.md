@@ -21,6 +21,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Fixed
 
+- The portal no longer says that a tool is on, or that nothing is stopped, when the gateway does not answer any more. It
+  says that this is unknown.
 - A gateway that stops gives running calls 25 seconds, not 10, to finish and to be recorded. With slow stores
   the audit event of a finished call could get lost. The chart's `terminationGracePeriodSeconds` is 50. **With Docker, set a
   longer stop time yourself**, see the [runbook](docs/RUNBOOK.md#start-and-stop).

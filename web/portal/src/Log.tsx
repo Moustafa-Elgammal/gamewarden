@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, type Entry } from './api';
+import { api, own, type Entry } from './api';
 import { Badge, Loading, Problem, shortId, useLoad, when, type Tone } from './ui';
 
 const actions: Record<string, string> = {
@@ -41,7 +41,7 @@ export function Log() {
             <thead><tr><th scope="col">Time</th><th scope="col">Person</th><th scope="col">Action</th><th scope="col">Game</th><th scope="col">Details</th></tr></thead>
             <tbody>
               {all.map((e) => (
-                <tr key={e.id}><td className="time">{when(e.time, true)}</td><td>{e.login} <small>{shortId(e.staff_id)}</small></td><td>{tones[e.action] ? <Badge tone={tones[e.action]}>{actions[e.action]}</Badge> : actions[e.action] ?? e.action}</td><td>{e.game}</td><td className="detail">{e.detail}</td></tr>
+                <tr key={e.id}><td className="time">{when(e.time, true)}</td><td>{e.login} <small>{shortId(e.staff_id)}</small></td><td>{own(tones, e.action) ? <Badge tone={own(tones, e.action)}>{own(actions, e.action)}</Badge> : own(actions, e.action) ?? e.action}</td><td>{e.game}</td><td className="detail">{e.detail}</td></tr>
               ))}
             </tbody>
           </table>

@@ -1,4 +1,4 @@
-import type { Manifest, Tool } from './api';
+import { own, type Manifest, type Tool } from './api';
 import { count } from './ui';
 
 export const tiers: Record<string, string> = { read: 'Read only', safe: 'Safe', medium: 'Medium', sensitive: 'Sensitive' };
@@ -19,7 +19,7 @@ function settings(t: Tool): Map<string, string> {
   const out = new Map<string, string>();
   const set = (name: string, v: unknown) => { if (v !== undefined && v !== '' && v !== 0 && v !== false) out.set(name, v === true ? 'Yes' : String(v)); };
   set('Description', t.description);
-  set('Risk', tiers[t.tier] ?? t.tier);
+  set('Risk', own(tiers, t.tier) ?? t.tier);
   set('Player confirms', t.confirm);
   set('Seconds between calls', c.cooldown_seconds);
   set('Calls a day', c.per_day_calls);

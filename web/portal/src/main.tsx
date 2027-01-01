@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, ApiError, type Session } from './api';
+import { api, ApiError, own, type Session } from './api';
 import { ChangePassword, Enroll, LocalSignIn, type Ways } from './Account';
 import { Boundary } from './Boundary';
 import { GamePage } from './Game';
@@ -98,7 +98,7 @@ function App() {
   useEffect(() => {
     const code = new URLSearchParams(location.search).get('error');
     if (code) {
-      setError(signInErrors[code] ?? signInErrors.sign_in_failed!);
+      setError(own(signInErrors, code) ?? signInErrors.sign_in_failed!);
       history.replaceState(null, '', '/');
     }
     // A link opened in a tab that shows the portal already changes only the part after the #.

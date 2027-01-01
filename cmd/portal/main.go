@@ -226,7 +226,7 @@ func run(ctx context.Context, o options, log *slog.Logger) error {
 		return err
 	case <-ctx.Done():
 	}
-	// A change on its way to a gateway takes up to 25 seconds. Kubernetes waits 30.
+	// A change on its way to a gateway takes up to 25 seconds. The chart gives 40, and 5 of them are drainSeconds.
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 28*time.Second)
 	defer cancel()
 	return srv.Shutdown(sctx)

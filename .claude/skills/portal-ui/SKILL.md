@@ -25,7 +25,8 @@ for every player. Read the page you change and its tutorial (`docs/tutorials/13`
    what they typed.
 5. **Danger in proportion.** Stopping takes two clicks and no typing. What cannot be taken back says so in the dialog, and
    names what it touches.
-6. **Never show more than is known.** `…` while it loads, `?` when it failed, and no guess. A trend needs data that the
+6. **Never show more than is known.** `…` while it loads, `?` or "Unknown" when it failed, and no guess. An old
+   answer is not the truth: `useLoad` keeps the last data when a later load fails, so look at `error` too. A trend needs data that the
    gateway really has.
 
 ## The look
@@ -58,7 +59,7 @@ same way in every list. Look there before you write a new part, and change the p
 - The page's security policy allows files from the portal only: no inline script, no `style` in HTML, no outside font,
   picture or request. React's `style` property works.
 - Text from a gateway, a player or a colleague is data. React escapes it. Never use `dangerouslySetInnerHTML`, and never
-  put it into an address without `encodeURIComponent` or `link`.
+  put it into an address without `encodeURIComponent` or `link`. Look names up with `own(map, name)`, never with `map[name]`.
 - The server decides who may do what. Hiding a button is a courtesy.
 - Names of buttons and fields are used by the tutorials, `browser.mjs` and `media.mjs`. Rename one only for a good
   reason, and then everywhere.
