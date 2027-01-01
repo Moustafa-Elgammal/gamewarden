@@ -38,6 +38,7 @@ func TestWhatCIRuns(t *testing.T) {
 		{"docs/RUNBOOK.md\ndeploy/helm/gamewarden/values.yaml", "false", "true", all},
 		{"examples/city/manifest.yaml", "false", "true", all},
 		{"web/portal/src/reasons.ts", "false", "true", all},
+		{"web/portal/test/caps-at.json", "false", "true", all},
 		{"go.mod", "true", "true", all},
 		{"examples/README.md", "false", "true", all}, // not a text at the root
 		{"site/astro.config.mjs", "false", "false", ""},

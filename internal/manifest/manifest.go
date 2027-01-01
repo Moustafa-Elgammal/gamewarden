@@ -24,6 +24,7 @@ type Manifest struct {
 	Version int         `json:"version"`
 	Game    string      `json:"game,omitempty"`
 	Tools   []core.Tool `json:"tools"`
+	Groups  []string    `json:"groups,omitempty"`
 }
 
 var (
@@ -239,7 +240,7 @@ func (m *Manifest) problems() (problems, later found) {
 		if t.Confirm && t.Tier == core.TierRead {
 			add("%s: read tools cannot require confirmation", where)
 		}
-		if t.Tier == core.TierRead && (t.Caps.PerDayAmount > 0 || t.Caps.PerDayCalls > 0) {
+		if t.Tier == core.TierRead && max(t.Caps.PerDayAmount, int64(t.Caps.PerDayCalls), t.Caps.GamePerDayAmount, int64(t.Caps.GamePerDayCalls)) > 0 {
 			add("%s: read tools take no daily caps", where)
 		}
 		if t.Caps.PerDayAmount > 0 {
@@ -250,8 +251,26 @@ func (m *Manifest) problems() (problems, later found) {
 				addLater("%s: param %.80q is counted by caps.per_day_amount, so it needs min of 0 or more and must not be optional", where, t.Caps.AmountParam)
 			}
 		}
-		if t.Caps.PerDayAmount < 0 || t.Caps.PerDayCalls < 0 || t.Caps.CooldownSeconds < 0 {
+		if min(t.Caps.PerDayAmount, int64(t.Caps.PerDayCalls), int64(t.Caps.CooldownSeconds), t.Caps.GamePerDayAmount, int64(t.Caps.GamePerDayCalls)) < 0 {
 			add("%s: caps must not be negative", where)
+		}
+		if max(t.Caps.PerDayAmount, int64(t.Caps.PerDayCalls)) > core.MaxLimit {
+			addLater("%s: caps must not be larger than %d", where, int64(core.MaxLimit))
+		}
+		if t.Caps.CooldownSeconds > core.MaxCooldownSeconds {
+			addLater("%s: caps.cooldown_seconds must not be above %d, which is 10 years", where, core.MaxCooldownSeconds)
+		}
+		switch {
+		case t.Tier == core.TierRead:
+		case t.Backend == core.BackendRelay && t.Caps.ForGame():
+			add("%s: relay tools take no limits for the whole game: the player's own client says what happened", where)
+		default:
+			for _, p := range gameCapProblems(t.Caps) {
+				add("%s: %s", where, p)
+			}
+		}
+		for _, p := range economyProblems(t) {
+			add("%s: %s", where, p)
 		}
 		names := make([]string, 0, len(t.Params))
 		for n := range t.Params {
@@ -274,6 +293,7 @@ func (m *Manifest) problems() (problems, later found) {
 			}
 		}
 	}
+	m.variantProblems(add)
 	return problems, later
 }
 

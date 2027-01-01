@@ -49,6 +49,14 @@ tools:
   (`daily_amount_cap`). The message says how much is left.
 - Days are UTC days. Caps are per player and per tool.
 
+**Limits for the whole game.** `game_per_day_calls` and `game_per_day_amount` count all players together
+(`game_daily_call_cap`, `game_daily_amount_cap`). They bound the most that one tool can do to your game on one day. Each needs the
+limit for one player too, and is at least 10 times as large. They are not for `relay` tools.
+
+**Groups and seasons.** The limits in `caps` hold for everybody you said nothing about, so make them strict. Groups, such as
+established players, can have higher ones, and so can a time, such as an event. Your backend says who is in a group. The more specific limit counts, see
+[which limit counts](../MANIFEST.md#which-limit-counts). These limits need a gateway after v0.7.0.
+
 **Cooldowns.** `cooldown_seconds` is the wait after a call of that tool that worked or may have. A call
 that the game refused, or that never reached it, does not start one (`cooldown` says how many seconds
 remain). While a call runs it holds the cooldown, so a second call of that tool at the same moment gets

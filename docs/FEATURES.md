@@ -7,6 +7,10 @@ What is built today and where it lives in the code. The roadmap is in [ROADMAP.m
 | Piece | Where |
 |---|---|
 | Manifest loader and validator, JSON or YAML (strict, reports all problems at once) | `internal/manifest` |
+| Limits for the whole game: calls and amounts a day for all players together, claimed with the player's ([tutorial 19](tutorials/19-see-and-limit-the-economy.md)) | `internal/policy` |
+| Daily totals: what each tool brings into the game's economy or takes out, without players (memory or Postgres, `--economy-retention`) | `internal/economy`, `internal/economy/pgstore` |
+| Other limits for groups of players and for a season, groups set by the studio's backend ([tutorial 20](tutorials/20-limits-for-groups-and-seasons.md)) | `internal/groups`, `internal/core` (`CapsAt`) |
+| Comparison of players with and without an agent, on the studio's computer: `gwctl agent-players` and `gwctl compare` ([tutorial 21](tutorials/21-compare-players-with-and-without-an-agent.md)) | `internal/compare`, `cmd/gwctl` |
 | Policy: rate limit counted before validation, daily caps with reserve/settle, cooldowns, disabled sensitive tier | `internal/policy` |
 | Request signing (HMAC-SHA256, timestamp, idempotency key), usable by Go backends | `pkg/agentsig` |
 | REST connector (level 0) with path, query and JSON body mapping | `internal/connector` |

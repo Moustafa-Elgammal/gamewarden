@@ -2,7 +2,7 @@
 // media.sh. Every picture is taken in light and dark (NAME.webp, NAME-dark.webp). The videos have a
 // drawn pointer and a caption for each step, and no sound.
 import { execFileSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { chromium } from 'playwright';
@@ -39,11 +39,12 @@ async function person() {
   return page;
 }
 
-/** One picture in both themes, as high as the page needs. */
-async function shot(page, name, height) {
+/** One picture in both themes, as high as the page needs. `from` is scrolled to the top of its window. */
+async function shot(page, name, height, from) {
   await page.evaluate(() => { document.activeElement?.blur(); scrollTo(0, 0); });
   const need = height ?? await page.evaluate(() => (document.querySelector('dialog[open]') ? 0 : Math.ceil(document.querySelector('main').getBoundingClientRect().bottom)));
-  await page.setViewportSize({ width: WIDTH, height: need ? Math.min(Math.max(need, 380), 1010) : HEIGHT });
+  await page.setViewportSize({ width: WIDTH, height: height ?? (need ? Math.min(Math.max(need, 380), 1010) : HEIGHT) });
+  if (from) await from.evaluate((e) => e.scrollIntoView({ block: 'start' }));
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
     await pause(150);
@@ -155,6 +156,19 @@ function totp(key) {
   step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
   const mac = createHmac('sha1', secret).update(step).digest();
   return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+
+// What the studio's own server does: it says who is in a group, signed with the studio key (pkg/agentsig).
+async function studioPut(path, value) {
+  const body = JSON.stringify(value);
+  const time = String(Math.floor(Date.now() / 1000));
+  const id = randomUUID();
+  const text = ['v1', time, 'dev-1', 'PUT', path, 'studio', id, createHash('sha256').update(body).digest('hex')].join('\n');
+  const signature = createHmac('sha256', 'demo-signing-secret-city').update(text).digest('hex');
+  const res = await fetch('http://gateway-city:8080' + path, { method: 'PUT', body, headers: {
+    'Content-Type': 'application/json', 'X-AG-Key-Id': 'dev-1', 'X-AG-Timestamp': time, 'X-AG-Player': 'studio', 'X-AG-Idempotency-Key': id, 'X-AG-Signature': signature,
+  } });
+  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
 }
 
 async function join(page, link, name, password, pictures = false) {
@@ -309,6 +323,7 @@ try {
   await dialog(lee).getByLabel('Amount a day').fill('200');
   await shot(lee, 'edit-tool', 1000);
   await button(lee, 'Save to draft').click();
+  await closed(lee);
   await lee.locator('.diff').waitFor();
   await shot(lee, 'draft');
   await button(lee, 'Edit as text').click();
@@ -340,7 +355,8 @@ try {
     await tap(button(you, 'Edit sell_resource'));
     await type(dialog(you).getByLabel('Amount a day'), '400');
     await tap(button(you, 'Save to draft'));
-    await you.locator('.diff').waitFor();
+    await closed(you);
+    await you.locator('.diff').evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'smooth' }));
     await say('The page shows what is different from the live tools', 2400);
     await tap(button(you, 'Publish'));
     await say('Publish. Agents get the new limit within seconds', 1400);
@@ -353,6 +369,65 @@ try {
     await say('Version 1 is live again');
     await look(1200);
   });
+
+  // Limits for the whole game, for groups and for a season, and the Economy page.
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const part = (name) => dialog(you).getByRole('button', { name: new RegExp(`^${name}`) });
+  const inGroup = (name) => dialog(you).getByRole('group', { name, exact: true }).getByLabel('Amount a day');
+  await open(you, 'changes');
+  await button(you, 'New draft').click();
+  await you.getByLabel('What changes?').fill('Winter event');
+  await button(you, 'Make draft').click();
+  await button(you, 'Add groups').click();
+  await dialog(you).getByLabel('Names of the groups').fill('established\nsubscriber');
+  await button(you, 'Save to draft').click();
+  await closed(you);
+  await button(you, 'Edit sell_resource').click();
+  await dialog(you).getByLabel('Amount a day').fill('50');
+  await part('Limits for all players together').click();
+  await dialog(you).getByLabel('Amount, all players together').fill('2000000');
+  await part('Other limits for a group').click();
+  await inGroup('established').fill('300');
+  await inGroup('subscriber').fill('600');
+  await shot(you, 'edit-tool-groups', 1000, part('Limits for all players together'));
+  await part('Limits for all players together').click();
+  await part('Other limits for a group').click();
+  await part('Other limits for a season').click();
+  await button(you, 'Add season').click();
+  await dialog(you).getByLabel('Season name').fill('winter-event');
+  await dialog(you).getByLabel('Begins').fill(`${day(-1)}T00:00`);
+  await dialog(you).getByLabel('Ends').fill(`${day(13)}T00:00`);
+  await dialog(you).getByLabel('Amount a day').last().fill('90');
+  await shot(you, 'edit-tool-season', 1000, part('Other limits for a season'));
+  await button(you, 'Save to draft').click();
+  await closed(you);
+  await you.locator('.diff').getByText('Season winter-event').first().waitFor();
+  await button(you, 'Publish').click();
+  await button(dialog(you), 'Publish').click();
+  await button(you, 'Roll back to version 1').waitFor();
+  await open(you, 'tools');
+  await row(you, 'sell_resource').getByText('Season winter-event is on').waitFor();
+  await you.getByText('Published. Agents get').waitFor({ state: 'detached' });
+  await studioPut('/v1/studio/player-groups', { players: ['erin'], group: 'subscriber', until: `${day(30)}T00:00:00Z` });
+  await open(you, 'players');
+  await you.getByLabel('Agents of player').fill('erin');
+  await button(you, 'Find').click();
+  await you.getByText('erin is in the group subscriber until').waitFor();
+  await shot(you, 'player-group');
+  // A month of made-up days, because the demo's players only started a minute ago.
+  const rows = Array.from({ length: 30 }, (_, i) => [
+    { day: day(i - 29), tool: 'sell_resource', unit: 'coins', flow: 'in', calls: 900, total: 41000 + ((i * 7919) % 23) * 1400 + (i > 26 ? 80000 : 0), unknown_calls: i === 9 ? 3 : 0, unmeasured: 0 },
+    { day: day(i - 29), tool: 'build_structure', unit: 'coins', flow: 'out', calls: 300, total: 30000 + ((i * 104729) % 19) * 1600, unknown_calls: 0, unmeasured: 0 }]).flat();
+  await you.route('**/read/economy*', (r) => r.fulfill({ json: { from: day(-29), to: day(0), rows,
+    today: [{ tool: 'sell_resource', calls: 41200, amount: 1730220, unknown_calls: 12, unknown_amount: 840, calls_cap: 0, amount_cap: 2000000 }] } }));
+  await open(you, 'economy');
+  await you.getByText('Almost used up: sell_resource').waitFor();
+  await shot(you, 'economy', 1230);
+  await you.unrouteAll();
+  await open(you, 'changes');
+  await button(you, 'Roll back to version 1').click();
+  await button(dialog(you), 'Roll back').click();
+  await row(you, 'Version 1').getByText('Live').waitFor();
 
   // A second person has to publish.
   await you.goto(`${P}/#/games`);
@@ -368,6 +443,7 @@ try {
   await button(you, 'Edit sell_resource').click();
   await dialog(you).getByLabel('Amount a day').fill('500');
   await button(you, 'Save to draft').click();
+  await closed(you);
   await you.getByText('somebody else has to publish it').waitFor();
   await shot(you, 'second-person');
 

@@ -47,5 +47,16 @@ func DailyCallCap(tool string, allowed int) Decision {
 
 // DailyAmountCap refuses a call that would exceed the per-day amount.
 func DailyAmountCap(tool string, need, left int64) Decision {
-	return Deny("daily_amount_cap", "%s: %d needed, %d left today", tool, need, left)
+	return Deny("daily_amount_cap", "%s: %d needed, %d left today", tool, need, max(left, 0)) // the limit may have been lowered
+}
+
+// GameDailyCallCap is the refusal when all players together used up the calls of a day. How much they used is
+// not the business of one player's agent.
+func GameDailyCallCap(tool string) Decision {
+	return Deny("game_daily_call_cap", "%s: the game's limit for today is reached", tool)
+}
+
+// GameDailyAmountCap is the refusal when a call does not fit into what all players together may use in a day.
+func GameDailyAmountCap(tool string) Decision {
+	return Deny("game_daily_amount_cap", "%s: this does not fit into the game's limit for today", tool)
 }

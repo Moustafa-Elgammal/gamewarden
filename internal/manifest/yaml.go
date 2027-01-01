@@ -130,7 +130,7 @@ func written(n ast.Node, anchors map[string]int) int {
 var digits = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
 
 // wholeNumbers are the fields of a manifest that hold a number. A test compares them with the types.
-var wholeNumbers = map[string]bool{"version": true, "per_day_calls": true, "per_day_amount": true, "cooldown_seconds": true, "min": true, "max": true}
+var wholeNumbers = map[string]bool{"version": true, "per_day_calls": true, "per_day_amount": true, "cooldown_seconds": true, "game_per_day_calls": true, "game_per_day_amount": true, "min": true, "max": true}
 
 // whole tells whether text is a whole number that a manifest can hold, in digits only.
 func whole(text string) bool {

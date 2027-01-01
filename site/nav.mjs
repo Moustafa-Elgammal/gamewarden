@@ -27,6 +27,11 @@ const portal = [
   ['17-connect-the-portal-to-your-studio', '17. Connect it to your studio'],
   ['18-run-the-studio-portal-on-kubernetes', '18. Kubernetes'],
 ];
+const economy = [
+  ['19-see-and-limit-the-economy', '19. See and limit the economy'],
+  ['20-limits-for-groups-and-seasons', '20. Groups and seasons'],
+  ['21-compare-players-with-and-without-an-agent', '21. Compare players'],
+];
 const howTo = [
   ['add-your-manifest', 'Add your manifest'],
   ['cookbook', 'Cookbook'],
@@ -37,7 +42,7 @@ const howTo = [
   ['troubleshooting', 'Troubleshooting'],
   ['faq', 'FAQ'],
 ];
-const all = [['start-here', 'All tutorials'], ...build, ...run, ...portal, ...howTo];
+const all = [['start-here', 'All tutorials'], ...build, ...run, ...portal, ...economy, ...howTo];
 
 export const guides = all.map(([slug]) => `guides/${slug}`);
 
@@ -47,6 +52,7 @@ export const sidebar = [
   list('Get started', 'get-started'),
   { label: 'Tutorials', items: [page(all[0]), { label: 'Build your integration', items: build.map(page) }, { label: 'Run and connect', collapsed: true, items: run.map(page) }] },
   { label: 'Studio portal', items: portal.map(page) },
+  { label: 'Game economy', items: economy.map(page) },
   { label: 'How-to guides', items: howTo.map(page) },
   list('Concepts', 'concepts'),
   list('Reference', 'reference', true),

@@ -24,9 +24,17 @@ func KeepsReservation(outcome, code string) bool {
 }
 
 // refusedByLimits reports whether the tool's limits of that time refused a recorded call. The limit a
-// minute is not one of them: it is the gateway's, not the tool's.
+// minute is not one of them: it is the gateway's, not the tool's. The limits for the whole game are, though New
+// takes none: how much all players used is not in the calls of some of them.
 func refusedByLimits(outcome, code string) bool {
-	return outcome == "denied" && (code == "cooldown" || code == "daily_call_cap" || code == "daily_amount_cap")
+	if outcome != "denied" {
+		return false
+	}
+	switch code {
+	case "cooldown", "daily_call_cap", "daily_amount_cap", "game_daily_call_cap", "game_daily_amount_cap":
+		return true
+	}
+	return false
 }
 
 // Tool is the result for one tool.

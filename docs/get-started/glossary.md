@@ -27,6 +27,13 @@ and gets daily caps. `sensitive` (gifts, paid currency, deletion) is disabled: i
 coins sold), and a cooldown. They are checked before the backend is called, so concurrent calls
 cannot go over them.
 
+**Limit for the game.** A cap that counts all players together, so you know the most that a tool can do on one day.
+
+**Group.** Players with other limits, such as established players or subscribers. Only your backend says who is in one.
+
+**Season.** A time with other limits, such as an event. It begins and ends by itself. See
+[groups and seasons](../MANIFEST.md#groups-and-seasons).
+
 **Cooldown.** The minimum time between two calls of the same tool by the same player.
 
 **Rate limit.** How many calls a player may attempt per minute. Every attempt counts, including

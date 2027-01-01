@@ -31,6 +31,8 @@ runs in the client can use a WebSocket relay instead.
 - **The player approves risky actions.** Tools marked `confirm: true` wait for the player.
 - **The studio has an off switch.** Kill switches per tool, per player or for the whole game,
   signed with an admin key.
+- **The whole game has a limit too.** All players together can have a daily limit, and daily totals show what agents bring into
+  the economy or take out (after v0.7.0, [tutorial 19](docs/tutorials/19-see-and-limit-the-economy.md)).
 - **The audit log keeps no arguments.** It stores a hash, so a log leak is not a data leak.
 
 ## A portal for your staff
@@ -109,7 +111,7 @@ Run the tests: `docker compose run --rm dev make test`. To connect Claude Deskto
 
 Version `0.7` (before 1.0; latest release `v0.7.0`, see the [CHANGELOG](CHANGELOG.md) and the [road to 1.0](docs/ROADMAP.md#road-to-10)). The pipeline, MCP endpoint, OAuth 2.1, Redis and Postgres stores, confirmations,
 manifest upload and rollback, activity feed, relay, metrics, a Helm chart, optional OIDC sign-in
-at consent, the studio portal, the project site and eighteen tutorials are built. The tutorial scripts run in CI,
+at consent, the studio portal, the project site and twenty-one tutorials are built. The tutorial scripts run in CI,
 except the three Kubernetes ones: tutorial 11 (Docker Desktop) has been run against a real cluster,
 and tutorials 9 and 18 pass with `make k8s-tutorial-check` and `make k8s-portal-check` on kind v0.33.0 (Kubernetes v1.37.0, Docker
 29.10.1), with kind, kubectl and helm in a container. OIDC sign-in and back-channel logout have

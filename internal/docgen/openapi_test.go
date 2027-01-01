@@ -18,6 +18,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/groups"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/policy"
@@ -39,6 +40,7 @@ func allRoutes() []string {
 	all = append(all, relay.Routes...)
 	all = append(all, switchapi.Routes...)
 	all = append(all, adminapi.Routes...)
+	all = append(all, groups.Routes...)
 	sort.Strings(all)
 	return all
 }
@@ -82,6 +84,7 @@ func TestRoutesListsMatchSource(t *testing.T) {
 		{"adminapi", adminapi.Routes},
 		{"auth", auth.Routes},
 		{"confirm", confirm.Routes},
+		{"groups", groups.Routes},
 		{"manifeststore", manifeststore.Routes},
 		{"relay", relay.Routes},
 		{"switchapi", switchapi.Routes},
@@ -148,6 +151,7 @@ func TestListedRoutesAreServed(t *testing.T) {
 		{"activity", activity.Routes, []http.Handler{activity.PlayerHandler(store, "t", v), activity.AdminHandler(store, "t", v)}},
 		{"relay", relay.Routes, []http.Handler{relay.Handler(hub, tickets), relay.MintHandler(tickets, v, "t")}},
 		{"adminapi", adminapi.Routes, []http.Handler{adminapi.Handler(adminapi.Config{Tenant: "t", Verifier: v})}},
+		{"groups", groups.Routes, []http.Handler{groups.Handler(groups.Config{Tenant: "t", Verifier: v, Store: groups.Unavailable{}})}},
 		{"switchapi", switchapi.Routes, []http.Handler{switchapi.Handler(policy.NewMemory(policy.DefaultLimits, nil), v, "t", nil)}},
 	}
 	for _, p := range byPkg {

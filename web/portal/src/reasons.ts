@@ -16,6 +16,8 @@ const reasons: Record<string, string> = {
   cooldown: 'Too soon after the last call',
   daily_call_cap: 'Calls of the day are used up',
   daily_amount_cap: 'Over the amount of the day',
+  game_daily_call_cap: 'All players together used up the calls of the day',
+  game_daily_amount_cap: 'Over the amount of the day for all players together',
   policy_unavailable: 'The gateway could not check the limits',
   invalid_principal: 'The player id cannot be used',
   backend_rejected: 'The game refused it',

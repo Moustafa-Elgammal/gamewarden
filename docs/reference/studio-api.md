@@ -187,6 +187,43 @@ Auth: `studioSignature`.
 | `409` | The confirmation cannot make that move, for example approving a denied one. | `Error`, error `wrong_state` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
+## Groups of players
+
+The studio's server says which players have other limits. Signed with the studio key.
+
+### `PUT /v1/studio/player-groups`
+
+**Put players into a group, or take them out.** A tool may have other limits for a group (`caps_by_group` in the manifest). A player is in one group at most, so this replaces an earlier one. All players of the request are changed, or none. A replica may go on with the earlier group for up to 15 seconds, but never after `until`. `X-AG-Player` names the server or the job that asks, not a player. It is recorded in one audit event with the group and without the players (tool `studio.group.set.<group>` or `studio.group.clear`). Groups need Postgres. Without `--postgres-url` the answer is `503`.
+
+Auth: `studioSignature`.
+
+Request body (`application/json`): The players and their group. At most 64 KiB. An unknown field is an error.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `players` | array of string | yes | Printable ASCII. |
+| `group` | string | yes | A group that the active manifest names. Empty takes the players out of their group. |
+| `until` | string (date-time) | no | When it ends, in the future and with a zone. Afterwards the player has no group. Without it there is no end. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The group, and how many players are in the request. One that is named twice counts once. | object |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `413` | The body is over the endpoint's limit. | `Error`, error `too_large` |
+| `422` | The active manifest does not name this group. Nothing changed. | `Error`, error `unknown_group` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "players": 2,
+  "group": "subscriber",
+  "until": "2027-02-01T00:00:00Z"
+}
+```
+
 ## Manifest
 
 Upload, read and roll back the tool manifest. Signed with the admin key.
@@ -523,6 +560,26 @@ Auth: `adminSignature`.
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
+### `GET /v1/studio/admin/agent-players`
+
+**List the players whose agents used the game.** Players with at least one call of a tool that succeeded from the day `from` to the day `to`, sorted by the bytes of their id. What players and staff decided does not count as a call. `more` says that there are more players: ask again with `after` set to the last one. `oldest_event` is the time of the oldest event that the gateway still has. Use before that time cannot be seen (`--audit-retention`). `gwctl agent-players` reads it day by day, which keeps each query small.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `from` | query | string (date) | yes | First day, UTC. |
+| `to` | query | string (date) | yes | Last day, UTC, included. At most 31 days in all. |
+| `after` | query | string | no | The last player of the page before. |
+| `limit` | query | integer | no | Page size. Default 1000, which is also the most. Larger values are clamped. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The players. | `AgentPlayers` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
 ### `GET /v1/studio/admin/relay/clients`
 
 **List connected game clients.** Players whose game client holds a relay socket on any replica, sorted by name. `404` when the relay is off. A client that vanished without closing its socket stays listed for up to 30 seconds.
@@ -569,6 +626,82 @@ Auth: `adminSignature`.
 | `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+### `GET /v1/studio/admin/economy`
+
+**Daily economy totals.** What each tool with an `economy` brought into the game or took out of it, for each UTC day of the last `days`, by day and then by tool. A day without calls has no row. The totals hold no player. Each replica writes its calls every 5 seconds, so the newest can be missing for that long. `total` leaves out the calls in `unknown_calls` and `unmeasured`, so it is too low by them. Never add up different units. `today` has every action tool of the active manifest, with what the limits for the whole game have counted today and the limits of now for a player without a group. A gateway from before this endpoint answers `404`.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `days` | query | integer | no | Days in UTC, today included. Default 30, at most 90, larger values are clamped. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The totals. | `EconomyTotals` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "from": "2027-01-01",
+  "to": "2027-01-30",
+  "rows": [
+    {
+      "day": "2027-01-30",
+      "tool": "sell_resource",
+      "unit": "coins",
+      "flow": "in",
+      "calls": 120,
+      "total": 24000,
+      "unknown_calls": 1,
+      "unmeasured": 0
+    }
+  ],
+  "today": [
+    {
+      "tool": "sell_resource",
+      "calls": 121,
+      "amount": 12100,
+      "unknown_calls": 1,
+      "unknown_amount": 100,
+      "calls_cap": 0,
+      "amount_cap": 2000000
+    }
+  ]
+}
+```
+
+### `GET /v1/studio/admin/player-groups`
+
+**Show the group of a player.** What the studio's server said last, without the delay of `PUT /v1/studio/player-groups`. Staff cannot change it here. A group that the active manifest does not name is shown too, and changes no limit.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `player` | query | string | yes | The player. 1 to 128 printable ASCII characters. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The group. It is empty when the player has none or its time is over. Without `until` it has no end. | object |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "player": "p1",
+  "group": "subscriber",
+  "until": "2027-02-01T00:00:00Z"
+}
+```
 
 ### `POST /v1/studio/admin/limits/preview`
 
@@ -885,6 +1018,14 @@ Request body (`application/x-www-form-urlencoded`):
 | `player` | string | no | Printable ASCII, no spaces. Omit for every player. |
 | `reason` | string | no | Free text for the logs. Not stored in the audit event. |
 
+### PlayerGroupRequest
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `players` | array of string | yes | Printable ASCII. |
+| `group` | string | yes | A group that the active manifest names. Empty takes the players out of their group. |
+| `until` | string (date-time) | no | When it ends, in the future and with a zone. Afterwards the player has no group. Without it there is no end. |
+
 ### SwitchResult
 
 | Field | Type | Required | Meaning |
@@ -938,12 +1079,31 @@ Request body (`application/x-www-form-urlencoded`):
 | `more` | boolean | yes |  |
 | `players` | array of object | yes |  |
 
+### AgentPlayers
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | string (date) | yes |  |
+| `to` | string (date) | yes |  |
+| `oldest_event` | string (date-time) | no | Left out when there is no event. |
+| `more` | boolean | yes |  |
+| `players` | array of object | yes |  |
+
 ### ToolUsage
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `since` | string (date-time) | yes |  |
 | `tools` | array of object | yes |  |
+
+### EconomyTotals
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | string (date) | yes |  |
+| `to` | string (date) | yes | Today in UTC. |
+| `rows` | array of object | yes |  |
+| `today` | array of object | yes | By tool. |
 
 ### LimitsPreviewRequest
 

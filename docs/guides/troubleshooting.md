@@ -99,6 +99,20 @@ Order follows a call through the pipeline. Codes marked dev only come from the d
 - **Check:** The `message` says how many units are left.
 - **Fix:** Retry with a smaller amount, wait for the next UTC day, or raise the cap.
 
+### `game_daily_call_cap`
+
+- **Symptom:** A tool is refused for every player until the next day.
+- **Likely cause:** All players together reached `game_per_day_calls`.
+- **Check:** The metric `gamewarden_game_cap_used_ratio`, and which players called the tool most.
+- **Fix:** Wait for the next UTC day, or raise the limit when the use is what you want.
+
+### `game_daily_amount_cap`
+
+- **Symptom:** A sale or purchase is refused although the player has used little.
+- **Likely cause:** The call does not fit into `game_per_day_amount`, which counts all players together.
+- **Check:** The metric `gamewarden_game_cap_used_ratio`, and which players called the tool most.
+- **Fix:** Wait for the next UTC day, or raise the limit when the use is what you want. After an outage, see the [runbook](../RUNBOOK.md#limits-for-the-whole-game): calls with an unknown outcome count too.
+
 ### `policy_unavailable`
 
 - **Symptom:** Every call fails, reads included.

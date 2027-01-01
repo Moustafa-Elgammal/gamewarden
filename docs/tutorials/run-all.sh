@@ -73,7 +73,7 @@ fi
 # seconds SCRIPT: about how long it takes on a CI runner. A new tutorial counts as a short one.
 seconds() {
   case "${1:0:2}" in
-    01) echo 75 ;; 02) echo 170 ;; 03) echo 350 ;; 06) echo 110 ;; 07) echo 150 ;; 13) echo 45 ;; 17) echo 60 ;; *) echo 20 ;;
+    01) echo 75 ;; 02) echo 170 ;; 03) echo 350 ;; 06) echo 110 ;; 07) echo 150 ;; 13 | 19 | 20) echo 45 ;; 17) echo 60 ;; *) echo 20 ;;
   esac
 }
 # Longest first, each to the part that has the least so far. So every script is in exactly one part.

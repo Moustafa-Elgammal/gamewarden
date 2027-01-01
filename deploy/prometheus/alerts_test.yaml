@@ -166,3 +166,42 @@ tests:
           - { labels: '{alertname="GamewardenReplicasNotReady"}', value: 1 }
           - { labels: '{alertname="GamewardenGoroutinesGrowing"}', value: 1 }
           - { labels: '{alertname="GamewardenPostgresPoolSaturated"}', value: 1 }
+
+  - name: a limit for the game fills up, seen by two replicas, and is free after midnight
+    interval: 1m
+    input_series:
+      - { series: 'gamewarden_game_cap_used_ratio{tool="sell", kind="calls", instance="a"}', values: "0.1x30" }
+      - { series: 'gamewarden_game_cap_used_ratio{tool="sell", kind="amount", instance="a"}', values: "0.5x4 0.79x4 0.8x4 1x4 0x10" }
+      - { series: 'gamewarden_game_cap_used_ratio{tool="sell", kind="amount", instance="b"}', values: "0.3x30" }
+    promql_expr_test:
+      - expr: count by (alertname, tool, kind) (ALERTS{alertstate="firing"})
+        eval_time: 8m
+        exp_samples: []
+      - expr: count by (alertname, tool, kind) (ALERTS{alertstate="firing"})
+        eval_time: 12m
+        exp_samples: [{ labels: '{alertname="GamewardenGameLimitNearlyUsed", tool="sell", kind="amount"}', value: 1 }]
+      - expr: count by (alertname, tool, kind) (ALERTS{alertstate="firing"})
+        eval_time: 17m
+        exp_samples:
+          - { labels: '{alertname="GamewardenGameLimitNearlyUsed", tool="sell", kind="amount"}', value: 1 }
+          - { labels: '{alertname="GamewardenGameLimitUsedUp", tool="sell"}', value: 1 }
+      - expr: ALERTS
+        eval_time: 25m
+        exp_samples: []
+
+  - name: an amount that does not fit any more is used up below 1, and other refusals are not
+    interval: 1m
+    input_series:
+      - { series: 'gamewarden_game_cap_used_ratio{tool="sell", kind="amount"}', values: "0.99x30" }
+      - { series: 'gateway_calls_total{tool="sell", outcome="game_daily_amount_cap"}', values: "0 0 0 0 0 1 2 3x23" }
+      - { series: 'gateway_calls_total{tool="buy", outcome="daily_amount_cap"}', values: "0+5x30" }
+    promql_expr_test:
+      - expr: count by (alertname, tool) (ALERTS{alertstate="firing", alertname="GamewardenGameLimitUsedUp"})
+        eval_time: 4m
+        exp_samples: []
+      - expr: count by (alertname, tool) (ALERTS{alertstate="firing", alertname="GamewardenGameLimitUsedUp"})
+        eval_time: 8m
+        exp_samples: [{ labels: '{alertname="GamewardenGameLimitUsedUp", tool="sell"}', value: 1 }]
+      - expr: count by (alertname, tool) (ALERTS{alertstate="firing", alertname="GamewardenGameLimitUsedUp"})
+        eval_time: 28m
+        exp_samples: []

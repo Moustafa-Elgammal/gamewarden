@@ -94,6 +94,115 @@ tools:
 Say the limit in the description. The agent then plans around it instead of finding it by
 failing. When it does fail, `daily_amount_cap` tells it how many units are left.
 
+## Limits for the whole game
+
+One player may sell 300 units a day. All players together may sell a million. The daily totals show how many coins that brought
+into the game. This recipe and the next three need a gateway after v0.7.0.
+
+```yaml manifest
+version: 1
+game: whole-game
+tools:
+  - name: sell_resource
+    description: Sell units of one resource at the current price. At most 300 units a day.
+    tier: medium
+    caps: {per_day_amount: 300, amount_param: quantity, game_per_day_amount: 1000000}
+    economy: {flow: in, unit: coins, result_field: earned}
+    http: {method: POST, url: /api/market/sell}
+    params:
+      resource: {type: string, enum: [food, water, materials]}
+      quantity: {type: integer, min: 1, max: 300}
+
+  - name: buy_resource
+    description: Buy units of one resource at the current price. At most 300 units a day.
+    tier: medium
+    caps: {per_day_amount: 300, amount_param: quantity, game_per_day_amount: 1000000}
+    economy: {flow: out, unit: coins, result_field: paid}
+    http: {method: POST, url: /api/market/buy}
+    params:
+      resource: {type: string, enum: [food, water, materials]}
+      quantity: {type: integer, min: 1, max: 300}
+```
+
+Your backend answers a sale with `{"earned": 100}` and a purchase with `{"paid": 120}`. Both are whole numbers at the top level. With
+the same `unit`, the portal shows what came in, what went out and the difference.
+
+How to choose the number is in the
+[best practices](best-practices.md#the-whole-game-know-the-largest-effect-of-one-day).
+
+## More for players you know
+
+The strict limit is in `caps`. So a new account has it from its first call, without a request from you.
+
+```yaml manifest
+version: 1
+game: known-players
+groups: [established]
+tools:
+  - name: sell_resource
+    description: Sell units of one resource at the current price.
+    tier: medium
+    caps: {per_day_amount: 50, amount_param: quantity}
+    caps_by_group:
+      established: {per_day_amount: 300}
+    http: {method: POST, url: /api/market/sell}
+    params:
+      resource: {type: string, enum: [food, water, materials]}
+      quantity: {type: integer, min: 1, max: 300}
+```
+
+When an account is two weeks old, your backend calls `PUT /v1/studio/player-groups`, signed with the studio key. A nightly job can
+send up to 1000 players at once:
+
+```json
+{"players":["p1","p2"],"group":"established"}
+```
+
+A request that fails does no harm: the player keeps the strict limit, and the job sends it again the next night.
+
+Groups need Postgres and a gateway without `--dev-auth`, which has no studio endpoints. To try them, use the studio of
+[tutorial 20](../tutorials/20-limits-for-groups-and-seasons.md).
+
+## More for subscribers
+
+Add `subscriber` to `groups`, and give it a higher number in `caps_by_group`. Set `until` to the end of the paid month, and send the
+request again when the player pays again. A subscription that ends then needs no request.
+
+A player has one group. When a subscription ends, the player has none, so send `established` again. Do not do this in a game
+where players compete, see the [best practices](best-practices.md#the-whole-game-know-the-largest-effect-of-one-day).
+
+## An event with higher limits
+
+```yaml manifest
+version: 1
+game: event
+groups: [established, subscriber]
+tools:
+  - name: sell_resource
+    description: Sell units of one resource at the current price.
+    tier: medium
+    caps: {per_day_amount: 50, amount_param: quantity, game_per_day_amount: 1000000}
+    caps_by_group:
+      established: {per_day_amount: 300}
+      subscriber: {per_day_amount: 600}
+    seasons:
+      - name: harvest-festival
+        from: 2027-09-10T00:00:00Z
+        to: 2027-09-20T00:00:00Z
+        caps: {per_day_amount: 100, game_per_day_amount: 3000000}
+        caps_by_group: {established: {per_day_amount: 900}, subscriber: {per_day_amount: 1500}}
+    http: {method: POST, url: /api/market/sell}
+    params:
+      resource: {type: string, enum: [food, water, materials]}
+      quantity: {type: integer, min: 1, max: 1000}
+```
+
+- Publish it days before. It begins and ends by itself.
+- Name every group that has its own limit and should get more. A group that you leave out stays as it is.
+- For a shortage, put a lower number into the season's `caps`. It holds for every group that the season does not name.
+- Begin and end at midnight UTC. What a player used that day stays counted, so an end at noon leaves many players with nothing
+  for the evening.
+
 ## Rate limit tuning
 
 The per-minute limits are fixed in the gateway: **120 reads and 30 actions per player per minute**.

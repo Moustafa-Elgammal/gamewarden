@@ -193,9 +193,10 @@ func TestMiddlewareUsesPatternNotPath(t *testing.T) {
 }
 
 func TestOps(t *testing.T) {
-	ok := Check{"redis", func(context.Context) error { return nil }}
-	bad := Check{"postgres", func(context.Context) error { return errors.New("down") }}
-	hang := Check{"hang", func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }}
+	ok := Check{Name: "redis", Fn: func(context.Context) error { return nil }}
+	bad := Check{Name: "postgres", Fn: func(context.Context) error { return errors.New("down") }}
+	hang := Check{Name: "hang", Fn: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }}
+	note := Check{Name: "groups", NoteOnly: true, Fn: func(context.Context) error { return errors.New("no store") }}
 	tests := []struct {
 		name   string
 		checks []Check
@@ -205,7 +206,9 @@ func TestOps(t *testing.T) {
 		{"none", nil, 200, []string{`"ready"`}},
 		{"all pass", []Check{ok, ok}, 200, []string{`"ready"`}},
 		{"one fails", []Check{ok, bad}, 503, []string{`"unready"`, `"check":"postgres"`, `"error":"down"`}},
-		{"sorted", []Check{bad, {"a", func(context.Context) error { return errors.New("x") }}}, 503, []string{`"check":"a"`}},
+		{"sorted", []Check{bad, {Name: "a", Fn: func(context.Context) error { return errors.New("x") }}}, 503, []string{`"check":"a"`}},
+		{"a note", []Check{ok, note}, 200, []string{`"status":"ready"`, `"notes":[{"check":"groups","error":"no store"}]`}},
+		{"a note and a failure", []Check{note, bad}, 503, []string{`"unready"`, `"failing":[{"check":"postgres","error":"down"}]`, `"notes":[{"check":"groups"`}},
 		{"timeout", []Check{hang}, 503, []string{`"check":"hang"`, "deadline exceeded"}},
 	}
 	for _, tt := range tests {
@@ -229,7 +232,7 @@ func TestOps(t *testing.T) {
 
 func TestOpsHealthAndMetrics(t *testing.T) {
 	m := NewMetrics("v")
-	h := Ops(m.Reg, Check{"bad", func(context.Context) error { return errors.New("x") }})
+	h := Ops(m.Reg, Check{Name: "bad", Fn: func(context.Context) error { return errors.New("x") }})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/healthz", nil))
 	if rec.Code != 200 {

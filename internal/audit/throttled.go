@@ -11,7 +11,12 @@ import (
 // for its turn included. A summary or a search reads every event of up to a day or more, over the same
 // database connections that the calls of players need. Record and Prune are not held up.
 func Throttled(s Store, n int, limit time.Duration) Store {
-	return &throttled{Store: s, turns: turns.New(n), limit: limit}
+	return ThrottledIn(s, turns.New(n), limit)
+}
+
+// ThrottledIn is Throttled with turns that other queries of staff take as well.
+func ThrottledIn(s Store, t turns.Turns, limit time.Duration) Store {
+	return &throttled{Store: s, turns: t, limit: limit}
 }
 
 type throttled struct {
@@ -54,4 +59,16 @@ func (t *throttled) Calls(ctx context.Context, tenant string, tools []string, fr
 		return struct{}{}, t.Store.Calls(ctx, tenant, tools, from, to, each)
 	})
 	return err
+}
+
+// AgentPlayers implements Store.
+func (t *throttled) AgentPlayers(ctx context.Context, tenant, after string, from, to time.Time, limit int) ([]AgentPlayer, error) {
+	return inTurn(ctx, t, func(ctx context.Context) ([]AgentPlayer, error) {
+		return t.Store.AgentPlayers(ctx, tenant, after, from, to, limit)
+	})
+}
+
+// Oldest implements Store.
+func (t *throttled) Oldest(ctx context.Context, tenant string) (time.Time, error) {
+	return inTurn(ctx, t, func(ctx context.Context) (time.Time, error) { return t.Store.Oldest(ctx, tenant) })
 }

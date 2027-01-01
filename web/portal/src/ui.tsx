@@ -25,6 +25,16 @@ export function useLoad<T>(load: () => Promise<T>, every = 0) {
   return { data, error, reload };
 }
 
+/** The time, which moves while the page is open. */
+export function useNow(every = 30) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), every * 1000);
+    return () => clearInterval(timer);
+  }, [every]);
+  return now;
+}
+
 export function Problem({ text }: { text: string }) {
   return text ? <p className="problem" role="alert">{text}</p> : null;
 }
@@ -82,12 +92,12 @@ export function Toast() {
   return <div className="toast" role="status">{text && <p><Icon name="check" />{text}</p>}</div>;
 }
 
-export function Field(p: { label: string; value: string; set: (v: string) => void; hint?: string; type?: string; auto?: string; required?: boolean; disabled?: boolean }) {
+export function Field(p: { label: string; value: string; set: (v: string) => void; hint?: string; step?: number; type?: string; auto?: string; required?: boolean; disabled?: boolean }) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{p.label}</label>
-      <input id={id} type={p.type ?? 'text'} value={p.value} required={p.required} disabled={p.disabled}
+      <input id={id} type={p.type ?? 'text'} value={p.value} required={p.required} disabled={p.disabled} step={p.step}
         autoComplete={p.auto ?? (p.type === 'password' ? 'new-password' : 'off')} spellCheck={false}
         aria-describedby={p.hint ? id + 'h' : undefined} onChange={(e) => p.set(e.target.value)} />
       {p.hint && <small id={id + 'h'}>{p.hint}</small>}
@@ -104,7 +114,12 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; wid
   const title = useId();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => ref.current?.showModal(), []);
+  useEffect(() => {
+    const before = document.activeElement;
+    ref.current?.showModal();
+    // A browser gives the focus back only when a dialog is closed, not when it is taken off the page.
+    return () => { if (document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus(); };
+  }, []);
   // A long form hides its end, and an error that nobody sees looks like a button that does nothing.
   useEffect(() => { if (error) ref.current?.querySelector('.problem')?.scrollIntoView({ block: 'nearest' }); }, [error]);
   const run = async () => {
@@ -137,7 +152,7 @@ export function Dialog(p: { title: string; submit: string; danger?: boolean; wid
   );
 }
 
-const numeric = new Set(['Players']);
+const numeric = new Set(['Players', 'In', 'Out', 'Difference', 'Total', 'Calls that count']);
 
 /** A table that scrolls inside its own box when the screen is narrow. The columns in wide are hidden there. */
 export function Table({ label, head, wide, children }: { label: string; head: string[]; wide?: string[]; children: ReactNode }) {
@@ -151,6 +166,23 @@ export function Table({ label, head, wide, children }: { label: string; head: st
   );
 }
 
+/**
+ * A part that stays closed until somebody needs it. note says what is inside, so nobody has to open it to know. The
+ * content is not on the page while it is closed, so what somebody types has to live outside of it.
+ */
+export function Fold({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="fold">
+      <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+        <Icon name="chevron" /><span>{title}</span>{note && <small>{note}</small>}
+      </button>
+      {open && <div id={id}>{children}</div>}
+    </div>
+  );
+}
+
 export function Select(p: { label: string; value: string; set: (v: string) => void; options: [string, string][]; disabled?: boolean }) {
   const id = useId();
   return (
@@ -158,6 +190,8 @@ export function Select(p: { label: string; value: string; set: (v: string) => vo
       <label htmlFor={id}>{p.label}</label>
       <select id={id} value={p.value} disabled={p.disabled} onChange={(e) => p.set(e.target.value)}>
         {p.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+        {/* A newer gateway may have a value that this page does not know. Without this the first one would show. */}
+        {!p.options.some(([v]) => v === p.value) && <option value={p.value}>{p.value}</option>}
       </select>
     </div>
   );

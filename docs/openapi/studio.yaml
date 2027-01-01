@@ -22,6 +22,8 @@ tags:
     description: Let a player link an agent, and let the game show and revoke linked agents. Signed with the studio key.
   - name: Confirmations
     description: The player approves or denies a pending action in the game's own UI. Signed with the studio key.
+  - name: Groups of players
+    description: The studio's server says which players have other limits. Signed with the studio key.
   - name: Manifest
     description: Upload, read and roll back the tool manifest. Signed with the admin key.
   - name: Kill switches
@@ -221,6 +223,50 @@ paths:
         '401': {$ref: '#/components/responses/InvalidClient'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/WrongState'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/player-groups:
+    put:
+      tags: [Groups of players]
+      operationId: setPlayerGroup
+      summary: Put players into a group, or take them out
+      description: |
+        A tool may have other limits for a group (`caps_by_group` in the manifest). A player is in one group at most, so
+        this replaces an earlier one. All players of the request are changed, or none. A replica may go on with the
+        earlier group for up to 15 seconds, but never after `until`. `X-AG-Player` names the server or the job that
+        asks, not a player. It is recorded in one audit event with the group and without the players (tool
+        `studio.group.set.<group>` or `studio.group.clear`).
+
+        Groups need Postgres. Without `--postgres-url` the answer is `503`.
+      security: [{studioSignature: []}]
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        description: The players and their group. At most 64 KiB. An unknown field is an error.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlayerGroupRequest'}
+            example: {players: [p1, p2], group: subscriber, until: "2027-02-01T00:00:00Z"}
+      responses:
+        '200':
+          description: The group, and how many players are in the request. One that is named twice counts once.
+          content:
+            application/json:
+              schema: {type: object, required: [players, group], properties: {players: {type: integer}, group: {type: string}, until: {type: string, format: date-time}}}
+              example: {players: 2, group: subscriber, until: "2027-02-01T00:00:00Z"}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '422':
+          description: The active manifest does not name this group. Nothing changed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: unknown_group}
         '503': {$ref: '#/components/responses/Unavailable'}
   /v1/studio/switches:
     get:
@@ -635,6 +681,37 @@ paths:
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/agent-players:
+    get:
+      tags: [Staff]
+      operationId: agentPlayers
+      summary: List the players whose agents used the game
+      description: |
+        Players with at least one call of a tool that succeeded from the day `from` to the day `to`, sorted by the
+        bytes of their id. What players and staff decided does not count as a call. `more` says that there are more
+        players: ask again with `after` set to the last one. `oldest_event` is the time of the oldest event that the
+        gateway still has. Use before that time cannot be seen (`--audit-retention`). `gwctl agent-players`
+        reads it day by day, which keeps each query small.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: from, in: query, required: true, description: 'First day, UTC.', schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, description: 'Last day, UTC, included. At most 31 days in all.', schema: {type: string, format: date}}
+        - {name: after, in: query, required: false, description: 'The last player of the page before.', schema: {type: string}}
+        - {name: limit, in: query, required: false, description: 'Page size. Default 1000, which is also the most. Larger values are clamped.', schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The players.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentPlayers'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /v1/studio/admin/relay/clients:
     get:
       tags: [Staff]
@@ -684,6 +761,69 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ToolUsage'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/economy:
+    get:
+      tags: [Staff]
+      operationId: economyTotals
+      summary: Daily economy totals
+      description: |
+        What each tool with an `economy` brought into the game or took out of it, for each UTC day of the last
+        `days`, by day and then by tool. A day without calls has no row. The totals hold no player.
+        Each replica writes its calls every 5 seconds, so the newest can be missing for that long.
+
+        `total` leaves out the calls in `unknown_calls` and `unmeasured`, so it is too low by them. Never add up
+        different units.
+
+        `today` has every action tool of the active manifest, with what the limits for the whole game have counted
+        today and the limits of now for a player without a group. A gateway from before this endpoint answers `404`.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: days, in: query, required: false, description: 'Days in UTC, today included. Default 30, at most 90, larger values are clamped.', schema: {type: integer, minimum: 1}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The totals.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EconomyTotals'}
+              example:
+                from: "2027-01-01"
+                to: "2027-01-30"
+                rows: [{day: "2027-01-30", tool: sell_resource, unit: coins, flow: in, calls: 120, total: 24000, unknown_calls: 1, unmeasured: 0}]
+                today: [{tool: sell_resource, calls: 121, amount: 12100, unknown_calls: 1, unknown_amount: 100, calls_cap: 0, amount_cap: 2000000}]
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/InvalidClient'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/studio/admin/player-groups:
+    get:
+      tags: [Staff]
+      operationId: playerGroup
+      summary: Show the group of a player
+      description: |
+        What the studio's server said last, without the delay of `PUT /v1/studio/player-groups`. Staff cannot change it here.
+        A group that the active manifest does not name is shown too, and changes no limit.
+      security: [{adminSignature: []}]
+      parameters:
+        - {name: player, in: query, required: true, description: 'The player. 1 to 128 printable ASCII characters.', schema: {type: string}}
+        - $ref: '#/components/parameters/KeyId'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Player'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The group. It is empty when the player has none or its time is over. Without `until` it has no end.
+          content:
+            application/json:
+              schema: {type: object, required: [player, group], properties: {player: {type: string}, group: {type: string}, until: {type: string, format: date-time}}}
+              example: {player: p1, group: subscriber, until: "2027-02-01T00:00:00Z"}
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/InvalidClient'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -1077,6 +1217,14 @@ components:
         tool: {type: string, pattern: '^[a-z][a-z0-9_]{1,63}$', description: "A tool name. Omit for every tool."}
         player: {type: string, minLength: 1, maxLength: 128, description: "Printable ASCII, no spaces. Omit for every player."}
         reason: {type: string, maxLength: 200, description: "Free text for the logs. Not stored in the audit event."}
+    PlayerGroupRequest:
+      type: object
+      additionalProperties: false
+      required: [players, group]
+      properties:
+        players: {type: array, minItems: 1, maxItems: 1000, items: {type: string, minLength: 1, maxLength: 128}, description: "Printable ASCII."}
+        group: {type: string, description: "A group that the active manifest names. Empty takes the players out of their group."}
+        until: {type: string, format: date-time, description: "When it ends, in the future and with a zone. Afterwards the player has no group. Without it there is no end."}
     SwitchResult:
       type: object
       required: [switch, on]
@@ -1148,6 +1296,24 @@ components:
               denied: {type: integer}
               error: {type: integer}
               tools: {type: array, items: {type: string}, description: "Names of the tools called, sorted."}
+    AgentPlayers:
+      type: object
+      required: [from, to, players, more]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        oldest_event: {type: string, format: date-time, description: Left out when there is no event.}
+        more: {type: boolean}
+        players:
+          type: array
+          items:
+            type: object
+            required: [player, first_call, last_call, calls]
+            properties:
+              player: {type: string}
+              first_call: {type: string, format: date-time}
+              last_call: {type: string, format: date-time}
+              calls: {type: integer}
     ToolUsage:
       type: object
       required: [since, tools]
@@ -1164,6 +1330,40 @@ components:
               denied: {type: integer}
               error: {type: integer}
               players: {type: integer, description: "Distinct players."}
+    EconomyTotals:
+      type: object
+      required: [from, to, rows, today]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date, description: "Today in UTC."}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [day, tool, unit, flow, calls, total, unknown_calls, unmeasured]
+            properties:
+              day: {type: string, format: date}
+              tool: {type: string}
+              unit: {type: string}
+              flow: {type: string, enum: [in, out]}
+              calls: {type: integer, description: "Calls that succeeded."}
+              total: {type: integer, format: int64, description: "Their sum. It stops at the largest 64 bit number."}
+              unknown_calls: {type: integer, description: "Calls with the result outcome_unknown. Nobody knows their value."}
+              unmeasured: {type: integer, description: "Calls that succeeded without a usable number."}
+        today:
+          type: array
+          description: By tool.
+          items:
+            type: object
+            required: [tool, calls, amount, unknown_calls, unknown_amount, calls_cap, amount_cap]
+            properties:
+              tool: {type: string}
+              calls: {type: integer, description: "Calls of all players that count toward the limits today."}
+              amount: {type: integer, format: int64, description: "The sum of their amount_param."}
+              unknown_calls: {type: integer, description: "Those of calls with the result outcome_unknown."}
+              unknown_amount: {type: integer, format: int64, description: "The part of amount that is theirs."}
+              calls_cap: {type: integer, description: "0: no limit."}
+              amount_cap: {type: integer, format: int64, description: "0: no limit."}
     LimitsPreviewRequest:
       type: object
       additionalProperties: false

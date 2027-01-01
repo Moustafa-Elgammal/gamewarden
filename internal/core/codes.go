@@ -31,6 +31,8 @@ var Codes = []CodeInfo{
 	{"cooldown", "policy", "The tool was used too recently, or a call of it is still running.", "Wait the number of seconds in the message."},
 	{"daily_call_cap", "policy", "The tool's per-day call count is used up.", "Do not retry until the next day."},
 	{"daily_amount_cap", "policy", "The call would exceed the per-day amount for the tool.", "Retry with a smaller amount, or wait until the next day."},
+	{"game_daily_call_cap", "policy", "All players together have used up the game's calls of this tool for the day.", "Do not retry until the next day."},
+	{"game_daily_amount_cap", "policy", "The call would exceed what all players together may use of this tool in a day.", "Do not retry until the next day."},
 	{"policy_unavailable", "pipeline and dev API", "The policy store failed. Action tiers fail closed.", "Try again later. Nothing was changed."},
 	{"invalid_principal", "connector", "The player or call identifier is not a safe header value, so nothing was signed or sent.", "This is a gateway or studio configuration problem. Do not retry."},
 	{"backend_rejected", "connector", "The game backend answered 4xx. The message is the backend's own text (at most 500 characters).", "Read the message, it says why. Change the call or stop."},

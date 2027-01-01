@@ -36,6 +36,7 @@ config:
   redisTLS: false         # connect over TLS. The certificate must match the host in redisAddr
   redisCASecret: ""       # Secret with the CA in ca.crt, when Redis's certificate is not from a public CA
   auditRetention: 720h    # 0 keeps audit events forever
+  economyRetention: 9600h # daily economy totals, 400 days. 0 keeps them forever
   manifestPoll: 15s
   relayTicketTTL: 60s
   clientIPHeader: ""      # set ONLY behind a proxy that overwrites it, for example X-Real-IP. The first value counts, so a proxy that appends to X-Forwarded-For lets a client choose its address
@@ -130,7 +131,7 @@ topologySpreadConstraints: []
 # A pod that stops keeps answering this long, until nobody sends it requests any more. Needs Kubernetes 1.30, older
 # versions ignore it. Part of terminationGracePeriodSeconds.
 drainSeconds: 5
-terminationGracePeriodSeconds: 50   # drainSeconds, then up to 40 for running calls, queued audit events and spans
+terminationGracePeriodSeconds: 75   # drainSeconds, then up to 60 for running calls, daily totals, queued audit events and spans, and 10 to spare
 
 podSecurityContext:
   runAsNonRoot: true

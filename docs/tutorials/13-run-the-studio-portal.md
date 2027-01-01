@@ -140,6 +140,9 @@ docker compose -f examples/portal/compose.yml --profile demo --profile local dow
 - The [runbook](../RUNBOOK.md#studio-portal) has the installation on Kubernetes, backups, keys and what to
   do when something is wrong.
 
+- **Update the gateways first, then the portal**, and publish a manifest with new fields last. Going back is the other way round. See
+  the [runbook](../RUNBOOK.md#update-from-v070-and-the-way-back).
+
 ## What you learned
 
 - One portal shows every game. What a person sees and may do comes from their role for each game.

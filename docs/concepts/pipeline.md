@@ -19,7 +19,7 @@ flowchart TD
   E -- yes --> F{Tool needs confirmation?}
   F -- yes, not approved --> X5[confirmation_required or confirmation_denied]
   F -- approved or not needed --> G[Reserve: cooldown and daily caps]
-  G -- refused --> X6[cooldown, daily_call_cap, daily_amount_cap]
+  G -- refused --> X6[cooldown, a daily cap of the player or of the game]
   G -- reserved --> H[Signed call to the game]
   H -- nothing was sent --> R[Release the reservation]
   R --> X7[backend_unavailable]
@@ -50,7 +50,7 @@ flowchart TD
 4. **Validate.** Types, ranges, enums, required arguments, string length, no trailing data.
 5. **Confirmation gate.** Only for tools with `confirm: true`. Without the player's approval the
    call stops here.
-6. **Reserve.** Claims the cooldown and the daily caps before the call. So a tool with a cooldown runs one
+6. **Reserve.** Claims the cooldown, the daily caps of the player and those of the whole game before the call, in one step. So a tool with a cooldown runs one
    call at a time for each player.
 7. **Signed call.** The connector sends a signed request to your backend (or down the relay socket).
 8. **Settle.** A call that worked, or may have, keeps the claim. A refusal, or a call that was never

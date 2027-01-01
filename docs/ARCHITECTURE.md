@@ -13,7 +13,7 @@ Implemented in `internal/gateway`. The order is deliberate.
 | 1. Lookup | Find the tool in the manifest | An unknown name goes on to step 2 as a read, so it is counted and audited too |
 | 2. Admit | Kill switch, per-minute rate limit, then the tier and the scope of the grant | Counts every attempt, also one for an unknown, sensitive or not granted tool, so bad requests cannot dodge the limit |
 | 3. Validate | Check arguments against the manifest params | Errors name the field and the fix so the agent can self-correct |
-| 4. Reserve | Cooldown and daily caps, claimed atomically | Concurrent calls cannot both pass a cap that has room for one, or a cooldown |
+| 4. Reserve | Cooldown, daily caps of the player and those of the whole game, claimed atomically. For tools with `caps_by_group` the group is read first, and the time picks the season | Concurrent calls cannot both pass a cap that has room for one, or a cooldown |
 | 5. Call | Signed request to the backend | Transport errors are Go errors, so the caller fails closed. One from before sending is marked `connector.ErrNotSent` |
 | 6. Settle | Keep the claim when the game acted or may have, release it when it certainly did not | A refused call costs nothing ([table](PROTOCOL.md#when-a-call-counts)) |
 | 7. Audit | Record the outcome, including denials | The log is complete, not only successes |
@@ -33,8 +33,12 @@ internal/policy    Policy and Switchboard interfaces, in-memory store
 internal/policy/redisstore  shared Redis store (Lua scripts, atomic across replicas)
 internal/policy/pgswitch  the lasting record of kill switches in Postgres
 internal/policy/policytest  the contract every store must pass
+internal/economy   daily totals of what tools do to the game's economy: Recorder (adds up in memory), Store, memory store; pgstore and economytest below it
+internal/groups    which group a player is in: Store, memory store, a cache of fixed size; pgstore and groupstest below it
+internal/compare   the comparison report of gwctl compare. Runs on the studio's computer, without a key or the network
 internal/connector Connector interface, level 0 REST connector, Mux (picks the connector by tool backend)
 internal/relay     WebSocket relay for client-authoritative games: Hub, tickets, handlers, Bus (Memory); redisbus and bustest below it
+internal/groups    which group a player is in: Store, memory store, pgstore (Postgres), Cache for the gateway, studio Handler, groupstest contract
 internal/audit     Auditor and Store interfaces, Ring (memory), slog, pgstore (Postgres)
 internal/limitpreview  replays recorded calls against other limits. KeepsReservation must agree with internal/gateway
 internal/activity  activity feed endpoints: player feed (studio key) and admin feed (admin key)
@@ -52,6 +56,16 @@ examples/city      example manifest and a fake backend
 site               project site and docs (Astro Starlight, built in a container, reads docs/); test/docs validates manifest examples in the docs
 ```
 
+## Limits, groups and the economy
+
+One function decides which limits hold: `Tool.CapsAt(group, now)` in `internal/core`. The pipeline gives the policy store a tool
+whose `Caps` are its result, so the stores know neither groups nor seasons. The order is in
+[MANIFEST.md](MANIFEST.md#which-limit-counts).
+
+The limits for the whole game are counters of the policy store, next to those of each player, and are claimed in the same step. The
+daily totals are something else: `internal/economy` adds them up after a call, for people to look at. No limit reads them, and a
+failure there never stops a call.
+
 ## Tracing
 
 Off by default. With `--otel` or an `OTEL_EXPORTER_OTLP_ENDPOINT`, the gateway exports
@@ -62,6 +76,7 @@ POST /mcp                      server span; links to an incoming traceparent (jo
   gamewarden.call              tool, tier, tenant, player, args_sha256, outcome, code
     gamewarden.admit
     gamewarden.validate
+    gamewarden.group           action tools with limits by group only
     gamewarden.confirm         tools with confirm only; on a repeat, links to the ask and the decision
     gamewarden.reserve
     gamewarden.backend         backend=http|relay

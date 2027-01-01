@@ -7,8 +7,26 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## [Unreleased]
 
+**Update in this order: every gateway, then the portal, then publish the first manifest with the new fields below. To go back to
+v0.7.0, do it the other way round: first a manifest without them, then the portal, then the gateways.** v0.7.0 refuses a manifest that
+has them, and its portal drops them. See the
+[runbook](docs/RUNBOOK.md#update-from-v070-and-the-way-back).
+
 ### Added
 
+- Limits for the whole game: `game_per_day_calls` and `game_per_day_amount` count all players together. When one is used up, agents get
+  `game_daily_call_cap` or `game_daily_amount_cap`. The metric `gamewarden_game_cap_used_ratio` and alerts tell you before that. Such a limit
+  is at least 10 times the limit for one player, is not for `relay` tools, and is exact from the next UTC day after the update. It is
+  counted in Redis, so give Redis persistence. A call of such a tool goes on when the agent leaves.
+- Daily totals: with `economy` in the manifest, the gateway adds up what a tool brings into the game or takes out, for each day and
+  without players. They are in the new part **Economy** of the portal and at `GET /v1/studio/admin/economy`, and are kept for
+  `--economy-retention` (400 days).
+- Other limits for groups of players (`groups`, `caps_by_group`) and for a time (`seasons`). Your backend says who is in a group, with
+  `PUT /v1/studio/player-groups`. Put the strict limit into `caps`, and let groups raise it. Groups need Postgres.
+- `gwctl agent-players` writes down who used an agent, and `gwctl compare` compares players with and without one. The comparison needs no
+  key and no network, so your payments stay on your computer.
+- Tutorials [19](docs/tutorials/19-see-and-limit-the-economy.md), [20](docs/tutorials/20-limits-for-groups-and-seasons.md) and
+  [21](docs/tutorials/21-compare-players-with-and-without-an-agent.md) show all of this. The city example has a limit for the game.
 - In the studio portal, **Edit** next to a tool on the Tools page makes a draft of the change, and **Edit as text** in a draft
   opens the whole manifest as YAML or JSON. Both go through the same checks and roles as before. The pages say what the manifest is.
 - `make site-ui` looks at every page of the docs site like a visitor, and presses every copy button. The portal's browser
@@ -20,6 +38,9 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Fixed
 
+- With Redis 6.2 and 7.0, a call that the game refused gives its limits and its cooldown back, as with newer versions. Redis 6.2 is
+  now named as the oldest supported version, and CI tests with it.
+- A call that is given back counts once, also when the connection to Redis breaks at that moment and the gateway repeats the command.
 - YAML that would be read as another value is refused, with its line: `cooldown_seconds: 1.9` became 1, `017` became 15, and
   a second document was left out. **Write whole numbers in digits only, and text that looks like a number in quotes.**
   A file that a gateway starts with already keeps working, with `breaks newer rules` in the log. See

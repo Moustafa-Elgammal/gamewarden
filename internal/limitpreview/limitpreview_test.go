@@ -196,6 +196,29 @@ func TestKeepsReservationAgreesWithTheGateway(t *testing.T) {
 	}
 }
 
+// A call that the limit for the game refuses is recorded as one, and is not judged.
+func TestGameLimitsAgreeWithTheGateway(t *testing.T) {
+	m, err := manifest.Parse(strings.NewReader(`{"version":1,"tools":[{"name":"sell","description":"Sell","tier":"medium",
+		"caps":{"per_day_calls":1,"game_per_day_calls":10},"http":{"method":"POST","url":"/sell"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	game := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer game.Close()
+	events := &audit.Memory{}
+	svc := gateway.New(m, policy.NewMemory(policy.DefaultLimits, nil), connector.NewHTTP(game.URL, "k", []byte("s"), connector.AllowPrivate()), events)
+	replay := limitpreview.New([]limitpreview.Limit{{Tool: "sell", PerDayCalls: 1}}, 100)
+	for i := range 12 {
+		svc.Call(t.Context(), core.Principal{TenantID: "t", PlayerID: fmt.Sprint("p", i)}, "sell", nil)
+	}
+	for _, e := range events.Events() {
+		replay.Add(audit.Call{Player: e.Player, Tool: e.Tool, Outcome: e.Outcome, Code: e.Code, Time: e.Time})
+	}
+	if got, want := replay.Result().Tools[0], (limitpreview.Tool{Name: "sell", Calls: 10, Players: 10, RefusedBefore: 2}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 func TestKeepsReservation(t *testing.T) {
 	for _, tc := range []struct {
 		outcome, code string
@@ -232,6 +255,9 @@ func TestCounts(t *testing.T) {
 		at("b", "sell", "error", "backend_unavailable", 3*time.Hour),
 		at("b", "sell", "denied", "cooldown", 3*time.Hour),
 		at("b", "sell", "denied", "daily_call_cap", 3*time.Hour),
+		at("b", "sell", "denied", "game_daily_call_cap", 3*time.Hour),
+		at("b", "sell", "denied", "game_daily_amount_cap", 3*time.Hour),
+		at("b", "sell", "error", "game_daily_call_cap", 3*time.Hour), // not a refusal
 		at("b", "sell", "denied", "rate_limited", 3*time.Hour),
 		at("b", "sell", "denied", "switched_off", 3*time.Hour),
 		at("b", "sell", "denied", "confirmation_required", 3*time.Hour),
@@ -244,7 +270,7 @@ func TestCounts(t *testing.T) {
 		}
 	}
 	want := limitpreview.Result{First: midnight, Last: midnight.Add(4 * time.Hour), PlayersRefused: 1, Tools: []limitpreview.Tool{
-		{Name: "sell", Calls: 5, Players: 2, RefusedCooldown: 1, RefusedDay: 1, PlayersRefused: 1, RefusedBefore: 3},
+		{Name: "sell", Calls: 5, Players: 2, RefusedCooldown: 1, RefusedDay: 1, PlayersRefused: 1, RefusedBefore: 5},
 		{Name: "build", Calls: 2, Players: 1, RefusedDay: 1, PlayersRefused: 1},
 		{Name: "free", Calls: 2, Players: 1},
 		{Name: "never"},

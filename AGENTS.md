@@ -66,7 +66,7 @@ require a host install.
 ## Architecture in one minute
 
 Call pipeline in `internal/gateway`: lookup -> Admit (rate limit, counts every attempt) ->
-validate args -> confirmation gate (tools with `confirm`) -> Reserve (cooldown, daily caps) -> connector call (signed) -> Settle
+validate args -> confirmation gate (tools with `confirm`) -> Reserve (cooldown, daily caps of the player and of the game) -> connector call (signed) -> Settle
 (keep or release) -> audit. Expected failures are `core.Result{OK:false, Code, Message}`,
 never Go errors. Transport failures are Go errors so callers fail closed.
 
@@ -80,7 +80,9 @@ across players, admin key), `limitpreview` (replays recorded calls against other
 `KeepsReservation` must agree with `gateway`), `obs` (dependency-free Prometheus metrics),
 `bodylimit` (what is taken in before anybody is known), `turns` (how many do something costly at a time),
 `preflight` (checks of a running setup from outside, used by `gwctl preflight` and `test/conformance`),
-`redisconf` (the `--redis-*` settings, shared by the gateway and gwctl), `pkg/agentsig` (public signing library).
+`redisconf` (the `--redis-*` settings, shared by the gateway and gwctl), `economy` (daily totals without players; no limit
+reads them), `groups` (which group a player is in, said only by the studio's backend), `compare` (the report of `gwctl compare`,
+runs on the studio's computer), `pkg/agentsig` (public signing library).
 Details: `docs/ARCHITECTURE.md`, protocol: `docs/PROTOCOL.md`, security: `docs/SECURITY-MODEL.md`.
 
 `make fmt` only checks (fails if `gofmt -l` lists files); it does not rewrite. Fix with
@@ -121,7 +123,8 @@ repository cannot provide (a provider tenant, Unity build modules and a device).
 Standing rules from earlier milestones:
 
 - New policy, confirmation or relay bus stores must pass their contract suite: `policytest.Run`,
-  `confirmtest.Run`, `bustest`. Portal stores: `portaltest.Run`.
+  `confirmtest.Run`, `bustest`. Portal stores: `portaltest.Run`. Daily totals: `economytest.Run`. Groups: `groupstest.Run`.
+- `Tool.CapsAt` in `core` alone decides which limit counts (season and group). Use it, never `Caps` of a tool from the manifest.
 - Redis and Postgres tests read `GAMEWARDEN_TEST_REDIS_ADDR` and `GAMEWARDEN_TEST_POSTGRES_URL`
   (set by the `dev` service) and skip without them. CI runs them with service containers.
 - `cmd/gateway` uses OAuth unless `--dev-auth` is set; compose keeps `--dev-auth` for the demo.

@@ -757,6 +757,41 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 21,
+      "title": "Limits for the whole game: used today",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tool, kind) (gamewarden_game_cap_used_ratio)",
+          "legendFormat": "{{tool}} {{kind}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {}
     }
   ]
 }

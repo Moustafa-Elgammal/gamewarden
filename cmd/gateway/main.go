@@ -38,7 +38,11 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/confirm/pgstore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/connector"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/economy"
+	economypg "github.com/Moustafa-Elgammal/gamewarden/internal/economy/pgstore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/gateway"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/groups"
+	groupspg "github.com/Moustafa-Elgammal/gamewarden/internal/groups/pgstore"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/httpapi"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifeststore"
@@ -55,6 +59,7 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig/redisreplay"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/switchapi"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/tracing"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/turns"
 )
 
 // auditPruneLoop deletes audit events older than the retention once an hour until ctx ends.
@@ -76,10 +81,11 @@ func auditPruneLoop(ctx context.Context, log *slog.Logger, s audit.Store, retent
 	}
 }
 
-// pruneLoop removes expired OAuth rows and clients that are no longer live once an hour until ctx ends.
+// pruneLoop removes expired OAuth rows, clients that are no longer live and memberships in groups that have ended
+// once an hour until ctx ends.
 func pruneLoop(ctx context.Context, log *slog.Logger, s interface {
 	Prune(context.Context) (int64, error)
-}) {
+}, members groups.Store) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -90,9 +96,14 @@ func pruneLoop(ctx context.Context, log *slog.Logger, s interface {
 			n, err := s.Prune(ctx)
 			if err != nil {
 				log.Error("prune auth store", "err", err)
-				continue
+			} else {
+				log.Info("pruned auth store", "rows", n)
 			}
-			log.Info("pruned auth store", "rows", n)
+			if n, err := members.Prune(ctx, time.Now()); err != nil {
+				log.Error("prune groups of players", "err", err)
+			} else if n > 0 {
+				log.Info("pruned groups of players", "rows", n)
+			}
 		}
 	}
 }
@@ -272,6 +283,7 @@ func main() {
 		clientIPHdr   = flag.String("client-ip-header", "", "trusted header carrying the client address, for example X-Forwarded-For. Set it ONLY behind a proxy that overwrites it, or clients can evade rate limits")
 		studioKeys    = flag.String("studio-keys-file", "", "JSON file {\"key-id\":\"secret\"} of extra studio keys, for rotation. Reloaded on SIGHUP. Added to --studio-key-id")
 		auditKeep     = flag.Duration("audit-retention", 720*time.Hour, "how long audit events are kept for the activity feed (0 keeps them forever)")
+		economyKeep   = flag.Duration("economy-retention", 9600*time.Hour, "how long the daily economy totals are kept (0 keeps them forever)")
 		auditQueue    = flag.Int("audit-queue", 0, "queue audit events and write them in batches (needs --postgres-url). The value is the queue size in events; 0 writes each event before the call returns. A crash can lose queued events")
 		auditBatch    = flag.Int("audit-batch-size", 500, "most audit events in one batch write (with --audit-queue)")
 		auditFlush    = flag.Duration("audit-flush-interval", 200*time.Millisecond, "longest an audit event waits for its batch (with --audit-queue)")
@@ -467,6 +479,8 @@ func main() {
 	var authStore auth.Store = memAuth
 	var manifests manifeststore.Store = manifeststore.NewMemory(nil)
 	var auditStore audit.Store = &audit.Ring{}
+	var totals economyStore = economy.NewMemory()
+	members := localGroups(*devAuth)
 	staffQueries := 1 // at a time, see audit.Throttled
 	if *postgresURL != "" {
 		// newPGPool only checks the settings: pgx connects on first use, inside the retried step below.
@@ -486,14 +500,16 @@ func main() {
 			sws := pol.(policy.SwitchSyncer) // Memory and Redis both implement it
 			swr := pgswitch.New(pool, *tenant)
 			sws.RecordSwitches(swr)
+			gs := groupspg.New(pool, nil)
 			aus := auditpg.New(pool)
 			aus.OnError = func(err error) { log.Error("audit store write failed", "err", err) }
+			ecs := economypg.New(pool)
 			staffQueries = staffTurns(int(pool.Config().MaxConns))
 			// One migration at a time across replicas (see withMigrationLock). Connecting, waiting
 			// for the lock and migrating are one attempt, retried within the startup budget.
 			err = waitForDependency(ctx0, startupLeft(), 10*time.Second, func(ctx context.Context) error {
 				return withMigrationLock(ctx, pool, func() error {
-					for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate, swr.Migrate} {
+					for _, m := range []func(context.Context) error{cs.Migrate, as.Migrate, ms.Migrate, aus.Migrate, swr.Migrate, ecs.Migrate, gs.Migrate} {
 						if err := m(ctx); err != nil {
 							return err
 						}
@@ -503,7 +519,7 @@ func main() {
 				})
 			}, retryLog("postgres"))
 			if err == nil {
-				confirmations, authStore, manifests, auditStore = cs, as, ms, aus
+				confirmations, authStore, manifests, auditStore, totals, members = cs, as, ms, aus, ecs, gs
 				defer pool.Close()
 				if *auditQueue > 0 {
 					var ab *audit.Batcher
@@ -535,9 +551,9 @@ func main() {
 					}
 				}
 				ready = append(ready, obs.Check{Name: "postgres", Fn: pool.Ping})
-				go pruneLoop(ctx0, log, as)
+				go pruneLoop(ctx0, log, as, members)
 				go switchLoop(ctx0, log, sws, switchSyncEvery)
-				log.Info("stores", "confirmations", "postgres", "auth", "postgres", "manifests", "postgres", "audit", "postgres", "switches", "postgres")
+				log.Info("stores", "confirmations", "postgres", "auth", "postgres", "manifests", "postgres", "audit", "postgres", "switches", "postgres", "player_groups", "postgres")
 			}
 		}
 		if err != nil {
@@ -546,7 +562,10 @@ func main() {
 		}
 	} else {
 		log.Warn("confirmation and auth stores", "kind", "memory", "note", "approvals, clients and grants are per process and lost on restart")
-		go pruneLoop(ctx0, log, authStore)
+		if !*devAuth {
+			log.Warn("groups of players", "kind", "none", "note", "they need --postgres-url. Without it PUT "+groups.Path+" answers 503, and tools with caps_by_group are refused")
+		}
+		go pruneLoop(ctx0, log, authStore, members)
 		if redisOpts != nil {
 			log.Warn("kill switches", "kind", "redis", "note", "without --postgres-url Redis is the only place that has them: give it persistence and maxmemory-policy noeviction, or a stopped tool starts again when Redis loses its data")
 		}
@@ -569,12 +588,16 @@ func main() {
 	}
 	events := audit.Multi{audit.Slog{L: log}, auditStore}
 	confirmations = confirm.Audited(confirmations, events)
+	recorder, closeRecorder := startEconomy(ctx0, log, metrics.Reg, totals, *economyKeep)
+	defer closeRecorder() // runs before the audit queue is written and the pool closes
 	svc := gateway.New(m,
 		pol,
 		connector.Mux{HTTP: backendConn, Relay: relay.NewConnector(relayHub)},
 		events,
 		gateway.WithConfirmations(confirmations),
 		gateway.WithObserver(metrics),
+		gateway.WithEconomy(recorder),
+		gateway.WithGroups(groups.NewCache(members, groups.CacheSize, nil)),
 		gateway.WithMaxScope(scopeCap),
 		gateway.WithTracerProvider(tp))
 	ready = append(ready, obs.Check{Name: "manifest", Fn: func(context.Context) error {
@@ -582,13 +605,13 @@ func main() {
 			return errors.New("no tools loaded")
 		}
 		return nil
-	}})
+	}}, groupsNote(members, svc))
 
 	if *auditKeep > 0 {
 		go auditPruneLoop(ctx0, log, auditStore, *auditKeep)
 	}
 
-	mgr := manifeststore.NewManager(manifests, *tenant, svc)
+	mgr := manifeststore.NewManager(manifests, *tenant, warnGroups{svc, members, log})
 	bctx, bcancel := context.WithTimeout(context.Background(), 10*time.Second)
 	av, seeded, err := mgr.Bootstrap(bctx, "bootstrap", seed, seedFmt)
 	bcancel()
@@ -656,6 +679,7 @@ func main() {
 		mux.Handle("/v1/studio/confirmations/", studio)
 		// The player's own activity feed: what their agents did, signed by the studio.
 		mux.Handle(activity.PlayerPath, activity.PlayerHandler(auditStore, *tenant, sv))
+		mux.Handle(groups.Path, groups.Handler(groups.Config{Tenant: *tenant, Verifier: sv, Store: members, Known: svc.HasGroup, Audit: events}))
 		mountRelay(log, mux, relayHub, *tenant, sv, *relayTTL, allowedOrigins)
 		if adminSecret := os.Getenv("GAMEWARDEN_ADMIN_SECRET"); adminSecret != "" || *adminKeys != "" {
 			av := studiosig.New(studiosig.Config{MaxBody: manifeststore.MaxUpload, Replay: adminReplay})
@@ -669,14 +693,16 @@ func main() {
 			mux.Handle("/v1/studio/manifest", mh)
 			mux.Handle("/v1/studio/manifest/", mh)
 			// 20 seconds, so that a slow query gives a clean 503 before the server's write timeout.
-			forStaff := audit.Throttled(auditStore, staffQueries, 20*time.Second)
+			staff := turns.New(staffQueries)
+			forStaff := audit.ThrottledIn(auditStore, staff, 20*time.Second)
 			mux.Handle(activity.AdminPath, activity.AdminHandler(forStaff, *tenant, av))
 			var clients adminapi.Relay // stays nil without the relay, so its endpoint says so
 			if os.Getenv("GAMEWARDEN_RELAY_SECRET") != "" {
 				clients = relayHub
 			}
 			mux.Handle("/v1/studio/admin/", adminapi.Handler(adminapi.Config{Tenant: *tenant, Verifier: av,
-				Grants: authStore, Activity: forStaff, Relay: clients, Audit: events}))
+				Grants: authStore, Activity: forStaff, Groups: members, Relay: clients, Audit: events,
+				Economy: &adminapi.Economy{Totals: totals, Turns: staff, Tools: svc.Tools, Usage: gameUsage(pol)}}))
 			mux.Handle(switchapi.Path, switchapi.Handler(switches, av, *tenant, events))
 		} else {
 			log.Info("manifest endpoints not mounted", "reason", "neither GAMEWARDEN_ADMIN_SECRET nor --admin-keys-file is set")
@@ -723,12 +749,15 @@ func main() {
 	shutdown(srv, finishCalls, log)
 }
 
-// How long each step of a stop may take. The chart's terminationGracePeriodSeconds covers all of them, and
-// drainSeconds before the first.
+// How long each step of a stop may take. The chart's terminationGracePeriodSeconds covers all of them,
+// drainSeconds before the first, and 10 seconds more.
 const (
-	// finishCalls is enough for the slowest call: 10 seconds in the game, and the stores' deadlines after it. Cutting
-	// it off could lose its audit event.
-	finishCalls = 25 * time.Second
+	// finishCalls is enough for the slowest call, which has a limit for the whole game and stores that hardly answer:
+	// 3 seconds for the player's group, 5 for the approval, 5 for Reserve, 10 in the game, and 5 each to settle the
+	// limits, to settle the approval and for the audit event. That is 38. Cutting it off could lose its audit event and
+	// its total.
+	finishCalls = 40 * time.Second
+	writeTotals = 5 * time.Second  // the daily economy totals since the last write
 	writeQueue  = 10 * time.Second // what --audit-queue still holds
 	flushSpans  = 5 * time.Second
 )

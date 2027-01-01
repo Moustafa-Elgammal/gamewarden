@@ -12,7 +12,7 @@ interface Answer {
   from?: string; to?: string; // missing when there was nothing to ask the gateway
   complete: boolean; stopped: '' | 'time' | 'players';
   first_call: string | null; players_refused: number; tools: Judged[];
-  not_covered: { tool: string; why: 'amount' | 'too_many' }[];
+  not_covered: { tool: string; why: 'amount' | 'game' | 'variants' | 'too_many' }[];
 }
 
 const periods: [string, string][] = [['1', 'Today'], ['3', 'Last 3 days'], ['7', 'Last 7 days']];
@@ -53,7 +53,7 @@ export function Preview({ at, rev, live }: { at: string; rev: number; live: numb
   return (
     <section>
       <h2>What these limits would have refused</h2>
-      <p className="muted">Checks the recorded calls of players against the calls a day and the seconds between calls in this draft. It changes nothing. The amount a day is not covered, because the amounts of past calls are not kept.</p>
+      <p className="muted">Checks the recorded calls of players against the calls a day and the seconds between calls in this draft. It changes nothing. The amount a day is not covered, because the amounts of past calls are not kept. Limits for all players together, for groups and for seasons are not covered either.</p>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <Select label="Recorded calls of" value={days} set={setDays} options={periods} />
         <button className="quiet" disabled={busy}><Icon name="search" />{busy ? 'Working…' : 'Check past calls'}</button>
@@ -91,8 +91,8 @@ function Summary({ data }: { data: Answer }) {
 }
 
 function Details({ data }: { data: Answer }) {
-  const amounts = data.not_covered.filter((x) => x.why === 'amount').map((x) => x.tool);
-  const tooMany = data.not_covered.filter((x) => x.why === 'too_many').map((x) => x.tool);
+  const why = (reason: Answer['not_covered'][number]['why']) => data.not_covered.filter((x) => x.why === reason).map((x) => x.tool);
+  const [amounts, games, variants, tooMany] = [why('amount'), why('game'), why('variants'), why('too_many')];
   return (
     <>
       {data.first_call && (
@@ -102,6 +102,8 @@ function Details({ data }: { data: Answer }) {
         </>
       )}
       {amounts.length > 0 && <p className="notice">Not covered: the new amount a day of {amounts.join(', ')}. It can refuse more calls than you see here.</p>}
+      {games.length > 0 && <p className="notice">Not covered: the limit for all players together of {games.join(', ')}.</p>}
+      {variants.length > 0 && <p className="notice">Not the whole answer for {variants.join(', ')}: this counts as if no player were in a group and no season were on, because past calls do not say that.</p>}
       {tooMany.length > 0 && <p className="notice">Only the first {count(data.tools.length)} tools by name were checked. Not checked: {tooMany.join(', ')}.</p>}
       {data.tools.length > 0 && <p className="muted">This repeats what happened. With other limits, players and their agents would have done other things. Calls that were never recorded are missing. The limit a minute, stopped tools and what an agent is allowed to do are not checked. Days start at midnight UTC, like the limits.</p>}
     </>

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Helpers of the portal tutorials' scripts (13 to 16). Source it, it does nothing on its own. It does by API
+# Helpers of the portal tutorials' scripts (13 to 17, 19 to 21). Source it, it does nothing on its own. It does by API
 # what the tutorials do by clicking, and plays the authenticator app.
 #   PORTAL_LOCAL_PORT  set it before, so that two tutorials do not share a port
 

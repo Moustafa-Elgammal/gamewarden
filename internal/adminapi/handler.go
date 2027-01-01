@@ -53,6 +53,8 @@ type Activity interface {
 	ActivePlayers(ctx context.Context, tenant string, since time.Time, limit int) ([]audit.PlayerActivity, error)
 	Usage(ctx context.Context, tenant string, since time.Time) ([]audit.ToolUsage, error)
 	Calls(ctx context.Context, tenant string, tools []string, from, to time.Time, each func(audit.Call) bool) error
+	AgentPlayers(ctx context.Context, tenant, after string, from, to time.Time, limit int) ([]audit.AgentPlayer, error)
+	Oldest(ctx context.Context, tenant string) (time.Time, error)
 }
 
 // Relay lists connected game clients. relay.Hub implements it.
@@ -66,8 +68,10 @@ type Config struct {
 	Verifier *studiosig.Verifier // the admin key's
 	Grants   Grants
 	Activity Activity
+	Groups   Groups
 	Relay    Relay         // nil when the relay is off: its endpoint then answers 404
 	Audit    audit.Auditor // nil: revocations are only logged
+	Economy  *Economy      // nil: its endpoint answers 404
 	Now      func() time.Time
 }
 
@@ -78,18 +82,27 @@ type Config struct {
 //	GET    /v1/studio/admin/players        players active in the last ?minutes
 //	GET    /v1/studio/admin/relay/clients  players whose game client is connected
 //	GET    /v1/studio/admin/usage          calls per tool in the last ?hours
+//	GET    /v1/studio/admin/economy        totals of each tool for the last ?days
+//	GET    /v1/studio/admin/player-groups  the group of ?player
+//	GET    /v1/studio/admin/agent-players  players whose agents used the game, for gwctl agent-players
 //	POST   /v1/studio/admin/limits/preview what other limits would have refused in the last days
 func Handler(c Config) http.Handler {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	h := &handler{Config: c, relay: turns.New(1), preview: turns.New(1)}
+	h := &handler{Config: c, relay: turns.New(1), preview: turns.New(1), totals: turns.New(1)}
+	if c.Economy != nil && c.Economy.Turns != nil {
+		h.totals = c.Economy.Turns
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/studio/admin/grants", h.signed(h.grants))
 	mux.HandleFunc("DELETE /v1/studio/admin/grants/{id}", h.signed(h.revoke))
 	mux.HandleFunc("GET /v1/studio/admin/players", h.signed(h.players))
 	mux.HandleFunc("GET /v1/studio/admin/relay/clients", h.signed(h.clients))
 	mux.HandleFunc("GET /v1/studio/admin/usage", h.signed(h.usage))
+	mux.HandleFunc("GET /v1/studio/admin/economy", h.signed(h.economy))
+	mux.HandleFunc("GET /v1/studio/admin/player-groups", h.signed(h.playerGroup))
+	mux.HandleFunc("GET /v1/studio/admin/agent-players", h.signed(h.agentPlayers))
 	mux.HandleFunc("POST /v1/studio/admin/limits/preview", h.signedRead(h.limitsPreview))
 	return mux
 }
@@ -98,6 +111,7 @@ type handler struct {
 	Config
 	relay   turns.Turns // the list of all connected clients is read each time, so one at a time
 	preview turns.Turns // see limitsPreview
+	totals  turns.Turns // see Economy.Turns
 }
 
 func reply(w http.ResponseWriter, status int, v any) {

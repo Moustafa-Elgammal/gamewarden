@@ -1,4 +1,4 @@
-.PHONY: oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-portal-check k8s-portal-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check golive-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-ui site-dashes docs-quality
+.PHONY: redis-oldest-test redis-oldest-check oidc-keycloak-check k8s-tutorial-check k8s-shell k8s-portal-check k8s-portal-shell k8s-docker-desktop-check guides-check guides-lint site-build site-check site-dev all build test vet fmt lint vuln clean docker-all docker-test docker-vet docker-fmt docker-lint docker-vuln docker-shell up down helm-check golive-check deploy-check release-check release-snapshot workflows-check licenses docs-gen site-lint site-spell site-a11y site-ui site-dashes docs-quality
 
 all: fmt vet test build
 
@@ -11,6 +11,15 @@ build:
 
 test:
 	go test -race -count=1 ./...
+
+# Every package with a test that needs Redis. CI runs it with the oldest supported version. On the host use
+# redis-oldest-check, which starts that version.
+redis-oldest-test:
+	go test -race -count=1 $$(grep -rl --include='*_test.go' GAMEWARDEN_TEST_REDIS_ADDR ./internal | xargs -n1 dirname | sort -u)
+
+redis-oldest-check:
+	docker compose up -d --wait redis-oldest
+	docker compose run --rm -e GAMEWARDEN_TEST_REDIS_ADDR=redis-oldest:6379 dev make redis-oldest-test
 
 vet:
 	go vet ./...

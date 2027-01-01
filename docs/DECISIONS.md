@@ -1520,3 +1520,39 @@ list of special cases.
 
 **Compatibility.** Only files in YAML are affected. A gateway that starts with a file that breaks the rule goes on as
 before, with a warning. Versions that are stored are JSON already.
+
+## Limits for the whole game, and daily totals without players
+
+**Problem.** Every daily cap is per player. Many players, or one person with many accounts, can change a game's economy
+while each of them keeps the limits. Nobody can see it either, because the audit log has calls and no amounts.
+
+**Decision.** `caps` gets `game_per_day_calls` and `game_per_day_amount`, claimed in the same atomic step as the limits per
+player. A tool can say with `economy` what it brings into the game or takes out of it. The gateway keeps one total for
+each tool and day, without players. Details: [game-economy.md](design/game-economy.md).
+
+**Considered.** Amounts in the audit log: simple, but the log promises to hold no arguments. Totals as the limit: they are
+written every few seconds, so parallel calls could pass it. A limit for the game without one per player: one player could use
+up the day for everybody, so it is refused,
+and the one for the game is at least 10 times as large. Limits for the game on `relay` tools: the player's own client would decide
+what counts for everybody.
+
+**Compatibility.** The new fields are optional, and manifests without them work as before. A gateway of an earlier version
+refuses a manifest that has them. So update every gateway first, then the portal, and then publish the first manifest
+that has them. Going back is the other way round: first a manifest without them, then the portal, then the gateways.
+
+## Groups and seasons change limits, and the more specific one counts
+
+**Problem.** Every player has the same limits, and a limit for an event has to be changed back by hand. A studio also cannot
+say what agents do to staying and spending.
+
+**Decision.** A tool can have other limits for groups of players and for a time. The studio's server says who is in a group,
+never the agent or the game client. For each number the first that is set counts: the season for the group, the group, the
+season, the tool. Only a season that is stricter than the tool also holds for groups it does not name. When the group is not known because a store fails, the call is refused. `gwctl compare` joins the
+studio's own numbers with who used an agent, on the studio's computer and without a key. The strict limit belongs in `caps`, because a
+player the gateway was not told about gets it. Details:
+[groups-seasons-comparison.md](design/groups-seasons-comparison.md).
+
+**Considered.** The season before the group: an event would raise the limits of new accounts too, which are the ones a studio
+wants to hold back. Payments in the gateway: it does not need them, and would have to protect them.
+
+**Compatibility.** As above: optional fields that an earlier gateway refuses.

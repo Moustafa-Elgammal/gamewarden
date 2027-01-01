@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { api, ApiError, type Active, type Agent } from './api';
+import { api, ApiError, type Active, type Agent, type Live } from './api';
+import { capsAt } from './caps';
+import { moment } from './time';
+import { limits } from './tool';
 import { StopDialog } from './Stop';
 import { Icon } from './icons';
 import { Badge, Calls, Dialog, Empty, link, Loading, most, notify, Problem, Select, Table, useLoad, when } from './ui';
@@ -88,8 +91,37 @@ function Agents({ id, canRevoke }: { id: string; canRevoke: boolean }) {
         </div>
         <button className="quiet"><Icon name="search" />Find</button>
       </form>
+      {player && <PlayerGroup key={'group ' + player} id={id} player={player} />}
       <AgentTable key={player} id={id} player={player} canRevoke={canRevoke} />
     </>
+  );
+}
+
+/** The group of a player, who said so, and what it means. A game without groups shows nothing. */
+function PlayerGroup({ id, player }: { id: string; player: string }) {
+  const { data, error } = useLoad(async () => {
+    const { manifest } = await api<Live>('GET', `/games/${id}/read/tools`);
+    if (!manifest.groups?.length) return null;
+    try {
+      return { manifest, in: await api<{ group?: string; until?: string }>('GET', `/games/${id}/read/group?${new URLSearchParams({ player })}`) };
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'not_available') return null; // an earlier version
+      throw e;
+    }
+  });
+  if (error) return <Problem text={`The group of this player cannot be shown. ${error}`} />;
+  if (!data) return null;
+  const group = data.in.group ?? '';
+  const until = data.in.until && !data.in.until.startsWith('0001-') ? data.in.until : '';
+  const known = data.manifest.groups!.includes(group);
+  const other = known ? data.manifest.tools.filter((t) => t.caps_by_group || t.seasons?.some((s) => s.caps_by_group)) : [];
+  return (
+    <div className="card">
+      <p><Icon name="players" /><span>{group ? <>{player} is in the group <strong>{group}</strong>{until ? ` until ${moment(until)}` : ', with no end'}.</> : <>{player} is in <strong>no group</strong> and has the usual limits.</>}</span></p>
+      {group && !known && <p className="muted">The live tools do not name this group, so this player has the usual limits.</p>}
+      {other.length > 0 && <ul className="by-group">{other.map((t) => <li key={t.name}><strong>{t.name}:</strong> {limits({ ...t, confirm: false }, { ...capsAt(t, group, new Date()), game_per_day_amount: 0, game_per_day_calls: 0 }).join(', ')}</li>)}</ul>}
+      <p className="muted">The game’s server decides who is in a group. Nobody can change it here.</p>
+    </div>
   );
 }
 

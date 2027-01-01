@@ -1,7 +1,10 @@
 // Package core holds the domain types shared by every other package.
 package core
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Tier classifies how risky a tool is. It decides which policy controls apply.
 type Tier string
@@ -84,6 +87,68 @@ type Caps struct {
 	PerDayAmount    int64  `json:"per_day_amount,omitempty"`
 	AmountParam     string `json:"amount_param,omitempty"` // integer argument that is added to the daily amount
 	CooldownSeconds int    `json:"cooldown_seconds,omitempty"`
+
+	// For all players of the game together.
+	GamePerDayCalls  int   `json:"game_per_day_calls,omitempty"`
+	GamePerDayAmount int64 `json:"game_per_day_amount,omitempty"`
+}
+
+// MaxLimit is the largest limit, and where the amount of a day stops: the largest whole number that Lua in
+// Redis, JavaScript and JSON all hold exactly.
+const MaxLimit = 1<<53 - 1
+
+// MinGamePlayers is how many times as large as the limit for one player a limit for the game is at least, so
+// that a few players cannot use up the day for everybody.
+const MinGamePlayers = 10
+
+// MaxCooldownSeconds is the longest cooldown, 10 years.
+const MaxCooldownSeconds = 10 * 365 * 24 * 60 * 60
+
+// Cooldown is cooldown_seconds as a duration. A manifest from an earlier version may have a longer one in use, which
+// counts as the longest, so that it always fits.
+func (c Caps) Cooldown() time.Duration {
+	return time.Duration(min(c.CooldownSeconds, MaxCooldownSeconds)) * time.Second
+}
+
+// ForGame reports whether c has a limit for all players together.
+func (c Caps) ForGame() bool { return c.GamePerDayCalls > 0 || c.GamePerDayAmount > 0 }
+
+// GroupCaps are other limits for a group of players. 0 leaves the limit as it is.
+type GroupCaps struct {
+	PerDayCalls     int   `json:"per_day_calls,omitempty"`
+	PerDayAmount    int64 `json:"per_day_amount,omitempty"`
+	CooldownSeconds int   `json:"cooldown_seconds,omitempty"`
+}
+
+// SeasonCaps are other limits for a time. 0 leaves the limit as it is.
+type SeasonCaps struct {
+	PerDayCalls      int   `json:"per_day_calls,omitempty"`
+	PerDayAmount     int64 `json:"per_day_amount,omitempty"`
+	CooldownSeconds  int   `json:"cooldown_seconds,omitempty"`
+	GamePerDayCalls  int   `json:"game_per_day_calls,omitempty"`
+	GamePerDayAmount int64 `json:"game_per_day_amount,omitempty"`
+}
+
+// Season is a time with other limits. It begins at From and ends before To.
+type Season struct {
+	Name        string               `json:"name"`
+	From        string               `json:"from"` // RFC 3339 with a zone
+	To          string               `json:"to"`
+	Caps        SeasonCaps           `json:"caps,omitempty"`
+	CapsByGroup map[string]GroupCaps `json:"caps_by_group,omitempty"`
+}
+
+// The directions of Economy.
+const (
+	FlowIn  = "in"  // brings something into the game's economy
+	FlowOut = "out" // takes something out of it
+)
+
+// Economy says what a tool does to the game's economy, for the daily totals. No limit depends on it.
+type Economy struct {
+	Flow        string `json:"flow"`
+	Unit        string `json:"unit"`
+	ResultField string `json:"result_field,omitempty"` // whole number in the game's answer. Empty: the amount_param
 }
 
 // HTTPBinding describes how a tool maps onto a backend REST endpoint (level 0).
@@ -117,6 +182,10 @@ type Tool struct {
 	Backend     string           `json:"backend,omitempty"` // BackendHTTP (default) or BackendRelay
 	HTTP        HTTPBinding      `json:"http"`
 	Params      map[string]Param `json:"params,omitempty"`
+	Economy     *Economy         `json:"economy,omitempty"`
+
+	CapsByGroup map[string]GroupCaps `json:"caps_by_group,omitempty"`
+	Seasons     []Season             `json:"seasons,omitempty"`
 }
 
 // Result is what a call returns to the caller (and later to the agent).

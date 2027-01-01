@@ -59,6 +59,18 @@ Every attempt counts against a per-player rate limit, valid or not. Cooldowns an
 what it can change. A player can revoke the agent at once. Your studio can remove a tool by
 uploading a manifest without it.
 
+### What stops ten thousand agents that each keep their limits?
+
+A limit for the whole game: `game_per_day_calls` and `game_per_day_amount` count all players together. When it is used up, the tool
+is refused for every agent until midnight UTC. An alert tells you at 80 percent. It needs a gateway after v0.7.0. See
+[tutorial 19](../tutorials/19-see-and-limit-the-economy.md).
+
+### Does the gateway know how much players spend?
+
+No. It adds up what its own tools did, for each tool and day, without players. `gwctl compare` can compare the spending of players with
+and without an agent. It does that on your computer, without a key and without the network. Your payments are never sent to the gateway. See
+[tutorial 21](../tutorials/21-compare-players-with-and-without-an-agent.md).
+
 ### Is there a panic button?
 
 Yes. In the [studio portal](../tutorials/14-handle-an-incident-in-the-portal.md) it is the button **Stop**.
@@ -113,7 +125,7 @@ Without them each replica keeps its own, and a player could get the budget twice
 
 ### What does it cost to run?
 
-The gateway is one small static Go binary. It needs Redis and Postgres for production use. The
+The gateway is one small static Go binary. It needs Redis (6.2 or later) and Postgres for production use. The
 repository has load test tooling (`test/load`) so you can measure your own numbers.
 
 ### Can I change the rate limits?
@@ -172,6 +184,35 @@ Privately, see [SECURITY.md](../../SECURITY.md). Do not open a public issue.
 
 Read [CONTRIBUTING.md](../../CONTRIBUTING.md). Add tests for behavior changes and
 put compatibility changes in `docs/DECISIONS.md` first.
+
+## Limits for some players
+
+These need a gateway after v0.7.0.
+
+### Can new accounts get less, or subscribers more?
+
+Yes. Put the strict limit into `caps`, which holds for everybody, and give groups such as `established` and `subscriber` a higher
+one. Your backend says who is in a group. See
+[tutorial 20](../tutorials/20-limits-for-groups-and-seasons.md).
+
+### Should we sell higher limits?
+
+Not in a game where players compete. An agent that may do more for money is pay to win. See the
+[best practices](best-practices.md#the-whole-game-know-the-largest-effect-of-one-day).
+
+### Does a group change at once?
+
+Within 15 seconds on every replica.
+
+### Can an agent find out its group, or change it?
+
+No. Only a request signed with your studio key sets a group. It is not in the tool list and not in a refusal. An agent can see how
+much its player has left today, as before.
+
+### Do agents make players stay longer?
+
+`gwctl compare` shows both groups next to each other. It is a comparison, not a proof, because keen players are more likely to link
+an agent. A fair test gives the feature to a random half.
 
 ## Studio portal
 

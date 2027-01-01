@@ -22,6 +22,9 @@ const paths = {
   upload: <path d="M10 13V3.5M6.5 7 10 3.5 13.5 7M4 16.5h12" />,
   text: <path d="M3.5 5h13M3.5 8.3h8M3.5 11.7h13M3.5 15h6" />,
   arrow: <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" />,
+  chevron: <path d="m7.5 5 5 5-5 5" />,
+  clock: <path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM10 6v4.2l2.8 1.6" />,
+  economy: <path d="M8 9c3 0 5-1 5-2.5S11 4 8 4 3 5 3 6.5 5 9 8 9ZM3 6.5v4C3 12 5 13 8 13M13 6.5v1.7M12 16c2.8 0 5-1 5-2.5S14.8 11 12 11s-5 1-5 2.5S9.2 16 12 16Z" />,
   link: <path d="M8.5 11.5a3 3 0 0 0 4.3 0l2.8-2.8a3 3 0 0 0-4.3-4.3l-1 1M11.5 8.5a3 3 0 0 0-4.3 0l-2.8 2.8a3 3 0 0 0 4.3 4.3l1-1" />,
 } satisfies Record<string, ReactNode>;
 

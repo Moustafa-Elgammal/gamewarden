@@ -2,37 +2,144 @@
   "$defs": {
     "caps": {
       "additionalProperties": false,
-      "if": {
-        "properties": {
-          "per_day_amount": {
-            "minimum": 1
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "per_day_amount": {
+                "minimum": 1
+              }
+            },
+            "required": [
+              "per_day_amount"
+            ]
+          },
+          "then": {
+            "required": [
+              "amount_param"
+            ]
           }
         },
-        "required": [
-          "per_day_amount"
-        ]
-      },
+        {
+          "if": {
+            "properties": {
+              "game_per_day_calls": {
+                "minimum": 1
+              }
+            },
+            "required": [
+              "game_per_day_calls"
+            ]
+          },
+          "then": {
+            "properties": {
+              "per_day_calls": {
+                "minimum": 1
+              }
+            },
+            "required": [
+              "per_day_calls"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "game_per_day_amount": {
+                "minimum": 1
+              }
+            },
+            "required": [
+              "game_per_day_amount"
+            ]
+          },
+          "then": {
+            "properties": {
+              "per_day_amount": {
+                "minimum": 1
+              }
+            },
+            "required": [
+              "per_day_amount"
+            ]
+          }
+        }
+      ],
       "properties": {
         "amount_param": {
           "type": "string"
         },
         "cooldown_seconds": {
+          "maximum": 315360000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "game_per_day_amount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "game_per_day_calls": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "per_day_amount": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "per_day_calls": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         }
       },
-      "then": {
-        "required": [
-          "amount_param"
-        ]
+      "type": "object"
+    },
+    "economy": {
+      "additionalProperties": false,
+      "properties": {
+        "flow": {
+          "enum": [
+            "in",
+            "out"
+          ]
+        },
+        "result_field": {
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^\\S(.*\\S)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "flow",
+        "unit"
+      ],
+      "type": "object"
+    },
+    "group_caps": {
+      "additionalProperties": false,
+      "properties": {
+        "cooldown_seconds": {
+          "maximum": 315360000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "per_day_amount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "per_day_calls": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
       },
       "type": "object"
     },
@@ -131,6 +238,66 @@
       ],
       "type": "object"
     },
+    "season": {
+      "additionalProperties": false,
+      "properties": {
+        "caps": {
+          "additionalProperties": false,
+          "properties": {
+            "cooldown_seconds": {
+              "maximum": 315360000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "game_per_day_amount": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "game_per_day_calls": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "per_day_amount": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "per_day_calls": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "caps_by_group": {
+          "additionalProperties": {
+            "$ref": "#/$defs/group_caps"
+          },
+          "type": "object"
+        },
+        "from": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "to": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
     "tool": {
       "additionalProperties": false,
       "allOf": [
@@ -168,6 +335,23 @@
           },
           "then": {
             "properties": {
+              "caps": {
+                "properties": {
+                  "game_per_day_amount": {
+                    "maximum": 0
+                  },
+                  "game_per_day_calls": {
+                    "maximum": 0
+                  }
+                }
+              },
+              "economy": {
+                "properties": {
+                  "result_field": {
+                    "maxLength": 0
+                  }
+                }
+              },
               "http": {
                 "properties": {
                   "method": {
@@ -196,6 +380,12 @@
             "properties": {
               "caps": {
                 "properties": {
+                  "game_per_day_amount": {
+                    "maximum": 0
+                  },
+                  "game_per_day_calls": {
+                    "maximum": 0
+                  },
                   "per_day_amount": {
                     "maximum": 0
                   },
@@ -206,8 +396,53 @@
               },
               "confirm": {
                 "const": false
+              },
+              "economy": {
+                "type": "null"
               }
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "economy"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "properties": {
+                  "economy": {
+                    "properties": {
+                      "result_field": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "result_field"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "caps": {
+                    "properties": {
+                      "amount_param": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "amount_param"
+                    ]
+                  }
+                },
+                "required": [
+                  "caps"
+                ]
+              }
+            ]
           }
         }
       ],
@@ -221,12 +456,21 @@
         "caps": {
           "$ref": "#/$defs/caps"
         },
+        "caps_by_group": {
+          "additionalProperties": {
+            "$ref": "#/$defs/group_caps"
+          },
+          "type": "object"
+        },
         "confirm": {
           "type": "boolean"
         },
         "description": {
           "pattern": "\\S",
           "type": "string"
+        },
+        "economy": {
+          "$ref": "#/$defs/economy"
         },
         "http": {
           "$ref": "#/$defs/http"
@@ -240,6 +484,12 @@
             "$ref": "#/$defs/param"
           },
           "type": "object"
+        },
+        "seasons": {
+          "items": {
+            "$ref": "#/$defs/season"
+          },
+          "type": "array"
         },
         "tier": {
           "enum": [
@@ -265,6 +515,12 @@
   "properties": {
     "game": {
       "type": "string"
+    },
+    "groups": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
     "tools": {
       "items": {

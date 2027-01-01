@@ -4,7 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"sort"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -13,6 +14,8 @@ import (
 type Check struct {
 	Name string
 	Fn   func(ctx context.Context) error
+	// NoteOnly is for what stops only a part of the work. Its error is shown, and the process stays ready.
+	NoteOnly bool
 }
 
 // CheckTimeout bounds each readiness check.
@@ -22,6 +25,7 @@ const CheckTimeout = 2 * time.Second
 // /metrics. Serve it on its own address (loopback by default), never on the public one.
 // /healthz is 200 whenever the process is serving. /readyz is 200 only when every check
 // passes, otherwise 503 with {"status":"unready","failing":[{"check":...,"error":...}]}.
+// A failing check that is NoteOnly is listed under "notes" in the same form, and does not change the status.
 // reg may be nil to leave /metrics off.
 func Ops(reg *Registry, checks ...Check) http.Handler {
 	mux := http.NewServeMux()
@@ -36,6 +40,7 @@ func Ops(reg *Registry, checks ...Check) http.Handler {
 		var (
 			mu      sync.Mutex
 			failing = []failure{}
+			notes   = []failure{}
 			wg      sync.WaitGroup
 		)
 		for _, c := range checks {
@@ -54,18 +59,27 @@ func Ops(reg *Registry, checks ...Check) http.Handler {
 				}
 				if err != nil {
 					mu.Lock()
-					failing = append(failing, failure{c.Name, err.Error()})
+					if f := (failure{c.Name, err.Error()}); c.NoteOnly {
+						notes = append(notes, f)
+					} else {
+						failing = append(failing, f)
+					}
 					mu.Unlock()
 				}
 			}()
 		}
 		wg.Wait()
+		status, out := http.StatusOK, map[string]any{"status": "ready"}
+		byName := func(a, b failure) int { return strings.Compare(a.Check, b.Check) }
 		if len(failing) > 0 {
-			sort.Slice(failing, func(i, j int) bool { return failing[i].Check < failing[j].Check })
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "unready", "failing": failing})
-			return
+			slices.SortFunc(failing, byName)
+			status, out = http.StatusServiceUnavailable, map[string]any{"status": "unready", "failing": failing}
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+		if len(notes) > 0 {
+			slices.SortFunc(notes, byName)
+			out["notes"] = notes
+		}
+		writeJSON(w, status, out)
 	})
 	if reg != nil {
 		mux.Handle("GET /metrics", reg.Handler())
