@@ -41,6 +41,15 @@ func TestWhatCIRuns(t *testing.T) {
 		{"go.mod", "true", "true", all},
 		{"examples/README.md", "false", "true", all}, // not a text at the root
 		{"site/astro.config.mjs", "false", "false", ""},
+		// A Go file that was renamed to a text: both names arrive.
+		{"docs/old.txt\ninternal/gateway/old.go", "true", "true", all},
+		{"docs/RUNBOOK.md\ninternal/gateway/é.go", "true", "true", all},
+		{"docs/RUNBOOK.md\n" + `"internal/gateway/\303\251.go"`, "true", "true", all}, // as git prints it
+		{"docs/RUNBOOK.md\ngo.work", "true", "true", all},
+		{"examples/game/go.mod", "true", "true", all},
+		// Nobody knows what changed.
+		{"", "true", "true", all},
+		{strings.Repeat("docs/a.md\n", 3000), "true", "true", all},
 	} {
 		got := run(t, tc.paths+"\n", "scripts/ci-changes.sh")
 		for _, want := range []string{"go=" + tc.go_ + "\n", "test=" + tc.run + "\n", "packages=" + tc.packages} {

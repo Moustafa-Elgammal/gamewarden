@@ -33,7 +33,10 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+            # Both names of a renamed file. The names go through a file, so that no half an answer is used.
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
+              --jq '.[] | (.filename, (.previous_filename // empty)) | gsub("[\\r\\n]"; "")' > /tmp/changed
+            scripts/ci-changes.sh < /tmp/changed | tee -a "$GITHUB_OUTPUT"
           else
             printf 'go=true\ntest=true\n' | tee -a "$GITHUB_OUTPUT"
           fi

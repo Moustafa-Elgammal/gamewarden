@@ -21,7 +21,7 @@
 #   printf 'docs/FAQ.md\n' | scripts/ci-changes.sh
 set -euo pipefail
 
-go_re='(\.go$|^(tools/)?go\.(mod|sum)$|^\.golangci\.yml$|^\.github/workflows/(ci|vuln|codeql)\.yml$|^scripts/ci-changes\.sh$)'
+go_re='(\.go$|(^|/)go\.(mod|sum|work|work\.sum)$|^\.golangci\.yml$|^\.github/workflows/(ci|vuln|codeql)\.yml$|^scripts/ci-changes\.sh$)'
 test_re='(^(internal|cmd|pkg|test|examples|docs)/|^[^/]+\.md$|^Makefile$|^docker-compose\.yml$|^Dockerfile$|^\.github/workflows/(release|guides)\.yml$|^site/audit/package\.json$|^deploy/helm/gamewarden/(ci/)?[a-z-]*values\.yaml$|^deploy/nginx/|^site/src/content/docs/index\.mdx$|^web/portal/src/reasons\.ts$)'
 
 # Text that only these packages read. test/docs fails when a test of another package reads it too.
@@ -31,9 +31,12 @@ docs_packages='./test/docs/... ./internal/docgen/...'
 go=false
 test=false
 packages=$docs_packages
-while IFS= read -r path; do
+paths=0
+while IFS= read -r path || [ -n "$path" ]; do
   [ -z "$path" ] && continue
-  if [[ $path =~ $go_re ]]; then
+  paths=$((paths + 1))
+  # A name in quotes is one that git could not print as it is. Its rule is not known, so everything runs.
+  if [[ $path =~ $go_re || $path == \"* ]]; then
     go=true
     test=true
     packages=./...
@@ -42,6 +45,11 @@ while IFS= read -r path; do
     [[ $path =~ $docs_re ]] || packages=./...
   fi
 done
+
+# No path at all, or as many as GitHub tells at most: what changed is not known, so everything runs.
+if [ "$paths" = 0 ] || [ "$paths" -ge 3000 ]; then
+  go=true test=true packages=./...
+fi
 
 echo "go=$go"
 echo "test=$test"
