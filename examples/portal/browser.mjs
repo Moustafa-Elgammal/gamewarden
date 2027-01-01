@@ -1,6 +1,6 @@
 // Clicks through the portal as two people and checks every screen: axe WCAG 2 A and AA, no
 // sideways scrolling, no console errors, light and dark, desktop and phone. Started by check.sh.
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import AxeBuilder from '@axe-core/playwright';
@@ -112,6 +112,19 @@ function totp(key, ahead = 0) {
   step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + ahead));
   const mac = createHmac('sha1', secret).update(step).digest();
   return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+
+// What the studio's own server does: it says who is in a group, signed with the studio key (pkg/agentsig).
+async function studioPut(path, value) {
+  const body = JSON.stringify(value);
+  const time = String(Math.floor(Date.now() / 1000));
+  const id = randomUUID();
+  const text = ['v1', time, 'dev-1', 'PUT', path, 'studio', id, createHash('sha256').update(body).digest('hex')].join('\n');
+  const signature = createHmac('sha256', 'demo-signing-secret-city').update(text).digest('hex');
+  const res = await fetch('http://gateway-city:8080' + path, { method: 'PUT', body, headers: {
+    'Content-Type': 'application/json', 'X-AG-Key-Id': 'dev-1', 'X-AG-Timestamp': time, 'X-AG-Player': 'studio', 'X-AG-Idempotency-Key': id, 'X-AG-Signature': signature,
+  } });
+  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
 }
 
 // A studio without an identity provider: passwords, authenticator codes, reset links, own roles.
@@ -506,12 +519,17 @@ try {
     await button(p, 'Make draft').click();
     await button(p, 'Edit get_city_state').click();
     await p.getByRole('dialog').getByLabel('Seconds between calls').fill('3600');
+    const slow = async (route) => { await new Promise((ok) => setTimeout(ok, 500)); await route.continue(); };
+    await p.route('**/api/games/city/changes/*', slow);
     await button(p.getByRole('dialog'), 'Save to draft').click();
     await p.getByRole('dialog').waitFor({ state: 'detached' });
+    // The focus is back where it was, and the page replaces nothing any more, also when the answers are slow.
+    await p.locator('button[aria-label="Edit get_city_state"]:focus').waitFor();
     await past(p).getByLabel('Recorded calls of').focus(); // with the keyboard alone
     await p.keyboard.press('Tab');
     await p.keyboard.press('Enter');
     await past(p).getByText('These limits would have refused calls of 1 player.').waitFor();
+    await p.unroute('**/api/games/city/changes/*', slow);
     await past(p).getByText('1 of 3 calls, from 1 of 2 players').waitFor();
     await past(p).getByText('The amount a day is not covered').waitFor();
     await lee.check('past-calls');
@@ -603,6 +621,188 @@ try {
   await button(ada.page, 'Discard').click();
   await button(ada.page.getByRole('dialog'), 'Discard').click();
   await ada.page.getByText('No drafts').waitFor();
+
+  // Limits for the whole game, for groups and for a season, all in the form. lee drafts and ada publishes.
+  {
+    const p = lee.page;
+    const form = p.getByRole('dialog');
+    const part = (name) => form.getByRole('button', { name: new RegExp(`^${name}`) });
+    const alert = (text) => form.getByRole('alert').filter({ hasText: text }).waitFor();
+    const save = async () => { await button(form, 'Save to draft').click(); await form.waitFor({ state: 'detached' }); };
+    const draft = async () => (await (await p.request.get(`${P}/api/games/city/changes/${new URL(p.url().replace('#/', '')).searchParams.get('id')}`)).json()).manifest;
+    await p.goto(P + '/#/games/city/changes');
+    await button(p, 'New draft').click();
+    await p.getByLabel('What changes?').fill('Winter event');
+    await button(p, 'Make draft').click();
+    await p.getByText('every player has the same limits').first().waitFor();
+    await button(p, 'Add groups').click();
+    await form.getByLabel('Names of the groups').fill('established\nsubscriber\n');
+    await lee.check('groups');
+    await save();
+    await p.locator('.diff').filter({ hasText: 'Groups of players' }).getByText('established, subscriber').first().waitFor();
+
+    await button(p, 'Edit sell_resource').click();
+    // Whoever changes a simple limit sees one field for it, and the rest is closed.
+    if ((await form.getByLabel('Amount a day').count()) !== 1) problems.push('the form shows more than one amount a day');
+    await form.getByLabel('Amount a day').fill('50');
+    await part('Limits for all players together').click();
+    const game = form.getByLabel('Amount, all players together');
+    await game.fill('400');
+    await form.getByText('Too small: 8 players could use it up.').first().waitFor();
+    await button(form, 'Save to draft').click();
+    await alert('10 times');
+    await game.fill('2000000');
+    await part('Other limits for a group').click();
+    const group = (name) => form.getByRole('group', { name, exact: true });
+    await group('established').getByLabel('Amount a day').fill('20');
+    await group('established').getByText('Stricter than the usual 50').first().waitFor();
+    await group('established').getByLabel('Amount a day').fill('300');
+    await group('subscriber').getByLabel('Amount a day').fill('600');
+    await form.getByText('3,334 players can use it up').first().waitFor();
+    await lee.check('edit-tool-groups');
+    await part('Limits for all players together').click();
+    await part('Other limits for a group').click();
+    await part('Other limits for a season').click();
+    await button(form, 'Add season').click();
+    await form.getByLabel('Season name').fill('winter-event');
+    await button(form, 'Save to draft').click();
+    await alert('Season winter-event: enter the day and the time');
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    await form.getByLabel('Begins').fill(`${day(-1)}T00:00`); // the browser's zone is UTC here
+    await form.getByLabel('Ends').fill(`${day(5)}T12:30`);
+    await form.getByText(/^That is .* UTC\./).first().waitFor();
+    await form.getByLabel('Amount a day').last().fill('90');
+    await form.getByLabel('Amount, all players together').fill('5000000');
+    await part('In this season, for a group').click();
+    await group('established').getByText('Empty: 300 in this season.').first().waitFor();
+    await group('subscriber').getByLabel('Amount a day').fill('1500');
+    await lee.check('edit-tool-season');
+    await part('Other limits for a season').click();
+    await part('Effect on the game’s economy').click();
+    await form.getByLabel('This tool').selectOption('in');
+    await form.getByLabel('What is counted').fill('coins');
+    await form.getByLabel('Number in the game’s answer').fill('earned');
+    await lee.check('edit-tool-economy');
+    await save();
+    const diff = p.locator('.diff').filter({ hasText: 'sell_resource' });
+    await diff.getByText('Group subscriber', { exact: true }).waitFor();
+    await diff.getByText('Season winter-event', { exact: true }).waitFor();
+    const made = await draft();
+    const sells = made.tools.find((t) => t.name === 'sell_resource');
+    const want = { from: `${day(-1)}T00:00:00Z`, to: `${day(5)}T12:30:00Z` };
+    if (sells.seasons?.[0].from !== want.from || sells.seasons[0].to !== want.to || sells.caps_by_group?.subscriber.per_day_amount !== 600 || sells.economy?.result_field !== 'earned') problems.push(`the draft has ${JSON.stringify(sells)}`);
+    // Opened and saved as it is, in the form and as text, it stays the same.
+    await button(p, 'Edit sell_resource').click();
+    await save();
+    await button(p, 'Edit as text').click();
+    const yaml = form.getByLabel('Manifest', { exact: true });
+    if (!(await yaml.inputValue()).includes('groups: [established, subscriber]\ntools:\n')) problems.push('the groups are not in the YAML');
+    await yaml.fill((await yaml.inputValue()) + '\n');
+    await save();
+    if (JSON.stringify(await draft()) !== JSON.stringify(made)) problems.push('saving the draft as it was changed it');
+    await button(p, 'Edit groups').click();
+    await form.getByLabel('Names of the groups').fill('established');
+    await button(form, 'Save to draft').click();
+    await alert('sell_resource still has other limits for subscriber');
+    await p.keyboard.press('Escape');
+    await form.waitFor({ state: 'detached' });
+    await button(p, 'Check past calls').click();
+    await p.getByText('Not the whole answer for sell_resource').first().waitFor();
+    await lee.check('draft-season');
+
+    // A gateway that is newer than the portal has settings that no page knows. They are on show, and a form
+    // sends them back. This gateway does not know the invented one, and says which.
+    await p.route('**/api/games/city/read/tools', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.manifest.tools.find((t) => t.name === 'sell_resource').caps.per_moon_calls = 7;
+      await route.fulfill({ response, json });
+    });
+    const at = p.url();
+    await p.goto(P + '/#/games/city/tools');
+    await button(p, 'Edit sell_resource').click();
+    await form.getByText('caps.per_moon_calls').first().waitFor();
+    await lee.check('edit-tool-unknown');
+    await button(form, 'Save to draft').click();
+    await alert('does not know the setting “per_moon_calls”');
+    await p.keyboard.press('Escape');
+    await form.waitFor({ state: 'detached' });
+    await p.goto(at);
+    await p.locator('.diff').getByText('caps.per_moon_calls').first().waitFor(); // the live tools have it, so publishing would take it away
+    await p.unrouteAll();
+
+    const a = ada.page;
+    await a.goto(at);
+    await button(a, 'Publish').click();
+    await button(a.getByRole('dialog'), 'Publish').click();
+    await a.getByRole('dialog').waitFor({ state: 'detached' });
+    await a.goto(P + '/#/games/city/tools');
+    const live = a.getByRole('row').filter({ hasText: 'sell_resource' });
+    await live.getByText('Season winter-event is on').first().waitFor();
+    await live.getByText('90 quantity a day').first().waitFor();
+    await live.getByRole('button', { name: /^Limits by group/ }).click();
+    await live.getByText('1,500 quantity a day').first().waitFor();
+    await ada.check('tools-season');
+
+    await studioPut('/v1/studio/player-groups', { players: ['bob'], group: 'subscriber', until: `${day(30)}T00:00:00Z` });
+    await p.goto(P + '/#/games/city/players');
+    for (const [player, text] of [['bob', 'bob is in the group subscriber until'], ['alice', 'alice is in no group']]) {
+      await p.getByLabel('Agents of player').fill(player);
+      await button(p, 'Find').click();
+      await p.locator('.card').filter({ hasText: text }).waitFor();
+      if (player === 'bob') await p.getByText('1,500 quantity a day').first().waitFor();
+      if (player === 'bob') await lee.check('player-group');
+    }
+
+    // alice sold 10 this morning. That counts for a limit that came later in the day.
+    await p.getByRole('link', { name: 'Economy', exact: true }).click();
+    await p.getByText('10 of 5,000,000 quantity (0%)').first().waitFor();
+    await p.getByText('No limit for all players together is close').first().waitFor();
+    await p.getByText('Came in').first().waitFor(); // the example's tools count coins from the start
+    await lee.check('economy');
+
+    // Busy days that nobody can play here. A name is only text, also as a unit.
+    const real = await (await p.request.get(`${P}/api/games/city/read/economy?days=30`)).json();
+    const busy = (more) => p.route('**/read/economy*', (r) => r.fulfill({ contentType: 'application/json', body: typeof more === 'string' ? more : JSON.stringify({ ...real, ...more }) }));
+    const again = async (text) => { await p.reload(); await p.getByText(text).first().waitFor(); };
+    const rows = Array.from({ length: 28 }, (_, i) => [
+      { day: day(i - 27), tool: 'sell_resource', unit: 'coins', flow: 'in', calls: 900, total: 41000 + ((i * 7919) % 23) * 1400 + (i > 24 ? 80000 : 0), unknown_calls: i === 9 ? 3 : 0, unmeasured: i === 12 ? 2 : 0 },
+      { day: day(i - 27), tool: 'build_structure', unit: 'coins', flow: 'out', calls: 300, total: 30000 + ((i * 104729) % 19) * 1600, unknown_calls: 0, unmeasured: 0 }]).flat();
+    await busy({ rows: [...rows, { day: day(0), tool: 'gift', unit: '__proto__', flow: 'out', calls: 1, total: 5, unknown_calls: 0, unmeasured: 0 }],
+      today: [{ tool: 'sell_resource', calls: 41200, amount: 4310220, unknown_calls: 12, unknown_amount: 840, calls_cap: 0, amount_cap: 5000000 }, { tool: 'build_structure', calls: 5000, amount: 0, unknown_calls: 0, unknown_amount: 0, calls_cap: 5000, amount_cap: 0 }, { tool: 'collect_taxes', calls: 4, amount: 0, unknown_calls: 1, unknown_amount: 0, calls_cap: 0, amount_cap: 0 }] });
+    await again('Used up: build_structure');
+    await p.getByText('Almost used up: sell_resource').first().waitFor();
+    await p.getByText('4,310,220 of 5,000,000 quantity (86%)').first().waitFor();
+    await p.getByText('840 of it is from calls that were cut off').first().waitFor();
+    await p.getByText('3 calls that were cut off').first().waitFor();
+    await p.getByRole('heading', { name: '__proto__' }).waitFor();
+    await p.getByRole('button', { name: 'coins by day, as a table' }).click();
+    const last = p.getByRole('region', { name: 'coins by day' }).getByRole('row').nth(1);
+    const reading = p.locator('.unit').filter({ hasText: 'build_structure' }).locator('.reading');
+    const sum = (flow) => rows.filter((r) => r.day === day(0) && r.flow === flow).reduce((n, r) => n + r.total, 0).toLocaleString('en-US');
+    for (const flow of ['in', 'out']) for (const at of [last, reading]) if (!(await at.innerText()).includes(sum(flow))) problems.push(`the last day has not ${sum(flow)} ${flow}: ${await at.innerText()}`);
+    await p.locator('.chart svg').nth(1).hover({ position: { x: 300, y: 60 } });
+    if ((await reading.innerText()).includes('so far')) problems.push('the chart does not tell the day under the pointer');
+    await lee.check('economy-busy');
+    // 64 bits are more than a browser counts exactly.
+    await p.unrouteAll();
+    await busy(`{"from":"${day(-29)}","to":"${day(0)}","today":[],"rows":[{"day":"${day(0)}","tool":"sell_resource","unit":"coins","flow":"in","calls":1,"total":9223372036854775807,"unknown_calls":0,"unmeasured":0},{"day":"${day(0)}","tool":"buy","unit":"coins","flow":"out","calls":1,"total":9223372036854775000,"unknown_calls":0,"unmeasured":0}]}`);
+    await again('about 9.22 quintillion');
+    if ((await p.locator('main').innerText()).match(/9,223,372|9,007,199/)) problems.push('a rounded total looks exact');
+    await p.locator('.numbers div').filter({ hasText: 'Difference' }).getByText('unknown').first().waitFor();
+    await lee.check('economy-huge');
+    await p.unrouteAll();
+    await p.route('**/read/economy*', (r) => r.fulfill({ status: 404, json: { error: 'not_available' } }));
+    await again('is an earlier version');
+    await lee.check('economy-old-gateway');
+    strange = true;
+    await p.unrouteAll();
+    await busy({ rows: 5 });
+    await again('This part cannot be shown');
+    await button(p, 'Stop every tool').waitFor();
+    strange = false;
+    await p.unrouteAll();
+  }
 
   // The admin cuts an agent off. The other game has no relay and no players.
   await ada.page.goto(P + '/#/games/city/players');

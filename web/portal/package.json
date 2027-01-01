@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build"
+    "test": "node --test test/*.test.js",
+    "build": "tsc --noEmit && npm test && vite build"
   },
   "dependencies": {
     "react": "19.3.1",

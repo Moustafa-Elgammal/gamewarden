@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,7 +31,7 @@ type previewTool struct {
 // notCovered is a change of limits that the preview says nothing about.
 type notCovered struct {
 	Tool string `json:"tool"`
-	Why  string `json:"why"` // amount or too_many
+	Why  string `json:"why"` // amount, game, variants or too_many
 }
 
 type previewResult struct {
@@ -79,14 +80,22 @@ func (a previewAnswer) fits(asked []previewTool) bool {
 // cannot. A tool that is new has no limits in live. One that is gone has nothing to judge.
 func limitChanges(live, draft json.RawMessage) (ask []previewTool, not []notCovered, err error) {
 	type caps struct {
-		PerDayCalls     int64  `json:"per_day_calls"`
-		PerDayAmount    int64  `json:"per_day_amount"`
-		AmountParam     string `json:"amount_param"`
-		CooldownSeconds int64  `json:"cooldown_seconds"`
+		PerDayCalls      int64  `json:"per_day_calls"`
+		PerDayAmount     int64  `json:"per_day_amount"`
+		AmountParam      string `json:"amount_param"`
+		CooldownSeconds  int64  `json:"cooldown_seconds"`
+		GamePerDayCalls  int64  `json:"game_per_day_calls"`
+		GamePerDayAmount int64  `json:"game_per_day_amount"`
+	}
+	// variants are other limits for a group or a season. They are only compared, with fields that a newer gateway may have.
+	type variants struct {
+		CapsByGroup map[string]any `json:"caps_by_group"`
+		Seasons     []any          `json:"seasons"`
 	}
 	type tool struct {
 		Name string `json:"name"`
 		Caps caps   `json:"caps"`
+		variants
 	}
 	var was, is struct {
 		Tools []tool `json:"tools"`
@@ -97,19 +106,28 @@ func limitChanges(live, draft json.RawMessage) (ask []previewTool, not []notCove
 	if err := json.Unmarshal(draft, &is); err != nil {
 		return nil, nil, err
 	}
-	before := map[string]caps{}
+	before := map[string]tool{}
 	for _, t := range was.Tools {
-		before[t.Name] = t.Caps
+		before[t.Name] = t
 	}
 	slices.SortFunc(is.Tools, func(a, b tool) int { return strings.Compare(a.Name, b.Name) })
 	ask, not = []previewTool{}, []notCovered{}
 	for _, t := range is.Tools {
-		b, c := before[t.Name], t.Caps
+		old := before[t.Name]
+		b, c := old.Caps, t.Caps
 		// Another input for the amount changes what the limit means.
 		if c.PerDayAmount != b.PerDayAmount || (c.PerDayAmount != 0 && c.AmountParam != b.AmountParam) {
 			not = append(not, notCovered{t.Name, "amount"})
 		}
-		if c.PerDayCalls == b.PerDayCalls && c.CooldownSeconds == b.CooldownSeconds {
+		if c.GamePerDayCalls != b.GamePerDayCalls || c.GamePerDayAmount != b.GamePerDayAmount {
+			not = append(not, notCovered{t.Name, "game"})
+		}
+		// Nobody knows the group of a past call, so a tool is judged as if nobody were in one and no season were on.
+		judged := c.PerDayCalls != b.PerDayCalls || c.CooldownSeconds != b.CooldownSeconds
+		if (judged && len(t.CapsByGroup)+len(t.Seasons) > 0) || !reflect.DeepEqual(t.variants, old.variants) {
+			not = append(not, notCovered{t.Name, "variants"})
+		}
+		if !judged {
 			continue
 		}
 		if len(ask) == maxPreviewTools {

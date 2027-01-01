@@ -4,7 +4,9 @@ import { Dialog, Select } from './ui';
 import { toYaml } from './yaml';
 
 type Format = 'yaml' | 'json';
-const write = (m: Manifest, format: Format) => (format === 'yaml' ? toYaml(m) : JSON.stringify(m, null, 2) + '\n');
+// The groups come before the tools that use them.
+const ordered = ({ version, game, groups, ...m }: Manifest) => ({ version, game, groups, ...m });
+const write = (m: Manifest, format: Format) => (format === 'yaml' ? toYaml(ordered(m)) : JSON.stringify(ordered(m), null, 2) + '\n');
 
 // The gateway takes 256 KiB of YAML and 1 MiB of JSON. Very large manifests open as what can be saved again.
 const fits = (m: Manifest): Format => (new TextEncoder().encode(toYaml(m)).length < 200 * 1024 ? 'yaml' : 'json');

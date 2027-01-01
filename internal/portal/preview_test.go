@@ -21,7 +21,7 @@ func toolWith(name, caps string) string {
 }
 
 func manifestOf(tools ...string) string {
-	return `{"version":1,"tools":[` + strings.Join(tools, ",") + `]}`
+	return `{"version":1,"groups":["fresh"],"tools":[` + strings.Join(tools, ",") + `]}`
 }
 
 // previewRig is a game whose gateway has the real manifest handler and preview answering the previews.
@@ -92,6 +92,13 @@ func TestWhatThePreviewAsks(t *testing.T) {
 		_, _ = io.WriteString(w, `{"from":"2026-01-01T00:00:00Z","to":"2026-01-02T00:00:00Z","complete":true,"stopped":"","first_call":null,"tools":[`+strings.Join(tools, ",")+`]}`)
 	}
 	amount := func(max, param string) string { return `"per_day_amount":` + max + `,"amount_param":"` + param + `"` }
+	variants := func(name, caps, more string) string {
+		return strings.Replace(toolWith(name, caps), `"http":`, more+`,"http":`, 1)
+	}
+	withGroup := func(doc string) string {
+		return strings.Replace(doc, `"version":1`, `"version":1,"groups":["fresh"]`, 1)
+	}
+	const byGroup, season = `"caps_by_group":{"fresh":{"per_day_calls":1}}`, `"seasons":[{"name":"s","from":"2027-01-10T00:00:00Z","to":"2027-01-20T00:00:00Z","caps":{"per_day_calls":9}}]`
 	var many []string
 	for i := range 22 {
 		many = append(many, toolWith(fmt.Sprintf("many_%02d", 21-i), `"per_day_calls":1`))
@@ -106,6 +113,11 @@ func TestWhatThePreviewAsks(t *testing.T) {
 		{"a new tool", manifestOf(toolWith("a_old", "")), manifestOf(toolWith("a_old", ""), toolWith("b_new", `"per_day_calls":3`)), "b_new 3 0", "[]"},
 		{"an amount and calls", manifestOf(toolWith("a_sell", amount("300", "n"))), manifestOf(toolWith("a_sell", `"per_day_calls":2,`+amount("200", "n"))), "a_sell 2 0", "[map[tool:a_sell why:amount]]"},
 		{"another input for the amount", manifestOf(toolWith("a_sell", amount("300", "n"))), manifestOf(toolWith("a_sell", amount("300", "m"))), "", "[map[tool:a_sell why:amount]]"},
+		{"limits for the game", manifestOf(toolWith("a_sell", `"per_day_calls":5`)), manifestOf(toolWith("a_sell", `"per_day_calls":5,"game_per_day_calls":900`)), "", "[map[tool:a_sell why:game]]"},
+		{"limits for a group are new", manifestOf(toolWith("a_sell", `"per_day_calls":5`)), withGroup(manifestOf(variants("a_sell", `"per_day_calls":5`, byGroup))), "", "[map[tool:a_sell why:variants]]"},
+		{"a season is gone", manifestOf(variants("a_sell", `"per_day_calls":5`, season)), manifestOf(toolWith("a_sell", `"per_day_calls":5`)), "", "[map[tool:a_sell why:variants]]"},
+		{"judged without its groups", withGroup(manifestOf(variants("a_sell", `"per_day_calls":5`, byGroup))), withGroup(manifestOf(variants("a_sell", `"per_day_calls":4`, byGroup))), "a_sell 4 0", "[map[tool:a_sell why:variants]]"},
+		{"the same groups and seasons", withGroup(manifestOf(variants("a_sell", `"per_day_calls":5`, byGroup+","+season))), withGroup(manifestOf(variants("a_sell", `"per_day_calls":5`, byGroup+","+season))), "", "[]"},
 		{"nothing about limits", manifestOf(toolWith("a_sell", "")), manifestOf(toolWith("a_sell", ""), toolWith("b_free", "")), "", "[]"},
 		{"larger than a gateway takes", manifestOf(toolWith("a_sell", "")), manifestOf(toolWith("a_sell", `"per_day_calls":4000000000`)), "a_sell 1e+09 0", "[]"},
 		{"too many", manifestOf(toolWith("a_old", "")), manifestOf(append(many, toolWith("a_old", ""))...), "20 tools, many_00 to many_19", "[map[tool:many_20 why:too_many] map[tool:many_21 why:too_many]]"},

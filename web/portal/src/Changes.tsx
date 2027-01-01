@@ -2,6 +2,8 @@ import { useId, useState } from 'react';
 import { api, type Change, type Game, type Live, type Manifest, type Tool, type Version } from './api';
 import { Boundary } from './Boundary';
 import { Preview } from './Preview';
+import { GroupForm, GroupList } from './Groups';
+import { strictGroups } from './caps';
 import { TextEditor } from './TextEditor';
 import { ToolForm } from './ToolForm';
 import { Icon } from './icons';
@@ -149,6 +151,7 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
   });
   const [edit, setEdit] = useState<Tool | 'new'>();
   const [remove, setRemove] = useState<Tool>();
+  const [groups, setGroups] = useState(false);
   const [asText, setAsText] = useState(false);
   const [ask, setAsk] = useState<'publish' | 'discard'>();
   const [problem, setProblem] = useState('');
@@ -160,20 +163,24 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
   const canEdit = open && game.permissions.includes('tool.draft');
   const safe = exact(manifest);
   const wrong = open ? manifest.tools.filter((t) => mistakes(t).length > 0) : [];
+  const strict = open ? manifest.tools.flatMap((t) => [...new Set(strictGroups(t).map((s) => s.group))].map((g) => `${t.name}, ${g}`)) : [];
   const same = compare(other.manifest, manifest).length === 0;
 
-  const save = async (tools: Tool[], base = change.base) => {
-    await api('PUT', at, body({ ...change, base }, { ...manifest, tools }));
+  // The page has the saved draft before the form closes. The other way round, parts of it would be replaced under
+  // the hands of somebody who already goes on.
+  const save = async (part: Partial<Manifest>, base = change.base) => {
+    await api('PUT', at, body({ ...change, base }, { ...manifest, ...part }));
+    await reload();
+    setGroups(false);
     setEdit(undefined);
     setRemove(undefined);
-    await reload();
   };
   const saveText = async (document: string, format: 'json' | 'yaml') => {
     await api('PUT', at, { title: change.title, base: change.base, rev: change.rev, document, format });
-    setAsText(false);
     await reload();
+    setAsText(false);
   };
-  const compared = () => save(manifest.tools, other.version.id).then(() => setProblem(''), (e: Error) => setProblem(e.message));
+  const compared = () => save({}, other.version.id).then(() => setProblem(''), (e: Error) => setProblem(e.message));
 
   return (
     <>
@@ -194,6 +201,12 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
         <div className="notice">
           <p>These tools need a correction before this draft can be published. The gateway has rules that are newer than the tools.</p>
           <ul>{wrong.map((t) => <li key={t.name}>{t.name}: {mistakes(t).join(' ')}</li>)}</ul>
+        </div>
+      )}
+      {strict.length > 0 && (
+        <div className="notice look">
+          <p><strong>A group may do less than everybody else.</strong> A player whose group the gateway was not told has the usual limits, so give everybody the strict limit and raise it for a group.</p>
+          <ul>{strict.map((s) => <li key={s}>{s}</li>)}</ul>
         </div>
       )}
       {moved && (
@@ -230,13 +243,15 @@ export function DraftPage({ game, id }: { game: Game; id: string }) {
           </Table>
         </section>
       )}
+      {open && (manifest.groups?.length || (canEdit && safe)) && <GroupList manifest={manifest} edit={canEdit && safe ? () => setGroups(true) : undefined} />}
+      {groups && <GroupForm manifest={manifest} close={() => setGroups(false)} save={(names) => save({ groups: names })} />}
       {edit && (
-        <ToolForm tool={edit === 'new' ? undefined : edit} taken={manifest.tools.filter((t) => t !== edit).map((t) => t.name)} close={() => setEdit(undefined)}
-          save={(t) => save(edit === 'new' ? [...manifest.tools, t] : manifest.tools.map((x) => (x === edit ? t : x)))} />
+        <ToolForm tool={edit === 'new' ? undefined : edit} taken={manifest.tools.filter((t) => t !== edit).map((t) => t.name)} groups={manifest.groups ?? []} close={() => setEdit(undefined)}
+          save={(t) => save({ tools: edit === 'new' ? [...manifest.tools, t] : manifest.tools.map((x) => (x === edit ? t : x)) })} />
       )}
       {asText && <TextEditor manifest={manifest} close={() => setAsText(false)} save={saveText} />}
       {remove && (
-        <Dialog title={`Remove ${remove.name} from the draft?`} submit="Remove" danger close={() => setRemove(undefined)} run={() => save(manifest.tools.filter((t) => t !== remove))}>
+        <Dialog title={`Remove ${remove.name} from the draft?`} submit="Remove" danger close={() => setRemove(undefined)} run={() => save({ tools: manifest.tools.filter((t) => t !== remove) })}>
           <p>Agents lose the tool when the draft is published. You can roll back afterwards.</p>
         </Dialog>
       )}

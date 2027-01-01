@@ -1,3 +1,6 @@
+import { own } from './own.ts';
+
+export { own };
 export type Permission =
   | 'game.view' | 'tool.stop' | 'tool.draft' | 'tool.publish' | 'agent.revoke'
   | 'games.manage' | 'staff.manage' | 'log.view';
@@ -10,13 +13,20 @@ export interface Staff { id: string; login: string; access: Access; disabled: bo
 export interface Entry { id: number; time: string; staff_id: string; login: string; action: string; game?: string; detail?: string }
 
 export interface Param { type: string; enum?: string[]; min?: number; max?: number; optional?: boolean }
+/** Limits that one player has, and limits for all players of the game together. Missing and 0 mean no limit. */
+export interface PlayerCaps { cooldown_seconds?: number; per_day_calls?: number; per_day_amount?: number }
+export interface SeasonCaps extends PlayerCaps { game_per_day_calls?: number; game_per_day_amount?: number }
+export interface Caps extends SeasonCaps { amount_param?: string }
+export type Groups<T = PlayerCaps> = Record<string, T>;
+export interface Season { name: string; from: string; to: string; caps?: SeasonCaps; caps_by_group?: Groups }
+export interface Economy { flow: string; unit: string; result_field?: string }
 export interface Tool {
   name: string; description: string; tier: string; confirm?: boolean; backend?: string;
-  caps?: { per_day_calls?: number; per_day_amount?: number; amount_param?: string; cooldown_seconds?: number };
+  caps?: Caps; caps_by_group?: Groups; seasons?: Season[]; economy?: Economy;
   http: { method: string; url: string };
   params?: Record<string, Param>;
 }
-export interface Manifest { version: number; game?: string; tools: Tool[] }
+export interface Manifest { version: number; game?: string; tools: Tool[]; groups?: string[] }
 export interface Version { id: number; actor: string; created_at: string; tools: number; active: boolean }
 export interface Live { version: Version; manifest: Manifest }
 export interface Change {
@@ -60,15 +70,18 @@ const messages: Record<string, string> = {
   temporarily_unavailable: 'The portal cannot reach its database. Try again in a moment.',
 };
 
-/** Looks up a name that came from outside. map[name] alone also finds what every object has, like constructor. */
-export const own = <T>(map: Record<string, T>, name: string): T | undefined => (Object.hasOwn(map, name) ? map[name] : undefined);
-
 export class ApiError extends Error {
   code: string;
   constructor(code: string, detail?: string) {
     super(detail ?? own(messages, code) ?? 'Something went wrong. Try again.');
     this.code = code;
   }
+}
+
+/** A field that the gateway does not know, in words. In YAML the gateway also says the line, so that stays. */
+function strange(detail?: string) {
+  const [, field] = /^(?!.*decode yaml).*unknown field "([^"]+)"/s.exec(detail ?? '') ?? [];
+  return field ? `This gateway does not know the setting “${field}”, so nothing was saved. It may be an earlier version, or the name has a mistake.` : detail;
 }
 
 export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
@@ -81,6 +94,6 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(data.error ?? '', data.detail);
+  if (!res.ok) throw new ApiError(data.error ?? '', strange(data.detail));
   return data as T;
 }

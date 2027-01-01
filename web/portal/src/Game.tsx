@@ -4,15 +4,16 @@ import { api, type Active, type Change, type Game, type Live, type Switch, type 
 import { Boundary } from './Boundary';
 import { Changes, DraftPage, VersionPage } from './Changes';
 import { Connection } from './Games';
+import { Economy } from './Economy';
 import { Icon, type IconName } from './icons';
 import { Players } from './Players';
 import { describe, StartButton, StopDialog } from './Stop';
 import { exact } from './tool';
 import { ToolForm } from './ToolForm';
 import { ToolInfo } from './ToolInfo';
-import { Badge, Calls, count, Empty, link, Loading, most, notify, Problem, Select, Table, useLoad } from './ui';
+import { Badge, Calls, count, Empty, link, Loading, most, notify, Problem, Select, Table, useLoad, useNow } from './ui';
 
-const tabs: [string, string, IconName][] = [['', 'Overview', 'overview'], ['tools', 'Tools', 'tools'], ['changes', 'Changes', 'changes'], ['activity', 'Activity', 'activity'], ['players', 'Players', 'players']];
+const tabs: [string, string, IconName][] = [['', 'Overview', 'overview'], ['tools', 'Tools', 'tools'], ['changes', 'Changes', 'changes'], ['activity', 'Activity', 'activity'], ['economy', 'Economy', 'economy'], ['players', 'Players', 'players']];
 
 /** What was stopped at the last answer, undefined before the first one. With an error, it may be different by now. */
 interface Stops { list?: Switch[]; error: string; reload: () => Promise<void> }
@@ -56,6 +57,7 @@ export function GamePage({ id, tab, query }: { id: string; tab: string; query: s
         {tab === 'draft' && <DraftPage key={item} game={game} id={item} />}
         {tab === 'version' && <VersionPage key={item} game={game} id={item} />}
         {current[0] === 'activity' && <Activity key={query} id={id} query={query} />}
+        {current[0] === 'economy' && <Economy id={id} />}
         {current[0] === 'players' && <Players id={id} canRevoke={can('agent.revoke')} canStop={can('tool.stop')} stopped={switches.reload} />}
       </Boundary>
       {stopAll && <StopDialog id={id} close={() => setStopAll(false)} done={() => { setStopAll(false); void switches.reload(); }} />}
@@ -155,13 +157,14 @@ function EditLive({ id, live, tool, close }: { id: string; live: Live; tool: Too
     location.hash = link(id, 'draft', { id: made.id });
     notify('Your change is in a draft. Agents do not see it yet.');
   };
-  return <ToolForm tool={tool} taken={live.manifest.tools.filter((t) => t !== tool).map((t) => t.name)} close={close} save={save} />;
+  return <ToolForm tool={tool} taken={live.manifest.tools.filter((t) => t !== tool).map((t) => t.name)} groups={live.manifest.groups ?? []} close={close} save={save} />;
 }
 
 function ToolTable({ id, hours, live, stops, stop, edit }: {
   id: string; hours: string; live: Live; stops: Stops; stop?: (tool: string) => void; edit?: (tool: Tool) => void;
 }) {
   const usage = useLoad(() => api<{ tools: Usage[] }>('GET', `/games/${id}/read/usage?hours=${hours}`));
+  const now = useNow(); // a season may begin or end while the page is open
   const none = { ok: 0, denied: 0, error: 0, players: 0 };
   return (
     <>
@@ -171,7 +174,7 @@ function ToolTable({ id, hours, live, stops, stop, edit }: {
           const u = usage.data && (usage.data.tools.find((x) => x.tool === t.name) ?? none);
           return (
             <tr key={t.name}>
-              <th scope="row"><ToolInfo t={t}><a href={link(id, 'activity', { tool: t.name, from: 'today' })}>{t.name}</a></ToolInfo></th>
+              <th scope="row"><ToolInfo t={t} now={now}><a href={link(id, 'activity', { tool: t.name, from: 'today' })}>{t.name}</a></ToolInfo></th>
               <td><ToolState tool={t.name} stops={stops} /></td>
               <td className="wide">{u ? <Calls {...u} of={most(usage.data!.tools)} /> : usage.error ? '?' : '…'}</td>
               <td className="num wide">{u ? count(u.players) : usage.error ? '?' : '…'}</td>

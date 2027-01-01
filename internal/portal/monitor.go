@@ -31,6 +31,8 @@ var reads = map[string]struct {
 	"players":  {"/v1/studio/admin/players", []string{"minutes", "limit"}},
 	"clients":  {"/v1/studio/admin/relay/clients", []string{"limit"}},
 	"agents":   {"/v1/studio/admin/grants", []string{"player", "cursor", "limit"}},
+	"economy":  {"/v1/studio/admin/economy", []string{"days"}},
+	"group":    {"/v1/studio/admin/player-groups", []string{"player"}},
 }
 
 const (

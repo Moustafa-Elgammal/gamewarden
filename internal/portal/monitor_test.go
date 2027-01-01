@@ -59,6 +59,29 @@ func TestReadsAreAFixedList(t *testing.T) {
 			t.Errorf("%s asked the gateway for %s, want %s", path, got, want)
 		}
 	}
+	viewer := r.join(admin, "vic", `{"city":"viewer"}`)
+	for path, want := range map[string]string{
+		"economy?days=90&player=x&tool=y": "/v1/studio/admin/economy?days=90",
+		"economy":                         "/v1/studio/admin/economy",
+		"group?player=al%20ice&group=vip&until=never": "/v1/studio/admin/player-groups?player=al+ice",
+	} {
+		r.do(viewer, "GET", "/api/games/city/read/"+path, "", 200)
+		if got != want {
+			t.Errorf("%s asked the gateway for %s, want %s", path, got, want)
+		}
+	}
+	// A gateway says who is in a group only to staff who may see the game, and nobody changes it here.
+	got = ""
+	r.do(admin, "POST", "/api/games", game("arena", "https://arena.example"), 201)
+	other := r.join(admin, "eve", `{"arena":"admin"}`)
+	for _, view := range []string{"economy", "group?player=mia"} {
+		r.do(other, "GET", "/api/games/city/read/"+view, "", 404)
+		r.do(nil, "GET", "/api/games/city/read/"+view, "", 401)
+		r.do(admin, "PUT", "/api/games/city/read/"+view, `{}`, 404)
+	}
+	if got != "" {
+		t.Errorf("a refused read reached the gateway: %s", got)
+	}
 	r.do(lead, "GET", "/api/games/city/read/grants", "", 404)
 	r.do(lead, "GET", "/api/games/arena/read/tools", "", 404)
 }
