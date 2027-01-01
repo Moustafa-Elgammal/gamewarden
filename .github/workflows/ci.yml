@@ -18,6 +18,7 @@ jobs:
     outputs:
       go: ${{ steps.filter.outputs.go }}
       test: ${{ steps.filter.outputs.test }}
+      packages: ${{ steps.filter.outputs.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,11 +30,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+          # A pull request on another branch runs everything: when it moves to main later, no new run starts, and
+          # what came with the other branch would not be checked.
+          if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then
+            # Both names of a renamed file. The names go through a file, so that no half an answer is used.
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
+              --jq '.[] | (.filename, (.previous_filename // empty)) | gsub("[\\r\\n]"; "")' > /tmp/changed
+            scripts/ci-changes.sh < /tmp/changed | tee -a "$GITHUB_OUTPUT"
           else
-            printf 'go=true\ntest=true\n' | tee -a "$GITHUB_OUTPUT"
+            printf 'go=true\ntest=true\npackages=./...\n' | tee -a "$GITHUB_OUTPUT"
           fi
 
   test:
@@ -64,11 +71,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: test -z "$(gofmt -l .)"
-      - run: go vet ./...
-      - run: go test -race -count=1 ./...
-      - run: go build ./...
+      # Every package, unless only text changed. Without an answer from the job above, every package too.
+      - run: |
+          read -ra packages <<< "${PACKAGES:-./...}"
+          go test -race -count=1 "${packages[@]}"
+        env:
+          PACKAGES: ${{ needs.changes.result == 'success' && needs.changes.outputs.packages || './...' }}
 
+  # Format, vet and build are here and not in test, so that they run beside the tests.
   lint:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
@@ -78,4 +88,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go build ./...
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
