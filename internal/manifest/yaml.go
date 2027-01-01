@@ -195,6 +195,11 @@ func misread(data []byte) (out found) {
 			}
 		case *ast.MappingValueNode:
 			walk(n.Value)
+			switch n.Key.(type) {
+			case *ast.MappingKeyNode, *ast.TagNode, *ast.AnchorNode, *ast.AliasNode: // its token is the mark, not the name
+				out.add("line %d: write the name of a field as plain text, without ?, a tag, an anchor or an alias", n.Key.GetToken().Position.Line)
+				return
+			}
 			if !wholeNumbers[n.Key.GetToken().Value] {
 				return
 			}
