@@ -168,6 +168,18 @@ func (b *Batcher) Calls(ctx context.Context, tenant string, tools []string, from
 	return b.Store.Calls(ctx, tenant, tools, from, to, each)
 }
 
+// AgentPlayers implements Store. Like Query it flushes first.
+func (b *Batcher) AgentPlayers(ctx context.Context, tenant, after string, from, to time.Time, limit int) ([]AgentPlayer, error) {
+	_ = b.Flush(ctx)
+	return b.Store.AgentPlayers(ctx, tenant, after, from, to, limit)
+}
+
+// Oldest implements Store. Like Query it flushes first.
+func (b *Batcher) Oldest(ctx context.Context, tenant string) (time.Time, error) {
+	_ = b.Flush(ctx)
+	return b.Store.Oldest(ctx, tenant)
+}
+
 // Prune implements Store. It flushes first so events recorded before the call are subject to it.
 func (b *Batcher) Prune(ctx context.Context, before time.Time) (int64, error) {
 	_ = b.Flush(ctx)

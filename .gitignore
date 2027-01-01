@@ -38,3 +38,4 @@ site/audit/out/
 # portal web pages (web/portal): dependencies are installed in the image build
 web/portal/node_modules/
 /examples/portal/out/
+/compare-demo/

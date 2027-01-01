@@ -125,7 +125,7 @@ Environment variables:
 
 ## gwctl
 
-The developer CLI. It has subcommands. Only `preflight` has flags.
+The developer CLI. It has subcommands.
 
 | Command | Meaning |
 |---|---|
@@ -133,6 +133,8 @@ The developer CLI. It has subcommands. Only `preflight` has flags.
 | `validate` | `gwctl validate <manifest>`: check a manifest (JSON, or YAML by extension) and print the tool count. Exits 1 and lists every problem when it is invalid. |
 | `tools` | `gwctl tools <manifest>`: list tier and name of every tool. |
 | `preflight` | `gwctl preflight [flags] <manifest>`: check a running setup before the first pilot. It only reads. See below. |
+| `agent-players` | `gwctl agent-players [flags]`: write the players who used an agent to a file. See below. |
+| `compare` | `gwctl compare [flags]`: put players with and without an agent next to each other. See below. |
 
 ### gwctl preflight
 
@@ -170,3 +172,70 @@ Environment variables:
 |---|---|
 | `GAMEWARDEN_REDIS_PASSWORD` | Password for Redis. |
 | `GAMEWARDEN_SIGNING_SECRET` | The secret that the gateway signs backend calls with. Without it the backend checks do not run. |
+
+### gwctl agent-players
+
+Asks a running gateway which players used an agent, and writes them to a new JSON file for `gwctl compare`. It needs
+the admin key. It asks for each day on its own, also for the 92 days before the range, to find the players who used an
+agent already.
+
+The file holds player ids. Only the user who runs the command can read it, and a file that exists is never
+overwritten. Delete it after use. It exits 0, 1 when it did not work (then there is no file), and 2 for wrong usage.
+
+```bash
+gwctl agent-players --gateway-url https://gw.example --from 2027-01-01 --to 2027-01-28 --out agents.json
+```
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| `--actor` | string | `gwctl` | who asks. It is signed like the name of a member of staff |
+| `--admin-secret-file` | string | none | file with the secret of the admin key. It counts before GAMEWARDEN_ADMIN_SECRET |
+| `--from` | string | none | first day of the range, UTC, such as 2027-01-01 |
+| `--gateway-url` | string | none | the gateway's address: https, or http on loopback |
+| `--key-id` | string | `admin-1` | id of the admin key (secret: GAMEWARDEN_ADMIN_SECRET, or --admin-secret-file) |
+| `--out` | string | none | the new file to write. A file that exists is never overwritten |
+| `--timeout` | duration | 2h | for the whole run. 20,000 players a day for 30 days took 3 minutes |
+| `--to` | string | none | last day of the range, UTC, included. At most 92 days in all |
+
+Environment variables:
+
+| Variable | Meaning |
+|---|---|
+| `GAMEWARDEN_ADMIN_SECRET` | The secret of the admin key. Or give `--admin-secret-file`. There is no flag for the secret itself. |
+
+### gwctl compare
+
+Puts players with an agent next to players without one. It needs no key and no network, so payments stay on the computer.
+It prints no player id, and an error about a file names the line and never its text.
+
+```bash
+gwctl compare --players players.csv --agents agents.json
+```
+
+The CSV has one line for each player and this header:
+
+```text
+player,group_date,active_days_before,active_days_after,spend_before,spend_after
+```
+
+- `group_date` is a UTC day in the range of the agents file. For a player with an agent, take the day on which the agent was
+  linked. For a player without one, take a day in the same way for all, for example the day of a player with an agent
+  who is similar.
+- "Before" and "after" are equally long periods around that day, the same for all players.
+- Spend is a number such as `12.50`, in one currency for all. It is below zero when refunds were larger.
+- At most 2,000,000 players and 256 MiB.
+
+A player whose first call through an agent was before `group_date` is in neither group, because the time before is then not
+one without an agent. The report says how many they are. A group with fewer than 30 players gets no numbers.
+
+The 95 percent range is from Welch's t-test. **The report is a comparison, not a proof:** players who link an agent are often
+the keener ones. A fair test offers the agent to a random half and compares the whole halves.
+The folder [examples/compare](../../examples/compare/) has files with made up players to try it.
+
+It exits 0, 1 when a file cannot be used, and 2 for wrong usage.
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| `--agents` | string | none | the file that gwctl agent-players wrote |
+| `--json` | bool | false | print JSON instead of text |
+| `--players` | string | none | the studio's CSV file, one line for each player |

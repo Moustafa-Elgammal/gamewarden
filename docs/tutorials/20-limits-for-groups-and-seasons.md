@@ -177,6 +177,8 @@ Do you want to end it early? Roll back to the version before, or publish one wit
 
 ## Clean up
 
+Keep the studio if you go on with [tutorial 21](21-compare-players-with-and-without-an-agent.md). Otherwise:
+
 ```bash
 docker compose -f examples/portal/compose.yml --profile demo --profile local down -v
 ```
@@ -189,3 +191,5 @@ docker compose -f examples/portal/compose.yml --profile demo --profile local dow
 - Seasons and `until` end by themselves.
 - Do not sell higher limits in a game where players compete. The
   [best practices](../guides/best-practices.md#the-whole-game-know-the-largest-effect-of-one-day) say why.
+
+Next: [compare players with and without an agent](21-compare-players-with-and-without-an-agent.md).

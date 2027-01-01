@@ -35,6 +35,7 @@ internal/policy/pgswitch  the lasting record of kill switches in Postgres
 internal/policy/policytest  the contract every store must pass
 internal/economy   daily totals of what tools do to the game's economy: Recorder (adds up in memory), Store, memory store; pgstore and economytest below it
 internal/groups    which group a player is in: Store, memory store, a cache of fixed size; pgstore and groupstest below it
+internal/compare   the comparison report of gwctl compare. Runs on the studio's computer, without a key or the network
 internal/connector Connector interface, level 0 REST connector, Mux (picks the connector by tool backend)
 internal/relay     WebSocket relay for client-authoritative games: Hub, tickets, handlers, Bus (Memory); redisbus and bustest below it
 internal/groups    which group a player is in: Store, memory store, pgstore (Postgres), Cache for the gateway, studio Handler, groupstest contract

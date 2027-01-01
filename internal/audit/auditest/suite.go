@@ -88,6 +88,61 @@ func Run(t *testing.T, mk Factory) {
 		}
 	})
 
+	t.Run("agent players", func(t *testing.T) {
+		s := mk(t)
+		if at, err := s.Oldest(ctx, "t1"); err != nil || !at.IsZero() {
+			t.Errorf("oldest of nothing = %v, %v", at, err)
+		}
+		at := func(tenant, player, tier, outcome string, d time.Duration) {
+			s.Record(ctx, audit.Event{Time: base.Add(d), Tenant: tenant, Player: player, Tool: "build", Tier: tier, Outcome: outcome, ArgsSHA: "sha"})
+		}
+		from, to := time.Minute, 10*time.Minute
+		// Sorted by bytes: upper case before lower case, and what is not ASCII last.
+		for _, p := range []string{"b", "a", "\u00e9", "B", "a-1", "a1", "Z"} {
+			at("t1", p, "action", "ok", 5*time.Minute)
+		}
+		at("t1", "a", "read", "ok", 9*time.Minute) // not in the order of time
+		at("t1", "a", "action", "ok", from)
+		at("t1", "a", "action", "denied", 2*time.Minute)
+		at("t1", "a", "action", "ok", to)                    // the end is not in the range
+		at("t1", "a", "action", "ok", from-time.Microsecond) // nor is what was before
+		at("t1", "only denied", "action", "denied", 5*time.Minute)
+		at("t1", "only failed", "action", "error", 5*time.Minute)
+		at("t1", "only before", "action", "ok", 0)
+		at("t1", "only after", "action", "ok", to)
+		at("t1", "staff", audit.AdminTier, "ok", 5*time.Minute)
+		at("t1", "decided", audit.PlayerTier, "ok", 5*time.Minute)
+		at("t2", "other tenant", "action", "ok", -time.Hour)
+
+		want := []string{"B", "Z", "a", "a-1", "a1", "b", "\u00e9"}
+		for _, size := range []int{1, 2, 3, 7, 100} {
+			var got []string
+			for after := ""; ; {
+				page, err := s.AgentPlayers(ctx, "t1", after, base.Add(from), base.Add(to), size)
+				if err != nil || len(page) > size {
+					t.Fatalf("page of %d (%v), want at most %d", len(page), err, size)
+				}
+				if len(page) == 0 {
+					break
+				}
+				for _, p := range page {
+					got = append(got, p.Player)
+				}
+				after = page[len(page)-1].Player
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("pages of %d: %q, want %q", size, got, want)
+			}
+		}
+		page, err := s.AgentPlayers(ctx, "t1", "Z", base.Add(from), base.Add(to), 1)
+		if want := []audit.AgentPlayer{{Player: "a", First: base.Add(from), Last: base.Add(9 * time.Minute), Calls: 3}}; err != nil || !reflect.DeepEqual(page, want) {
+			t.Errorf("got %+v (%v), want %+v", page, err, want)
+		}
+		if at, err := s.Oldest(ctx, "t1"); err != nil || !at.Equal(base) {
+			t.Errorf("oldest = %v, %v, want %v", at, err, base)
+		}
+	})
+
 	t.Run("calls", func(t *testing.T) {
 		s := mk(t)
 		at := func(tenant, player, tool, tier string, d time.Duration) {

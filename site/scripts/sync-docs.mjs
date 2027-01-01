@@ -80,6 +80,7 @@ const EXPECTED = new Map([
   ['docs/tutorials/18-run-the-studio-portal-on-kubernetes.md', '18. Run the studio portal on Kubernetes'],
   ['docs/tutorials/19-see-and-limit-the-economy.md', '19. See and limit what agents do to your economy'],
   ['docs/tutorials/20-limits-for-groups-and-seasons.md', '20. Limits for groups of players and for a season'],
+  ['docs/tutorials/21-compare-players-with-and-without-an-agent.md', '21. Compare players with and without an agent'],
 ]);
 
 // Title overrides, by route, where the H1 would be ambiguous in the sidebar.

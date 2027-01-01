@@ -110,7 +110,7 @@ var (
 // flagProblem says what is wrong with the flags without repeating a value: it could be a secret
 // that was put in the wrong place.
 func flagProblem(fs *flag.FlagSet, err error) string {
-	const help = ". Run gwctl preflight -h for the flags"
+	help := ". Run gwctl " + fs.Name() + " -h for the flags"
 	if m := badValue.FindStringSubmatch(err.Error()); m != nil {
 		if f := fs.Lookup(m[1]); f != nil {
 			return "the value of --" + f.Name + " cannot be read" + help

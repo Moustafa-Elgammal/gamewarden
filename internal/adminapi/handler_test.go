@@ -272,6 +272,10 @@ func (broken) Usage(context.Context, string, time.Time) ([]audit.ToolUsage, erro
 func (broken) Calls(context.Context, string, []string, time.Time, time.Time, func(audit.Call) bool) error {
 	return errBroken
 }
+func (broken) AgentPlayers(context.Context, string, string, time.Time, time.Time, int) ([]audit.AgentPlayer, error) {
+	return nil, errBroken
+}
+func (broken) Oldest(context.Context, string) (time.Time, error)      { return time.Time{}, errBroken }
 func (broken) Players(context.Context, string, int) ([]string, error) { return nil, errBroken }
 
 func TestStoreFailureIs503(t *testing.T) {
@@ -280,7 +284,7 @@ func TestStoreFailureIs503(t *testing.T) {
 	r.cfg.Economy.Totals = brokenTotals{}
 	for _, route := range adminapi.Routes {
 		method, path, _ := strings.Cut(route, " ")
-		w := r.call(method, strings.Replace(path, "{id}", "g", 1)+"?player=alice", secret, nil)
+		w := r.call(method, strings.Replace(path, "{id}", "g", 1)+"?player=alice&from=2026-01-01&to=2026-01-02", secret, nil)
 		if w.Code != 503 || strings.Contains(w.Body.String(), "store down") {
 			t.Errorf("%s: %d %s", route, w.Code, w.Body)
 		}

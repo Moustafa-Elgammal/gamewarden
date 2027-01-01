@@ -1,0 +1,495 @@
+{
+ "version": 1,
+ "from": "2027-01-01",
+ "to": "2027-01-28",
+ "searched_from": "2026-10-01",
+ "oldest_event": "2026-12-02T00:00:03Z",
+ "players": [
+  {
+   "player": "made-up-player-003",
+   "first_call": "2027-01-04T09:35:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 57
+  },
+  {
+   "player": "made-up-player-006",
+   "first_call": "2027-01-01T14:09:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 72
+  },
+  {
+   "player": "made-up-player-009",
+   "first_call": "2027-01-09T15:43:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 71
+  },
+  {
+   "player": "made-up-player-012",
+   "first_call": "2027-01-10T15:18:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 80
+  },
+  {
+   "player": "made-up-player-015",
+   "first_call": "2027-01-13T17:31:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 77
+  },
+  {
+   "player": "made-up-player-018",
+   "first_call": "2027-01-11T19:24:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 88
+  },
+  {
+   "player": "made-up-player-021",
+   "first_call": "2027-01-12T10:28:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 54
+  },
+  {
+   "player": "made-up-player-024",
+   "first_call": "2027-01-04T10:14:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 87
+  },
+  {
+   "player": "made-up-player-027",
+   "first_call": "2027-01-10T18:43:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 9
+  },
+  {
+   "player": "made-up-player-030",
+   "first_call": "2027-01-07T10:07:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 46
+  },
+  {
+   "player": "made-up-player-033",
+   "first_call": "2027-01-10T13:30:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 18
+  },
+  {
+   "player": "made-up-player-036",
+   "first_call": "2027-01-12T08:13:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 70
+  },
+  {
+   "player": "made-up-player-039",
+   "first_call": "2027-01-09T16:49:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 67
+  },
+  {
+   "player": "made-up-player-042",
+   "first_call": "2027-01-08T15:16:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 27
+  },
+  {
+   "player": "made-up-player-045",
+   "first_call": "2027-01-06T15:58:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 86
+  },
+  {
+   "player": "made-up-player-048",
+   "first_call": "2027-01-07T15:25:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 13
+  },
+  {
+   "player": "made-up-player-051",
+   "first_call": "2027-01-14T16:35:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 19
+  },
+  {
+   "player": "made-up-player-054",
+   "first_call": "2027-01-01T13:16:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 72
+  },
+  {
+   "player": "made-up-player-057",
+   "first_call": "2027-01-14T16:32:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 5
+  },
+  {
+   "player": "made-up-player-060",
+   "first_call": "2026-12-23T20:49:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 16
+  },
+  {
+   "player": "made-up-player-063",
+   "first_call": "2027-01-06T19:17:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 60
+  },
+  {
+   "player": "made-up-player-066",
+   "first_call": "2027-01-04T15:20:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 12
+  },
+  {
+   "player": "made-up-player-069",
+   "first_call": "2027-01-11T11:47:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 15
+  },
+  {
+   "player": "made-up-player-072",
+   "first_call": "2027-01-07T08:21:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 73
+  },
+  {
+   "player": "made-up-player-075",
+   "first_call": "2027-01-02T20:08:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 57
+  },
+  {
+   "player": "made-up-player-078",
+   "first_call": "2027-01-06T14:57:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 12
+  },
+  {
+   "player": "made-up-player-081",
+   "first_call": "2027-01-01T10:02:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 70
+  },
+  {
+   "player": "made-up-player-084",
+   "first_call": "2027-01-09T10:17:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 47
+  },
+  {
+   "player": "made-up-player-087",
+   "first_call": "2027-01-08T15:34:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 53
+  },
+  {
+   "player": "made-up-player-090",
+   "first_call": "2027-01-07T09:40:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 35
+  },
+  {
+   "player": "made-up-player-093",
+   "first_call": "2027-01-01T12:23:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 45
+  },
+  {
+   "player": "made-up-player-096",
+   "first_call": "2027-01-05T09:16:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 14
+  },
+  {
+   "player": "made-up-player-099",
+   "first_call": "2027-01-11T20:20:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 66
+  },
+  {
+   "player": "made-up-player-102",
+   "first_call": "2027-01-12T17:53:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 5
+  },
+  {
+   "player": "made-up-player-105",
+   "first_call": "2027-01-01T15:35:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 9
+  },
+  {
+   "player": "made-up-player-108",
+   "first_call": "2027-01-09T15:16:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 12
+  },
+  {
+   "player": "made-up-player-111",
+   "first_call": "2027-01-08T18:41:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 28
+  },
+  {
+   "player": "made-up-player-114",
+   "first_call": "2027-01-01T18:31:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 40
+  },
+  {
+   "player": "made-up-player-117",
+   "first_call": "2027-01-05T14:13:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 29
+  },
+  {
+   "player": "made-up-player-120",
+   "first_call": "2026-12-24T08:10:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 3
+  },
+  {
+   "player": "made-up-player-123",
+   "first_call": "2027-01-06T19:00:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 40
+  },
+  {
+   "player": "made-up-player-126",
+   "first_call": "2027-01-13T18:18:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 84
+  },
+  {
+   "player": "made-up-player-129",
+   "first_call": "2027-01-13T11:46:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 13
+  },
+  {
+   "player": "made-up-player-132",
+   "first_call": "2027-01-03T19:47:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 86
+  },
+  {
+   "player": "made-up-player-135",
+   "first_call": "2027-01-04T15:58:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 45
+  },
+  {
+   "player": "made-up-player-138",
+   "first_call": "2027-01-06T14:24:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 55
+  },
+  {
+   "player": "made-up-player-141",
+   "first_call": "2027-01-09T12:57:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 34
+  },
+  {
+   "player": "made-up-player-144",
+   "first_call": "2027-01-08T15:15:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 16
+  },
+  {
+   "player": "made-up-player-147",
+   "first_call": "2027-01-09T17:58:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 7
+  },
+  {
+   "player": "made-up-player-150",
+   "first_call": "2027-01-02T12:14:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 79
+  },
+  {
+   "player": "made-up-player-153",
+   "first_call": "2027-01-04T18:19:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 10
+  },
+  {
+   "player": "made-up-player-156",
+   "first_call": "2027-01-08T18:25:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 28
+  },
+  {
+   "player": "made-up-player-159",
+   "first_call": "2027-01-08T17:31:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 81
+  },
+  {
+   "player": "made-up-player-162",
+   "first_call": "2027-01-10T14:28:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 43
+  },
+  {
+   "player": "made-up-player-165",
+   "first_call": "2027-01-01T15:10:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 16
+  },
+  {
+   "player": "made-up-player-168",
+   "first_call": "2027-01-14T11:23:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 72
+  },
+  {
+   "player": "made-up-player-171",
+   "first_call": "2027-01-01T11:47:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 11
+  },
+  {
+   "player": "made-up-player-174",
+   "first_call": "2027-01-01T08:52:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 32
+  },
+  {
+   "player": "made-up-player-177",
+   "first_call": "2027-01-01T17:15:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 44
+  },
+  {
+   "player": "made-up-player-180",
+   "first_call": "2027-01-04T15:35:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 72
+  },
+  {
+   "player": "made-up-player-183",
+   "first_call": "2027-01-12T15:39:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 89
+  },
+  {
+   "player": "made-up-player-186",
+   "first_call": "2027-01-06T10:15:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 33
+  },
+  {
+   "player": "made-up-player-189",
+   "first_call": "2027-01-11T08:30:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 32
+  },
+  {
+   "player": "made-up-player-192",
+   "first_call": "2027-01-02T12:49:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 88
+  },
+  {
+   "player": "made-up-player-195",
+   "first_call": "2027-01-05T13:26:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 89
+  },
+  {
+   "player": "made-up-player-198",
+   "first_call": "2027-01-13T09:41:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 23
+  },
+  {
+   "player": "made-up-player-201",
+   "first_call": "2027-01-06T11:25:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 54
+  },
+  {
+   "player": "made-up-player-204",
+   "first_call": "2027-01-13T18:51:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 53
+  },
+  {
+   "player": "made-up-player-207",
+   "first_call": "2027-01-02T10:53:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 8
+  },
+  {
+   "player": "made-up-player-210",
+   "first_call": "2027-01-13T15:11:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 75
+  },
+  {
+   "player": "made-up-player-213",
+   "first_call": "2027-01-01T18:53:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 44
+  },
+  {
+   "player": "made-up-player-216",
+   "first_call": "2027-01-11T08:39:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 65
+  },
+  {
+   "player": "made-up-player-219",
+   "first_call": "2027-01-07T18:02:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 8
+  },
+  {
+   "player": "made-up-player-222",
+   "first_call": "2027-01-13T19:52:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 17
+  },
+  {
+   "player": "made-up-player-225",
+   "first_call": "2027-01-10T17:17:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 61
+  },
+  {
+   "player": "made-up-player-228",
+   "first_call": "2027-01-01T18:20:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 51
+  },
+  {
+   "player": "made-up-player-231",
+   "first_call": "2027-01-09T16:40:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 53
+  },
+  {
+   "player": "made-up-player-234",
+   "first_call": "2027-01-03T12:19:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 84
+  },
+  {
+   "player": "made-up-player-237",
+   "first_call": "2027-01-11T15:14:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 81
+  },
+  {
+   "player": "made-up-player-240",
+   "first_call": "2027-01-01T15:10:00Z",
+   "last_call": "2027-01-28T21:00:00Z",
+   "calls": 20
+  },
+  {
+   "player": "made-up-player-999",
+   "first_call": "2027-01-03T10:00:00Z",
+   "last_call": "2027-01-03T10:05:00Z",
+   "calls": 2
+  }
+ ]
+}

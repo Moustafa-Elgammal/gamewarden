@@ -151,11 +151,14 @@ header-trusting dev API is not mounted.
 | A player the gateway was not told about | Gets `caps`, which is the place for the strict limit |
 | A store that fails | Calls of tools with `caps_by_group` are refused until the group is known |
 | Persons in the statistics | No player is stored in the daily totals, and amounts never go into the audit log |
+| Payments | `gwctl compare` needs no key and no network, and its output has no player id |
 
 What stays with you:
 
 - Redis with persistence, when you rely on a limit for the whole game. A Redis that lost its data starts the day again.
 - The alert at 80 percent: when the limit is used up, the tool is refused for every agent until midnight UTC.
+- The file that `gwctl agent-players` writes. It holds player ids. It is readable only by you: keep it on one computer, do not mail it,
+  and delete it after use.
 - The access log of your proxy. Requests of staff name a player in the query, so leave the query of `/v1/studio/` out of that log.
 
 ## Studio portal (M15 to M19)
