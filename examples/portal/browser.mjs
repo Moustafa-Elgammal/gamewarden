@@ -87,6 +87,11 @@ async function keyboardOnly(page) {
 }
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+// A draft changes nothing for agents.
+async function amountIsLive(page) {
+  const live = await (await page.request.get(`${P}/api/games/city/read/tools`)).json();
+  if (live.version.id !== 1 || live.manifest.tools.find((t) => t.name === 'sell_resource').caps.per_day_amount !== 300) problems.push('a draft changed the live tools');
+}
 
 async function addGame(page, id, name) {
   await button(page, 'Add game').first().click();
@@ -380,6 +385,81 @@ try {
     await button(p, 'Discard').click();
     await button(p.getByRole('dialog'), 'Discard').click();
     await p.getByRole('dialog').waitFor({ state: 'detached' });
+  }
+
+  // Edit on the Tools page makes a draft, and nothing goes live. The draft can be edited as text too.
+  {
+    const p = lee.page;
+    const form = p.getByRole('dialog');
+    await p.getByRole('link', { name: 'Tools', exact: true }).click();
+    await p.getByText('These tools come from version 1 of the game’s manifest.').waitFor();
+    await button(p, 'Edit sell_resource').click();
+    await form.getByLabel('Amount a day').fill('250');
+    await button(form, 'Save to draft').click();
+    await p.getByRole('heading', { name: 'Change sell_resource' }).waitFor();
+    const diff = p.locator('.diff').filter({ hasText: 'Amount a day' });
+    await diff.getByText('250').waitFor();
+    await p.getByRole('status').getByText('Your change is in a draft').waitFor();
+
+    await button(p, 'Edit as text').click();
+    const area = form.getByLabel('Manifest', { exact: true });
+    const saveText = async () => { await button(form, 'Save to draft').click(); await form.waitFor({ state: 'detached' }); };
+    const alert = (text) => form.getByRole('alert').filter({ hasText: text }).waitFor();
+    const lineWith = (text, part) => text.slice(0, text.indexOf(part)).split('\n').length;
+    // YAML first. Saved as it is, it changes nothing, so what the page writes means the same to the gateway.
+    const yaml = await area.inputValue();
+    if (!yaml.includes('  - name: sell_resource\n') || !yaml.includes('per_day_amount: 250\n')) problems.push(`this is not YAML: ${yaml.slice(0, 200)}`);
+    await lee.check('edit-as-text');
+    await saveText();
+    await diff.getByText('250').waitFor();
+    if ((await p.locator('.diff').count()) !== 1) problems.push('saving the YAML as it was changed something');
+    await button(p, 'Edit as text').click();
+    await area.fill(yaml.replace('    tier: read', '   tier: read')); // one space too few
+    if (await form.getByLabel('Format').isEnabled()) problems.push('changing the format would drop the text');
+    await button(form, 'Save to draft').click();
+    await alert(`cannot read line ${lineWith(yaml, 'tier: read')}:`);
+    for (let i = 0; i < 3; i++) await p.keyboard.press('Escape'); // a browser closes at the second one unless the page is careful
+    await alert('Your text is not saved');
+    if (!(await area.inputValue()).includes('\n   tier: read')) problems.push('Escape drops the text');
+    await area.fill(yaml.replace('per_day_amount: 250', 'per_day_amount: 255  # a comment'));
+    await saveText();
+    await diff.getByText('255').waitFor();
+
+    await button(p, 'Edit as text').click();
+    await form.getByLabel('Format').selectOption('JSON');
+    const before = await area.inputValue();
+    await area.fill(before.replace('"per_day_amount": 255,', '"per_day_amount": 255'));
+    await button(form, 'Save to draft').click();
+    await alert(`Look at line ${lineWith(before, '"per_day_amount": 255') + 1},`); // the line after the missing comma
+    // What only the gateway knows comes back as its own words, and the text stays.
+    const wrong = before.replace('"amount_param": "quantity"', '"amount_param": "nothing"');
+    await area.fill(wrong);
+    await button(form, 'Save to draft').click();
+    await alert('naming an integer param');
+    if ((await area.inputValue()) !== wrong) problems.push('the text is lost after a mistake');
+
+    // Text that YAML would read as something else comes back as it was.
+    const odd = ['yes', 'null', '1.0', '2027-01-01', '# no comment', 'a: b', '- dash', '"quoted" and \'single\'', 'two\nlines\tand a tab', ' spaces ', '{x}', '*a &b !c %d @e `f`', 'é 漢字 🎮', '\\ back', '~', ''];
+    const made = JSON.parse(before);
+    made.tools[0].description = odd.join(' | ') + ' |';
+    made.tools.push(...odd.slice(0, 15).map((text, n) => ({ name: `odd_${n}`, description: text, tier: 'read', http: { method: 'GET', url: '/odd' }, params: { pick: { type: 'string', enum: odd.slice(0, 15), optional: true } } })));
+    await area.fill(JSON.stringify(made));
+    await saveText();
+    const draft = async () => (await (await p.request.get(`${P}/api/games/city/changes/${new URL(p.url().replace('#/', '')).searchParams.get('id')}`)).json()).manifest;
+    const first = JSON.stringify(await draft());
+    await button(p, 'Edit as text').click();
+    await area.fill((await area.inputValue()) + '\n'); // the same content, written as YAML by the page
+    await saveText();
+    if (JSON.stringify(await draft()) !== first) problems.push('unusual text changed on its way through YAML');
+
+    await button(p, 'Edit as text').click();
+    await area.fill('# a comment\nversion: 1\ngame: tinycity\ntools:\n  - name: get_city_state\n    description: Look at the city.\n    tier: read\n    http: {method: GET, url: /api/v1/city}\n');
+    await saveText();
+    await p.locator('.diff').filter({ hasText: 'sell_resource' }).getByText('Removed').waitFor();
+    await amountIsLive(p);
+    await button(p, 'Discard').click();
+    await button(form, 'Discard').click();
+    await form.waitFor({ state: 'detached' });
   }
 
   // The team lead drafts a lower limit. A mistake is explained and nothing is lost.

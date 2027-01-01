@@ -311,6 +311,11 @@ try {
   await button(lee, 'Save to draft').click();
   await lee.locator('.diff').waitFor();
   await shot(lee, 'draft');
+  await button(lee, 'Edit as text').click();
+  await dialog(lee).getByLabel('Manifest', { exact: true }).waitFor();
+  await shot(lee, 'edit-as-text');
+  await button(dialog(lee), 'Cancel').click();
+  await closed(lee);
   await open(you, 'changes');
   await tab(you, 'Lower the daily sell limit').click();
   await button(you, 'Publish').click();

@@ -9,6 +9,8 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Added
 
+- In the studio portal, **Edit** next to a tool on the Tools page makes a draft of the change, and **Edit as text** in a draft
+  opens the whole manifest as YAML or JSON. Both go through the same checks and roles as before. The pages say what the manifest is.
 - `make site-ui` looks at every page of the docs site like a visitor, and presses every copy button. The portal's browser
   check uses the same rules.
 

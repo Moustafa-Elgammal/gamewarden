@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Activity } from './Activity';
-import { api, type Active, type Game, type Live, type Switch, type Usage } from './api';
+import { api, type Active, type Change, type Game, type Live, type Switch, type Tool, type Usage } from './api';
 import { Boundary } from './Boundary';
 import { Changes, DraftPage, VersionPage } from './Changes';
 import { Connection } from './Games';
 import { Icon, type IconName } from './icons';
 import { Players } from './Players';
 import { describe, StartButton, StopDialog } from './Stop';
+import { exact } from './tool';
+import { ToolForm } from './ToolForm';
 import { ToolInfo } from './ToolInfo';
-import { Badge, Calls, count, Empty, link, Loading, most, Problem, Select, Table, useLoad } from './ui';
+import { Badge, Calls, count, Empty, link, Loading, most, notify, Problem, Select, Table, useLoad } from './ui';
 
 const tabs: [string, string, IconName][] = [['', 'Overview', 'overview'], ['tools', 'Tools', 'tools'], ['changes', 'Changes', 'changes'], ['activity', 'Activity', 'activity'], ['players', 'Players', 'players']];
 
@@ -49,7 +51,7 @@ export function GamePage({ id, tab, query }: { id: string; tab: string; query: s
       {/* The tabs and the stop button stay when one part breaks, so there is always a way out. */}
       <Boundary what="This part" at={`${tab}?${query}`}>
         {current[0] === '' && <Overview id={id} canStop={can('tool.stop')} stops={stops} />}
-        {current[0] === 'tools' && <Tools id={id} canStop={can('tool.stop')} stops={stops} />}
+        {current[0] === 'tools' && <Tools id={id} canStop={can('tool.stop')} canDraft={can('tool.draft')} stops={stops} />}
         {tab === 'changes' && <Changes game={game} />}
         {tab === 'draft' && <DraftPage key={item} game={game} id={item} />}
         {tab === 'version' && <VersionPage key={item} game={game} id={item} />}
@@ -110,18 +112,28 @@ function Overview({ id, canStop, stops }: { id: string; canStop: boolean; stops:
   );
 }
 
-function Tools({ id, canStop, stops }: { id: string; canStop: boolean; stops: Stops }) {
+function Tools({ id, canStop, canDraft, stops }: { id: string; canStop: boolean; canDraft: boolean; stops: Stops }) {
   const [stop, setStop] = useState<string>();
+  const [edit, setEdit] = useState<Tool>();
   const [hours, setHours] = useState('1');
   const tools = useLoad(() => api<Live>('GET', `/games/${id}/read/tools`));
   return (
     <>
+      {/* A gateway may send anything, and this line is outside the boundary of the list. */}
+      {Number.isInteger(tools.data?.version?.id) && (
+        <p className="muted lead">
+          These tools come from version {tools.data!.version.id} of the game’s manifest. {canDraft && 'Edit puts your change into a draft first. '}
+          <a href={link(id, 'changes')}>All drafts and versions</a>
+        </p>
+      )}
       <div className="filters"><Select label="Count calls of the last" value={hours} set={setHours} options={[['1', 'Hour'], ['6', '6 hours'], ['24', '24 hours']]} /></div>
       <Problem text={tools.error || stops.error} />
       {!tools.data && !tools.error && <Loading rows={4} />}
       <Boundary what="The list of tools" at={hours}>
-        {tools.data && <ToolTable key={hours} id={id} hours={hours} live={tools.data} stops={stops} stop={canStop ? setStop : undefined} />}
+        {tools.data && <ToolTable key={hours} id={id} hours={hours} live={tools.data} stops={stops} stop={canStop ? setStop : undefined}
+          edit={canDraft && exact(tools.data.manifest) ? setEdit : undefined} />}
       </Boundary>
+      {edit && tools.data && <EditLive id={id} live={tools.data} tool={edit} close={() => setEdit(undefined)} />}
       {stop && <StopDialog id={id} tool={stop} close={() => setStop(undefined)} done={() => { setStop(undefined); void stops.reload(); }} />}
     </>
   );
@@ -135,13 +147,26 @@ function ToolState({ tool, stops }: { tool: string; stops: Stops }) {
   return stops.error ? <Badge tone="warn">Unknown</Badge> : <Badge tone="ok" icon="check">On</Badge>;
 }
 
-function ToolTable({ id, hours, live, stops, stop }: { id: string; hours: string; live: Live; stops: Stops; stop?: (tool: string) => void }) {
+/** Edits a tool where people look for it. The change becomes a draft, which opens next, so nothing goes live by itself. */
+function EditLive({ id, live, tool, close }: { id: string; live: Live; tool: Tool; close: () => void }) {
+  const save = async (changed: Tool) => {
+    const document = JSON.stringify({ ...live.manifest, tools: live.manifest.tools.map((t) => (t === tool ? changed : t)) });
+    const made = await api<Change>('POST', `/games/${id}/changes`, { title: `Change ${tool.name}`, base: live.version.id, document });
+    location.hash = link(id, 'draft', { id: made.id });
+    notify('Your change is in a draft. Agents do not see it yet.');
+  };
+  return <ToolForm tool={tool} taken={live.manifest.tools.filter((t) => t !== tool).map((t) => t.name)} close={close} save={save} />;
+}
+
+function ToolTable({ id, hours, live, stops, stop, edit }: {
+  id: string; hours: string; live: Live; stops: Stops; stop?: (tool: string) => void; edit?: (tool: Tool) => void;
+}) {
   const usage = useLoad(() => api<{ tools: Usage[] }>('GET', `/games/${id}/read/usage?hours=${hours}`));
   const none = { ok: 0, denied: 0, error: 0, players: 0 };
   return (
     <>
       <Problem text={usage.error} />
-      <Table label="Tools" wide={['Calls', 'Players']} head={['Tool', 'State', 'Calls', 'Players', ...(stop ? ['Change'] : [])]}>
+      <Table label="Tools" wide={['Calls', 'Players']} head={['Tool', 'State', 'Calls', 'Players', ...(stop || edit ? ['Change'] : [])]}>
         {live.manifest.tools.map((t) => {
           const u = usage.data && (usage.data.tools.find((x) => x.tool === t.name) ?? none);
           return (
@@ -150,12 +175,13 @@ function ToolTable({ id, hours, live, stops, stop }: { id: string; hours: string
               <td><ToolState tool={t.name} stops={stops} /></td>
               <td className="wide">{u ? <Calls {...u} of={most(usage.data!.tools)} /> : usage.error ? '?' : '…'}</td>
               <td className="num wide">{u ? count(u.players) : usage.error ? '?' : '…'}</td>
-              {stop && (
-                <td>
-                  {stops.list?.some((x) => x.tool === t.name && !x.player)
+              {(stop || edit) && (
+                <td><div className="row">
+                  {stop && (stops.list?.some((x) => x.tool === t.name && !x.player)
                     ? <StartButton id={id} what={{ tool: t.name }} done={stops.reload} />
-                    : <button className="danger quiet" aria-label={`Stop ${t.name}`} onClick={() => stop(t.name)}>Stop</button>}
-                </td>
+                    : <button className="danger quiet" aria-label={`Stop ${t.name}`} onClick={() => stop(t.name)}>Stop</button>)}
+                  {edit && <button className="quiet" aria-label={`Edit ${t.name}`} onClick={() => edit(t)}>Edit</button>}
+                </div></td>
               )}
             </tr>
           );
