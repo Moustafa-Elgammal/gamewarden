@@ -51,6 +51,8 @@ const (
 	resCallCap   = 4
 	resAmountCap = 5
 	resUnsynced  = 6
+	resGameCalls = 7
+	resGameSum   = 8
 )
 
 // Both scripts check kill switches first. A call matches a switch when each
@@ -84,42 +86,96 @@ redis.call('PEXPIRE', KEYS[1], win + 1000)
 return {0}
 `)
 
-// KEYS: 1 daily hash, 2 cooldown, 3 switches
+// KEYS: 1 daily hash, 2 cooldown, 3 switches, 4 daily hash of all players together (only for action tools)
 // ARGV: 1 now_ms, 2 cooldown on (0/1), 3 per-day calls, 4 per-day amount, 5 amount,
 //
-//	6 tenant, 7 tool, 8 player, 9 daily ttl seconds, 10 hold value, 11 hold ttl ms, 12 mark or empty
+//	6 tenant, 7 tool, 8 player, 9 daily ttl seconds, 10 hold value, 11 hold ttl ms,
+//	12 where a sum stops (core.MaxLimit), 13 per-day calls and 14 per-day amount of the game, 15 mark or empty
+//
+// The limits of 4 and 14 are at most 12. An allowed call answers with the amount that was added to hash 1, what
+// hash 4 has now, and the amount that was added to that. Replicas of earlier versions use hash 1 the same way
+// and do not know hash 4.
 //
 // The cooldown record is the time it ends, in ms. While a call runs it holds the claim of that call: the
 // time the claim ends with a fraction that is different for each claim. As a number both read the
 // same, so replicas of earlier versions honor a claim.
-var reserveScript = redis.NewScript(withSwitchCheck(6, 7, 8, 12, "KEYS[3]") + `
+var reserveScript = redis.NewScript(withSwitchCheck(6, 7, 8, 15, "KEYS[3]") + `
 local now = tonumber(ARGV[1])
 if ARGV[2] == '1' then
   local untilMs = tonumber(redis.call('GET', KEYS[2]) or '0')
   if now < untilMs then return {3, untilMs - now} end
 end
-local calls = tonumber(redis.call('HGET', KEYS[1], 'calls') or '0')
-local amount = tonumber(redis.call('HGET', KEYS[1], 'amount') or '0')
+local want = tonumber(ARGV[5])
+local most = tonumber(ARGV[12])
+local function used(key)
+  local v = redis.call('HMGET', key, 'calls', 'amount')
+  return tonumber(v[1] or '0'), tonumber(v[2] or '0'), not v[1]
+end
+local function claim(key, amount, new)
+  local add = math.max(0, math.min(want, most - amount))
+  redis.call('HINCRBY', key, 'calls', 1)
+  if add > 0 then redis.call('HINCRBY', key, 'amount', add) end
+  if new then redis.call('EXPIRE', key, ARGV[9]) end
+  return add
+end
+local calls, amount, new = used(KEYS[1])
 local perCalls = tonumber(ARGV[3])
 local perAmount = tonumber(ARGV[4])
-local want = tonumber(ARGV[5])
 if perCalls > 0 and calls + 1 > perCalls then return {4, perCalls} end
-if perAmount > 0 and amount + want > perAmount then return {5, perAmount - amount} end
-redis.call('HINCRBY', KEYS[1], 'calls', 1)
-redis.call('HINCRBY', KEYS[1], 'amount', want)
-redis.call('EXPIRE', KEYS[1], tonumber(ARGV[9]))
+if perAmount > 0 and want > perAmount - amount then return {5, perAmount - amount} end
+local gCalls, gAmount, gAdd = 0, 0, 0
+if KEYS[4] then
+  local gNew
+  gCalls, gAmount, gNew = used(KEYS[4])
+  local gameCalls = tonumber(ARGV[13])
+  local gameAmount = tonumber(ARGV[14])
+  if gameCalls > 0 and gCalls + 1 > gameCalls then return {7, gCalls, gAmount} end
+  if gameAmount > 0 and want > gameAmount - gAmount then return {8, gCalls, gAmount} end
+  gAdd = claim(KEYS[4], gAmount, gNew)
+  gCalls, gAmount = gCalls + 1, gAmount + gAdd
+end
+local add = claim(KEYS[1], amount, new)
 if ARGV[2] == '1' then redis.call('SET', KEYS[2], ARGV[10], 'PX', ARGV[11]) end
-return {0}
+return {0, add, gCalls, gAmount, gAdd}
 `)
 
-// Release only touches a daily record that still exists, and only removes its own claim on the
-// cooldown, like Memory does.
-var releaseScript = redis.NewScript(`
-if redis.call('EXISTS', KEYS[1]) == 1 then
-  redis.call('HINCRBY', KEYS[1], 'calls', -tonumber(ARGV[1]))
-  redis.call('HINCRBY', KEYS[1], 'amount', -tonumber(ARGV[2]))
+// once ends a script that ran before for the same claim. The client sends a command again when its answer was lost,
+// and what the script does must count once.
+const once = `
+if not redis.call('SET', KEYS[1], '1', 'NX', 'PX', ARGV[1]) then return 0 end
+`
+
+// Release only touches daily records that still exist and never takes them below 0, and only removes its own
+// claim on the cooldown, like Memory does.
+//
+// KEYS: 1 mark of the claim, 2 daily hash, 3 cooldown, 4 daily hash of all players together (only for action tools)
+// ARGV: 1 how long the mark stays in ms, 2 calls, 3 amount in hash 2, 4 hold value, 5 amount in hash 4
+//
+// The change is written as 0 - n. In Lua -n is minus zero for 0, which Redis 7.0 and earlier pass on as -0 and then
+// refuse as a number.
+var releaseScript = redis.NewScript(once + `
+local function give(key, amount)
+  local v = redis.call('HMGET', key, 'calls', 'amount')
+  if not v[1] then return end
+  redis.call('HINCRBY', key, 'calls', 0 - math.min(tonumber(ARGV[2]), tonumber(v[1])))
+  redis.call('HINCRBY', key, 'amount', 0 - math.min(tonumber(amount), tonumber(v[2] or '0')))
 end
-if ARGV[3] ~= '' and redis.call('GET', KEYS[2]) == ARGV[3] then redis.call('DEL', KEYS[2]) end
+give(KEYS[2], ARGV[3])
+if KEYS[4] then give(KEYS[4], ARGV[5]) end
+if ARGV[4] ~= '' and redis.call('GET', KEYS[3]) == ARGV[4] then redis.call('DEL', KEYS[3]) end
+return 1
+`)
+
+// Marks what is kept although nobody knows its outcome. A record that Redis lost stays lost: a new one
+// would have no end.
+//
+// KEYS: 1 mark of the claim, 2 daily hash of all players together
+// ARGV: 1 how long the mark stays in ms, 2 calls, 3 amount
+var unknownScript = redis.NewScript(once + `
+if redis.call('EXISTS', KEYS[2]) == 1 then
+  redis.call('HINCRBY', KEYS[2], 'unknown_calls', ARGV[2])
+  redis.call('HINCRBY', KEYS[2], 'unknown_amount', ARGV[3])
+end
 return 1
 `)
 
@@ -227,6 +283,42 @@ func digits() string {
 	return fmt.Sprintf("%016d", binary.BigEndian.Uint64(b)%1e16)
 }
 
+func (s *Store) gameKey(tenant, tool, day string) string {
+	return s.k("game", "{"+tenant+"}", tool, day)
+}
+
+// GameUsage implements policy.GameUsageReader.
+func (s *Store) GameUsage(ctx context.Context, tenant string, tools []string) (map[string]policy.GameUsage, error) {
+	out := make(map[string]policy.GameUsage, len(tools))
+	if len(tools) == 0 {
+		return out, nil
+	}
+	day := s.now().UTC().Format("2006-01-02")
+	got := make([]*redis.SliceCmd, len(tools))
+	if _, err := s.rdb.Pipelined(ctx, func(p redis.Pipeliner) error {
+		for i, t := range tools {
+			got[i] = p.HMGet(ctx, s.gameKey(tenant, t, day), "calls", "amount", "unknown_calls", "unknown_amount")
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("redisstore: game usage: %w", err)
+	}
+	for i, t := range tools {
+		var u struct {
+			Calls  int64 `redis:"calls"`
+			Amount int64 `redis:"amount"`
+
+			UnknownCalls  int64 `redis:"unknown_calls"`
+			UnknownAmount int64 `redis:"unknown_amount"`
+		}
+		if err := got[i].Scan(&u); err != nil {
+			return nil, fmt.Errorf("redisstore: game usage: %w", err)
+		}
+		out[t] = policy.GameUsage{Calls: u.Calls, Amount: u.Amount, UnknownCalls: min(u.UnknownCalls, u.Calls), UnknownAmount: min(u.UnknownAmount, u.Amount)}
+	}
+	return out, nil
+}
+
 func (s *Store) switchesKey() string { return s.k(switchKey) }
 
 // Admit enforces the tier switch, kill switches and the per-minute rate limit.
@@ -270,18 +362,37 @@ func (s *Store) Reserve(ctx context.Context, p core.Principal, t core.Tool, amou
 	if t.Caps.CooldownSeconds > 0 {
 		cdOn, hold = 1, fmt.Sprintf("%d.%s", now.Add(policy.CooldownHold).UnixMilli(), digits())
 	}
-	res, err := s.run(ctx, reserveScript,
-		[]string{dailyKey, cdKey, s.switchesKey()},
-		now.UnixMilli(), cdOn, t.Caps.PerDayCalls, t.Caps.PerDayAmount, amount,
+	keys, gameKey := []string{dailyKey, cdKey, s.switchesKey()}, ""
+	if t.Tier.IsAction() {
+		gameKey = s.gameKey(p.TenantID, t.Name, day)
+		keys = append(keys, gameKey)
+	}
+	const most = int64(core.MaxLimit)
+	res, err := s.run(ctx, reserveScript, keys,
+		now.UnixMilli(), cdOn, t.Caps.PerDayCalls, min(t.Caps.PerDayAmount, most), amount,
 		p.TenantID, t.Name, p.PlayerID, int64(dailyTTL.Seconds()), hold, (policy.CooldownHold + time.Second).Milliseconds(),
+		most, t.Caps.GamePerDayCalls, min(t.Caps.GamePerDayAmount, most),
 	)
 	if err != nil {
 		return policy.Reservation{}, policy.Decision{}, fmt.Errorf("redisstore: reserve: %w", err)
 	}
+	// saw is the answer for the metric. calls and amount are the two fields from i on.
+	saw := func(i int) policy.GameUse {
+		if gameKey == "" {
+			return policy.GameUse{}
+		}
+		return policy.GameUse{Day: day, Calls: res[i], Amount: res[i+1],
+			CallsCap: int64(t.Caps.GamePerDayCalls), AmountCap: t.Caps.GamePerDayAmount}
+	}
 	switch res[0] {
 	case resOK:
-		return policy.Reservation{Key: dailyKey, Day: day, Amount: amount, Calls: 1, CDKey: cdKey, Hold: hold,
-			Cooldown: time.Duration(t.Caps.CooldownSeconds) * time.Second}, policy.Allow(), nil
+		return policy.Reservation{ID: nonce(), Key: dailyKey, Day: day, Amount: res[1], Calls: 1, CDKey: cdKey, Hold: hold,
+			Cooldown: t.Caps.Cooldown(),
+			GameKey:  gameKey, GameAmount: res[4], Game: saw(2)}, policy.Allow(), nil
+	case resGameCalls:
+		return policy.Reservation{Game: saw(1)}, policy.GameDailyCallCap(t.Name), nil
+	case resGameSum:
+		return policy.Reservation{Game: saw(1)}, policy.GameDailyAmountCap(t.Name), nil
 	case resSwitched:
 		return policy.Reservation{}, policy.SwitchedOff(t.Name), nil
 	case resCooldown:
@@ -294,13 +405,19 @@ func (s *Store) Reserve(ctx context.Context, p core.Principal, t core.Tool, amou
 	return policy.Reservation{}, policy.Decision{}, fmt.Errorf("redisstore: reserve: unexpected script result %v", res)
 }
 
-// Settle keeps the claim when ok is true and starts the cooldown. Otherwise it releases the claim.
+// Settle keeps the claim when ok is true and starts the cooldown. Otherwise it releases the claim. Giving the same
+// claim back again changes nothing.
 func (s *Store) Settle(ctx context.Context, r policy.Reservation, ok bool) error {
 	if r.Key == "" {
 		return nil
 	}
+	mark, remember := s.k("settled", r.ID), policy.SettledFor.Milliseconds()
 	if !ok {
-		if err := releaseScript.Run(ctx, s.rdb, []string{r.Key, r.CDKey}, r.Calls, r.Amount, r.Hold).Err(); err != nil {
+		keys := []string{mark, r.Key, r.CDKey}
+		if r.GameKey != "" {
+			keys = append(keys, r.GameKey)
+		}
+		if err := releaseScript.Run(ctx, s.rdb, keys, remember, r.Calls, r.Amount, r.Hold, r.GameAmount).Err(); err != nil {
 			return fmt.Errorf("redisstore: release: %w", err)
 		}
 		return nil
@@ -309,6 +426,11 @@ func (s *Store) Settle(ctx context.Context, r policy.Reservation, ok bool) error
 		until := s.now().Add(r.Cooldown).UnixMilli()
 		if err := s.rdb.Set(ctx, r.CDKey, until, r.Cooldown+time.Second).Err(); err != nil {
 			return fmt.Errorf("redisstore: cooldown: %w", err)
+		}
+	}
+	if r.Unknown && r.GameKey != "" { // after the cooldown, which is what protects the game
+		if err := unknownScript.Run(ctx, s.rdb, []string{mark, r.GameKey}, remember, r.Calls, r.GameAmount).Err(); err != nil {
+			return fmt.Errorf("redisstore: unknown outcome: %w", err)
 		}
 	}
 	return nil

@@ -16,6 +16,8 @@ import (
 	"github.com/Moustafa-Elgammal/gamewarden/internal/adminapi"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/audit"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/auth"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/core"
+	"github.com/Moustafa-Elgammal/gamewarden/internal/economy"
 	"github.com/Moustafa-Elgammal/gamewarden/internal/studiosig"
 	"github.com/Moustafa-Elgammal/gamewarden/pkg/agentsig"
 )
@@ -47,7 +49,8 @@ func newRig(t *testing.T) *rig {
 	r.grants = auth.NewMemory(func() time.Time { clock = clock.Add(time.Second); return clock })
 	r.cfg = adminapi.Config{Tenant: "t", Verifier: studiosig.New(studiosig.Config{KeyID: "admin-1", Secret: []byte(secret)}),
 		Grants: r.grants, Activity: r.events, Audit: r.events, Relay: relayList{"alice", "bob", "carol"},
-		Now: func() time.Time { return now }}
+		Economy: &adminapi.Economy{Totals: economy.NewMemory(), Tools: func() []core.Tool { return nil }},
+		Now:     func() time.Time { return now }}
 	return r
 }
 
@@ -242,7 +245,7 @@ func TestBadParametersAreRefused(t *testing.T) {
 	for _, path := range []string{
 		"/v1/studio/admin/grants?limit=0", "/v1/studio/admin/grants?limit=x", "/v1/studio/admin/grants?cursor=x",
 		"/v1/studio/admin/grants?cursor=5_", "/v1/studio/admin/players?minutes=-1", "/v1/studio/admin/players?limit=x",
-		"/v1/studio/admin/usage?hours=0", "/v1/studio/admin/relay/clients?limit=x",
+		"/v1/studio/admin/usage?hours=0", "/v1/studio/admin/economy?days=0", "/v1/studio/admin/relay/clients?limit=x",
 	} {
 		if w := r.call("GET", path, secret, nil); w.Code != 400 || !strings.Contains(w.Body.String(), "detail") {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body)
@@ -273,6 +276,7 @@ func (broken) Players(context.Context, string, int) ([]string, error) { return n
 func TestStoreFailureIs503(t *testing.T) {
 	r := newRig(t)
 	r.cfg.Grants, r.cfg.Activity, r.cfg.Relay = broken{}, broken{}, broken{}
+	r.cfg.Economy.Totals = brokenTotals{}
 	for _, route := range adminapi.Routes {
 		method, path, _ := strings.Cut(route, " ")
 		w := r.call(method, strings.Replace(path, "{id}", "g", 1)+"?player=alice", secret, nil)

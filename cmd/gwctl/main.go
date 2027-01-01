@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/Moustafa-Elgammal/gamewarden/internal/manifest"
@@ -29,7 +30,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		fmt.Printf("ok: %d tools\n", len(m.Tools))
+		reportValid(os.Stdout, m)
 	case "tools":
 		if len(os.Args) != 3 {
 			usage()
@@ -48,6 +49,14 @@ func main() {
 	default:
 		usage()
 		os.Exit(2)
+	}
+}
+
+// reportValid also says how safe the limits for the whole game are.
+func reportValid(w io.Writer, m *manifest.Manifest) {
+	_, _ = fmt.Fprintf(w, "ok: %d tools\n", len(m.Tools))
+	for _, l := range m.GameLimits() {
+		_, _ = fmt.Fprintf(w, "%s: %s of %d can be used up by %d players who each use their %d\n", l.Tool, l.Name, l.Limit, l.Players, l.PerPlayer)
 	}
 }
 

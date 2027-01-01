@@ -107,6 +107,25 @@ groups:
           summary: "{{ $labels.instance }} goroutine count keeps growing ({{ $value | printf \"%.2f\" }} per second)"
           description: "A leak or a stuck dependency. Take a goroutine profile if you have one, check the relay connection count and slow backend calls, then restart the replica."
 
+      # Limits for the whole game (caps.game_per_day_*). Each replica knows what its own last call saw, so the
+      # largest value is the right one.
+      - alert: GamewardenGameLimitNearlyUsed
+        expr: max by (tool, kind) (gamewarden_game_cap_used_ratio) >= 0.8
+        labels: { severity: warn }
+        annotations:
+          summary: "All players together used {{ $value | humanizePercentage }} of today's {{ $labels.kind }} limit of {{ $labels.tool }}"
+          description: "When it is used up, the tool is refused for everybody until the next UTC day. Look at which players called it most, and raise game_per_day_{{ $labels.kind }} only when the use is what you want."
+
+      # An amount is often used up a little below 1, because the next call does not fit. So refusals count too.
+      - alert: GamewardenGameLimitUsedUp
+        expr: |
+          max by (tool) (gamewarden_game_cap_used_ratio) >= 1
+          or sum by (tool) (increase(gateway_calls_total{outcome=~"game_daily_call_cap|game_daily_amount_cap"}[10m])) > 0
+        labels: { severity: warn }
+        annotations:
+          summary: "The limit of {{ $labels.tool }} for the whole game is used up for today"
+          description: "Calls are refused for every player until the next UTC day. See docs/guides/troubleshooting.md, game_daily_call_cap and game_daily_amount_cap."
+
   # The studio portal. Players do not need it: these alerts are about the studio's staff.
   - name: gamewarden-portal
     rules:

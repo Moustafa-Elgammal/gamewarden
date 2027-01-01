@@ -11,7 +11,12 @@ import (
 // for its turn included. A summary or a search reads every event of up to a day or more, over the same
 // database connections that the calls of players need. Record and Prune are not held up.
 func Throttled(s Store, n int, limit time.Duration) Store {
-	return &throttled{Store: s, turns: turns.New(n), limit: limit}
+	return ThrottledIn(s, turns.New(n), limit)
+}
+
+// ThrottledIn is Throttled with turns that other queries of staff take as well.
+func ThrottledIn(s Store, t turns.Turns, limit time.Duration) Store {
+	return &throttled{Store: s, turns: t, limit: limit}
 }
 
 type throttled struct {

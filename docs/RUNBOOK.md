@@ -23,10 +23,10 @@ Docker Compose (demo, dev auth, loopback only): `docker compose up --build`, sto
 
 Kubernetes: `deploy/helm/gamewarden` (see [Deploy with Helm](#deploy-with-helm)).
 
-The gateway exits on SIGINT or SIGTERM after giving running calls up to 25 seconds to finish and
-to be recorded. Then it has 10 seconds for queued audit events and 5 for spans. The Helm chart waits for all of it
-(`terminationGracePeriodSeconds`). Docker waits only 10 seconds unless you say more: `docker stop -t 45`, or
-`stop_grace_period: 45s` in Compose. A healthy gateway stops as soon as its last call is done. Open
+The gateway exits on SIGINT or SIGTERM after giving running calls up to 35 seconds to finish and
+to be recorded. Then it has 5 seconds for the daily totals, 10 for queued audit events and 5 for spans. The Helm chart waits for all of it
+(`terminationGracePeriodSeconds`). Docker waits only 10 seconds unless you say more: `docker stop -t 65`, or
+`stop_grace_period: 65s` in Compose. A healthy gateway stops as soon as its last call is done. Open
 relay sockets are closed with the process; game clients must reconnect with a fresh ticket.
 On start it creates its Postgres tables if they are missing (idempotent), seeds the manifest
 store from `--manifest` only if no version is active, and logs `manifest` with the active

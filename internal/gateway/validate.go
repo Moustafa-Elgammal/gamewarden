@@ -74,6 +74,8 @@ func Validate(t core.Tool, raw json.RawMessage) (map[string]any, int64, error) {
 			return nil, 0, fmt.Errorf("argument %q must be at least 0", t.Caps.AmountParam)
 		}
 		amount = v
+	} else if v, ok := out[t.Caps.AmountParam].(int64); ok {
+		amount = max(v, 0) // counted without a limit too, so a limit that is set later today knows it
 	}
 	return out, amount, nil
 }

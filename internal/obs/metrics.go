@@ -7,7 +7,7 @@ import (
 )
 
 // Metrics is the gateway's standard metric set. It implements gateway.Observer and
-// relay.Observer.
+// relay.Observer, and gateway.GameObserver through gameCaps.
 type Metrics struct {
 	Reg *Registry
 
@@ -16,6 +16,7 @@ type Metrics struct {
 	relayConns *Gauge
 	relayCalls *Counter
 	httpReqs   *Counter
+	*gameCaps
 }
 
 // NewMetrics registers the standard metrics on a fresh Registry. version labels
@@ -29,6 +30,7 @@ func NewMetrics(version string) *Metrics {
 		relayConns: r.NewGauge("relay_connections", "Game client sockets held by this replica."),
 		relayCalls: r.NewCounter("relay_calls_total", "Relay calls by result (ok, denied, offline, busy, error).", "result"),
 		httpReqs:   r.NewCounter("http_requests_total", "HTTP requests by route pattern and status code.", "route", "code"),
+		gameCaps:   newGameCaps(r, time.Now),
 	}
 	r.NewGauge("gamewarden_build_info", "Build information; the value is always 1.", "version").Set(1, version)
 	return m

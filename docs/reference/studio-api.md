@@ -570,6 +570,55 @@ Auth: `adminSignature`.
 | `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
 | `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
 
+### `GET /v1/studio/admin/economy`
+
+**Daily economy totals.** What each tool with an `economy` brought into the game or took out of it, for each UTC day of the last `days`, by day and then by tool. A day without calls has no row. The totals hold no player. Each replica writes its calls every 5 seconds, so the newest can be missing for that long. `total` leaves out the calls in `unknown_calls` and `unmeasured`, so it is too low by them. Never add up different units. `today` has every action tool of the active manifest, with what the limits for the whole game have counted today and the limits of now for a player without a group. A gateway from before this endpoint answers `404`.
+
+Auth: `adminSignature`.
+
+| Parameter | In | Type | Required | Meaning |
+|---|---|---|---|---|
+| `days` | query | integer | no | Days in UTC, today included. Default 30, at most 90, larger values are clamped. |
+
+| Status | Meaning | Body |
+|---|---|---|
+| `200` | The totals. | `EconomyTotals` |
+| `400` | A query parameter or the body is malformed. | `Error`, error `invalid_request` |
+| `401` | The signature is missing, wrong, stale, or the signed request was already used. | `Error`, error `invalid_client` |
+| `503` | A store failed or the replay cache is full. Nothing changed. Retry with a new idempotency key. | `Error`, error `temporarily_unavailable` |
+
+Example response:
+
+```json
+{
+  "from": "2027-01-01",
+  "to": "2027-01-30",
+  "rows": [
+    {
+      "day": "2027-01-30",
+      "tool": "sell_resource",
+      "unit": "coins",
+      "flow": "in",
+      "calls": 120,
+      "total": 24000,
+      "unknown_calls": 1,
+      "unmeasured": 0
+    }
+  ],
+  "today": [
+    {
+      "tool": "sell_resource",
+      "calls": 121,
+      "amount": 12100,
+      "unknown_calls": 1,
+      "unknown_amount": 100,
+      "calls_cap": 0,
+      "amount_cap": 2000000
+    }
+  ]
+}
+```
+
 ### `POST /v1/studio/admin/limits/preview`
 
 **Preview other limits on past calls.** Replays the recorded calls of the last `days` against other limits, and counts what those would have refused. It changes nothing. The window starts at midnight UTC and ends now, so 1 is today. A call that succeeded is judged, and so is one with the result `outcome_unknown`, because the game may have acted. Calls that were refused or failed at that time use nothing. The amount a day is not covered, because the arguments of calls are not stored. The limit a minute is not covered either. One preview runs at a time in each gateway process. While it runs, others get `503`. After 15 seconds, or after 200,000 pairs of player and tool, the answer holds what was judged until then, with `complete` false. When the time ends before the first call is read, the answer is `503`. The answer holds totals only, never a player. A gateway from before this endpoint answers `404`.
@@ -944,6 +993,15 @@ Request body (`application/x-www-form-urlencoded`):
 |---|---|---|---|
 | `since` | string (date-time) | yes |  |
 | `tools` | array of object | yes |  |
+
+### EconomyTotals
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | string (date) | yes |  |
+| `to` | string (date) | yes | Today in UTC. |
+| `rows` | array of object | yes |  |
+| `today` | array of object | yes | By tool. |
 
 ### LimitsPreviewRequest
 

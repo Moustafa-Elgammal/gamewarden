@@ -68,6 +68,7 @@ type Config struct {
 	Activity Activity
 	Relay    Relay         // nil when the relay is off: its endpoint then answers 404
 	Audit    audit.Auditor // nil: revocations are only logged
+	Economy  *Economy      // nil: its endpoint answers 404
 	Now      func() time.Time
 }
 
@@ -78,18 +79,23 @@ type Config struct {
 //	GET    /v1/studio/admin/players        players active in the last ?minutes
 //	GET    /v1/studio/admin/relay/clients  players whose game client is connected
 //	GET    /v1/studio/admin/usage          calls per tool in the last ?hours
+//	GET    /v1/studio/admin/economy        totals of each tool for the last ?days
 //	POST   /v1/studio/admin/limits/preview what other limits would have refused in the last days
 func Handler(c Config) http.Handler {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	h := &handler{Config: c, relay: turns.New(1), preview: turns.New(1)}
+	h := &handler{Config: c, relay: turns.New(1), preview: turns.New(1), totals: turns.New(1)}
+	if c.Economy != nil && c.Economy.Turns != nil {
+		h.totals = c.Economy.Turns
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/studio/admin/grants", h.signed(h.grants))
 	mux.HandleFunc("DELETE /v1/studio/admin/grants/{id}", h.signed(h.revoke))
 	mux.HandleFunc("GET /v1/studio/admin/players", h.signed(h.players))
 	mux.HandleFunc("GET /v1/studio/admin/relay/clients", h.signed(h.clients))
 	mux.HandleFunc("GET /v1/studio/admin/usage", h.signed(h.usage))
+	mux.HandleFunc("GET /v1/studio/admin/economy", h.signed(h.economy))
 	mux.HandleFunc("POST /v1/studio/admin/limits/preview", h.signedRead(h.limitsPreview))
 	return mux
 }
@@ -98,6 +104,7 @@ type handler struct {
 	Config
 	relay   turns.Turns // the list of all connected clients is read each time, so one at a time
 	preview turns.Turns // see limitsPreview
+	totals  turns.Turns // see Economy.Turns
 }
 
 func reply(w http.ResponseWriter, status int, v any) {

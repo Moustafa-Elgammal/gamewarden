@@ -169,6 +169,13 @@ func (g *Gauge) Add(v float64, values ...string) {
 	g.f.mu.Unlock()
 }
 
+// Clear removes every series, for a collector that sets all that exist at every scrape.
+func (g *Gauge) Clear() {
+	g.f.mu.Lock()
+	clear(g.f.series)
+	g.f.mu.Unlock()
+}
+
 // Histogram counts observations into fixed buckets.
 type Histogram struct{ f *family }
 

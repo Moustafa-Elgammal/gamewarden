@@ -15,6 +15,7 @@ The top-level document. JSON or YAML. Unknown fields and duplicate keys are reje
 | `version` | integer | yes | Format version. Must be `1`. |
 | `game` | string | no | A label for the game, shown in logs. |
 | `tools` | array of object | yes | The tools the agent may call. At least one. |
+| `groups` | array of string | no | Names of groups of players that may have other limits. The studio's server says who is in them. |
 
 ## Tool
 
@@ -30,6 +31,9 @@ One capability a player's agent may call.
 | `backend` | string | no | How the call reaches the game: `http` (default) or `relay`. |
 | `http` | object | http backend only | Maps the tool onto a backend REST endpoint. Required for `http` tools, must be absent (or empty) for `relay` tools. |
 | `params` | object | no | The tool's arguments, by name. Calls with other arguments are refused. |
+| `economy` | object | no | What the tool does to the game's economy, for the daily totals. Not on `read` tools. |
+| `caps_by_group` | object | no | Other limits for groups of players, by the name of the group. |
+| `seasons` | array of object | no | Other limits for a time. They begin and end by themselves. |
 
 ## caps
 
@@ -41,6 +45,52 @@ Optional per-tool limits. Zero or absent means not set. Read tools take no daily
 | `per_day_amount` | integer | no | Most units per player per day. Needs `amount_param`. |
 | `amount_param` | string | with per_day_amount | Name of an integer param whose value is added to the daily amount. It needs a `min` of 0 or more and must not be `optional`. |
 | `cooldown_seconds` | integer | no | Seconds a player must wait after a successful call. |
+| `game_per_day_calls` | integer | no | Most successful calls of all players together per day. Needs `per_day_calls`, and is at least 10 times as large. Not on `relay` tools. |
+| `game_per_day_amount` | integer | no | Most units of all players together per day. Needs `per_day_amount`, and is at least 10 times as large. Not on `relay` tools. |
+
+## caps_by_group.<name>
+
+Other limits for one group of players. Zero or absent leaves the limit as it is. Only limits that `caps` has.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `per_day_calls` | integer | no | Instead of `caps.per_day_calls`. |
+| `per_day_amount` | integer | no | Instead of `caps.per_day_amount`. |
+| `cooldown_seconds` | integer | no | Instead of `caps.cooldown_seconds`. |
+
+## seasons[]
+
+A time with other limits. Two seasons of a tool never overlap.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | What staff read. |
+| `from` | string | yes | When it begins, as RFC 3339 with a zone: `2027-01-10T00:00:00Z`. |
+| `to` | string | yes | When it ends. This moment is not included. |
+| `caps` | object | no | The limits in this time. |
+| `caps_by_group` | object | no | The limits of groups in this time. Without it a group keeps its own limits. |
+
+## seasons[].caps
+
+Limits for the time of a season. Zero or absent leaves the limit as it is. Only limits that `caps` has.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `per_day_calls` | integer | no | Instead of `caps.per_day_calls`. |
+| `per_day_amount` | integer | no | Instead of `caps.per_day_amount`. |
+| `cooldown_seconds` | integer | no | Instead of `caps.cooldown_seconds`. |
+| `game_per_day_calls` | integer | no | Instead of `caps.game_per_day_calls`. |
+| `game_per_day_amount` | integer | no | Instead of `caps.game_per_day_amount`. |
+
+## economy
+
+What a tool does to the game's economy. Needs `result_field` or `caps.amount_param`. No limit depends on it.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `flow` | string | yes | `in` brings something into the game's economy, `out` takes something out. |
+| `unit` | string | yes | What is counted, such as `coins`. 1 to 32 characters. |
+| `result_field` | string | no | A whole number at the top level of the game's answer. Without it `amount_param` is counted. Not on `relay` tools. |
 
 ## http
 
@@ -87,7 +137,10 @@ One tool argument. The key in `params` is the argument name.
 - Param `type` is one of `boolean`, `integer`, `number`, `string`. `enum` applies to `string` params only. `min` and `max` apply to `integer` and `number` params only, and `min` must not exceed `max`.
 - `caps.per_day_amount` needs `caps.amount_param` naming an `integer` param with a `min` of 0 or more that is not `optional`.
 - `caps` values must not be negative.
-- `read` tools cannot set `confirm` and take no `per_day_amount` or `per_day_calls`.
+- `read` tools cannot set `confirm` and take no daily limits.
+- A limit for the game (`caps.game_per_day_calls`, `caps.game_per_day_amount`) needs the limit per player of the same kind, and is at least 10 times as large, so that a few players cannot use up the day for everybody. `gwctl validate` says how many players can. Not on `relay` tools, where the player's own client says what happened.
+- No limit is above 9007199254740991. Up to there every store counts exactly.
+- `economy` is for action tools. `unit` has 1 to 32 characters. Without `result_field`, `caps.amount_param` must name an `integer` param with a `min` of 0 or more that is not `optional`.
 - `relay` tools take no `http` binding.
 - A YAML manifest is read up to 4 MiB. The studio upload endpoint accepts up to 1 MiB.
 - At call time a string argument is at most 4096 bytes.

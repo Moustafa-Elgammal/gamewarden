@@ -54,6 +54,12 @@ jobs:
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
+      # The oldest Redis that docs/RUNBOOK.md names, the same image as redis-oldest in docker-compose.yml.
+      redis-oldest:
+        image: redis:6.2-alpine@sha256:3f9c6e23ed6bea3b41d0ef709fc164c1a0b7c00d5a21a60e0e9c33ada5496881
+        ports: ["6380:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
       postgres:
         image: postgres:17-alpine
         env:
@@ -77,6 +83,11 @@ jobs:
           go test -race -count=1 "${packages[@]}"
         env:
           PACKAGES: ${{ needs.changes.result == 'success' && needs.changes.outputs.packages || './...' }}
+      # What uses Redis, once more with the oldest version. Not when only text changed.
+      - if: ${{ needs.changes.result != 'success' || needs.changes.outputs.packages == './...' }}
+        run: make redis-oldest-test
+        env:
+          GAMEWARDEN_TEST_REDIS_ADDR: 127.0.0.1:6380
 
   # Format, vet and build are here and not in test, so that they run beside the tests.
   lint:

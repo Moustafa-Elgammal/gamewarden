@@ -64,7 +64,8 @@ func TestShutdownLetsCallsFinish(t *testing.T) {
 	}
 }
 
-// Kubernetes kills the pod when its time is over, so the chart has to give time for every step.
+// Kubernetes kills the pod when its time is over, so the chart has to give time for every step, and something more.
+// A test in test/docs compares the runbook with the chart.
 func TestTheChartWaitsForEveryStep(t *testing.T) {
 	b, err := os.ReadFile("../../deploy/helm/gamewarden/values.yaml")
 	if err != nil {
@@ -77,8 +78,9 @@ func TestTheChartWaitsForEveryStep(t *testing.T) {
 	if err := yaml.Unmarshal(b, &v); err != nil {
 		t.Fatal(err)
 	}
-	need := time.Duration(v.Drain)*time.Second + finishCalls + writeQueue + flushSpans
+	const spare = 10 * time.Second
+	need := time.Duration(v.Drain)*time.Second + finishCalls + writeTotals + writeQueue + flushSpans + spare
 	if grace := time.Duration(v.Grace) * time.Second; v.Drain == 0 || grace < need {
-		t.Errorf("terminationGracePeriodSeconds is %s, and a stop can take %s", grace, need)
+		t.Errorf("terminationGracePeriodSeconds is %s, and a stop needs %s", grace, need)
 	}
 }

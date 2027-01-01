@@ -19,6 +19,7 @@ import (
 type Store interface {
 	policy.Policy
 	policy.Switchboard
+	policy.GameUsageReader
 }
 
 // Factory builds a fresh, empty store that reads time from now. Each call must
@@ -72,6 +73,7 @@ func Run(t *testing.T, f Factory) {
 		{"CapsAreScopedByPlayerAndTool", capScopes},
 		{"CooldownStartsOnlyAfterSuccess", cooldown},
 		{"CooldownIsClaimedWhileACallRuns", cooldownClaim},
+		{"TheLongestCooldownIsTenYears", longestCooldown},
 		{"ConcurrentReservesPassACooldownOnce", concurrentCooldown},
 		{"KillSwitchScopes", killScopes},
 		{"KillSwitchOffRestoresAndListIsStable", killList},
@@ -80,6 +82,15 @@ func Run(t *testing.T, f Factory) {
 		{"ConcurrentReservesNeverExceedCap", concurrentCap},
 		{"ConcurrentFailuresReleaseEverything", concurrentRelease},
 		{"ConcurrentAdmitsNeverExceedRateLimit", concurrentRate},
+		{"GameLimits", gameLimits},
+		{"GameUsageIsByTenantToolAndDay", gameScopes},
+		{"AClaimIsGivenBackOnItsOwnDay", gameMidnight},
+		{"HugeAmountsStopTheSumAndGiveBackWhatTheyAdded", gameHuge},
+		{"AReleaseNeverTakesACounterBelowZero", neverBelowZero},
+		{"AClaimIsSettledOnce", settledOnce},
+		{"UnknownOutcomesAreCountedApart", gameUnknown},
+		{"ConcurrentPlayersNeverExceedTheGameLimit", concurrentGame},
+		{"RandomCallsMatchASimpleCount", gameRandom},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, f) })
@@ -202,6 +213,31 @@ func cooldown(t *testing.T, f Factory) {
 	c.advance(31 * time.Second)
 	if _, d, _ := m.Reserve(ctx, player, tool, 0); !d.Allowed {
 		t.Fatal("cooldown should have ended")
+	}
+}
+
+// A manifest in use may have any whole number. It counts as 10 years at most, which every store can hold.
+func longestCooldown(t *testing.T, f Factory) {
+	const longest = core.MaxCooldownSeconds * time.Second
+	for _, seconds := range []int{core.MaxCooldownSeconds, core.MaxCooldownSeconds + 1, core.MaxLimit, math.MaxInt} {
+		c := newClock()
+		m := f(t, policy.DefaultLimits, c.now)
+		tool := core.Tool{Name: "collect", Tier: core.TierSafe, Caps: core.Caps{CooldownSeconds: seconds}}
+		r, d, err := m.Reserve(ctx, player, tool, 0)
+		if err != nil || !d.Allowed || r.Cooldown != longest {
+			t.Fatalf("%d: %+v %+v %v", seconds, r, d, err)
+		}
+		if err := m.Settle(ctx, r, true); err != nil {
+			t.Fatalf("%d: %v", seconds, err)
+		}
+		c.advance(longest - time.Second)
+		if _, d, err := m.Reserve(ctx, player, tool, 0); err != nil || d.Code != "cooldown" {
+			t.Fatalf("%d, a second before the end: %+v %v", seconds, d, err)
+		}
+		c.advance(time.Second)
+		if _, d, err := m.Reserve(ctx, player, tool, 0); err != nil || !d.Allowed {
+			t.Fatalf("%d, at the end: %+v %v", seconds, d, err)
+		}
 	}
 }
 

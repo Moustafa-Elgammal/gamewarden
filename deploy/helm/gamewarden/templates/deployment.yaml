@@ -60,6 +60,7 @@ spec:
             - --studio-key-id={{ .Values.config.studioKeyID }}
             - --admin-key-id={{ .Values.config.adminKeyID }}
             - --audit-retention={{ .Values.config.auditRetention }}
+            - --economy-retention={{ .Values.config.economyRetention }}
             - --manifest-poll={{ .Values.config.manifestPoll }}
             - --relay-ticket-ttl={{ .Values.config.relayTicketTTL }}
             - --register-per-hour={{ .Values.config.registerPerHour }}

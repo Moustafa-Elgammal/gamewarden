@@ -21,7 +21,7 @@ import (
 
 // These tests need a real Redis: docker compose run --rm dev make test starts one
 // and sets GAMEWARDEN_TEST_REDIS_ADDR. Without it they skip.
-func testClient(t *testing.T) *redis.Client {
+func testClient(t testing.TB) *redis.Client {
 	t.Helper()
 	addr := os.Getenv("GAMEWARDEN_TEST_REDIS_ADDR")
 	if addr == "" {
@@ -36,7 +36,7 @@ func testClient(t *testing.T) *redis.Client {
 }
 
 // uniquePrefix isolates one test's keys and removes them afterwards.
-func uniquePrefix(t *testing.T, c *redis.Client) string {
+func uniquePrefix(t testing.TB, c *redis.Client) string {
 	t.Helper()
 	prefix := "test:" + nonce() + ":"
 	t.Cleanup(func() {
