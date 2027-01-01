@@ -1503,3 +1503,20 @@ rule stays. Calls that were refused at the time are counted, not judged. Calls t
 gateway kept their caps are judged like later ones, so numbers for that time can be slightly too high.
 
 **Compatibility.** Additive. An older gateway answers 404, and the portal says that it is too old.
+
+## YAML is read as it is written, or refused
+
+**Problem.** The YAML library changes some values without an error. Where a whole number belongs, `1.9` became 1 and `.5`
+became 0, also in quotes. `017` became 15, the text `1.10` became `1.1`, and everything after a second `---` was left out.
+A limit could be another one than somebody typed. The portal's comparison shows what is stored, but one has to notice it.
+
+**Decision.** A number is written in digits only, and a file has one document. Everything else is refused with its line:
+by `gwctl validate`, in uploads and in drafts. It is one rule for every number, also for forms such as `1_000` that would
+be read as meant, because a rule without exceptions is easy to remember. An empty number is refused
+too: it means "no limit", and looks like a limit that somebody forgot to fill in.
+
+**Considered.** Another YAML library: each has its own surprises. Comparing the result with the text: it needs the same
+list of special cases.
+
+**Compatibility.** Only files in YAML are affected. A gateway that starts with a file that breaks the rule goes on as
+before, with a warning. Versions that are stored are JSON already.

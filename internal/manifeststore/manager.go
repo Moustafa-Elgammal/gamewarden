@@ -91,9 +91,9 @@ type Checked struct {
 }
 
 // ValidateDraft is Validate for a draft, which may start as a copy of a manifest in use. So it may break
-// the rules that ParseInUse forgives, and Problems names them.
+// the rules that ParseDraft forgives, and Problems names them.
 func ValidateDraft(raw []byte, f Format) (Checked, error) {
-	m, breaks, err := manifest.ParseInUse(bytes.NewReader(raw), f == YAML)
+	m, breaks, err := manifest.ParseDraft(bytes.NewReader(raw), f == YAML)
 	if err != nil {
 		return Checked{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}

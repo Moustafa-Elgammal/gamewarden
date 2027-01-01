@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
@@ -26,19 +29,20 @@ const (
 )
 
 // decodeYAML reads data into m. The library panics on some broken documents, which is one more mistake here.
-func decodeYAML(data []byte, m *Manifest) (err error) {
+// wrong has what it read as something else than what is written.
+func decodeYAML(data []byte, m *Manifest) (wrong found, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("manifest: decode yaml: this document cannot be read (%v)", p)
 		}
 	}()
 	if err := checkYAML(data); err != nil {
-		return err
+		return found{}, err
 	}
 	if err := yaml.UnmarshalWithOptions(data, m, yaml.Strict()); err != nil {
-		return fmt.Errorf("manifest: decode yaml: %s", yaml.FormatError(err, false, !hasLongLine(data)))
+		return found{}, fmt.Errorf("manifest: decode yaml: %s", yaml.FormatError(err, false, !hasLongLine(data)))
 	}
-	return nil
+	return misread(data), nil
 }
 
 // checkYAML refuses a document that is small as a file and huge once it is read. An alias repeats a
@@ -120,6 +124,119 @@ func written(n ast.Node, anchors map[string]int) int {
 		size += len(n.GetToken().Value)
 	}
 	return size
+}
+
+// digits is a number that means the same to a person, to YAML and in JSON.
+var digits = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
+
+// wholeNumbers are the fields of a manifest that hold a number. A test compares them with the types.
+var wholeNumbers = map[string]bool{"version": true, "per_day_calls": true, "per_day_amount": true, "cooldown_seconds": true, "min": true, "max": true}
+
+// whole tells whether text is a whole number that a manifest can hold, in digits only.
+func whole(text string) bool {
+	_, err := strconv.ParseInt(text, 10, 64)
+	return err == nil && digits.MatchString(text)
+}
+
+// misread finds what the library reads as something else than what is written, without an error: 1.9 becomes 1
+// where a whole number belongs, 017 becomes 15, the text 1.10 becomes 1.1, and a second document is left out. A
+// limit would be another one than somebody typed. The library has read data already, so it is not broken.
+func misread(data []byte) (out found) {
+	wrong := func(t *token.Token, text string) {
+		out.add("line %d: %.40s would be read as another value. Write a whole number in digits only, and text in quotes", t.Position.Line, strings.TrimSpace(text))
+	}
+	content, second := false, 0
+	for _, t := range lexer.Tokenize(string(data)) {
+		switch t.Type {
+		case token.DocumentHeaderType, token.DocumentEndType:
+			if content && second == 0 {
+				second = t.Position.Line
+			}
+			continue
+		case token.CommentType, token.DirectiveType:
+			continue
+		case token.IntegerType, token.FloatType, token.OctetIntegerType, token.HexIntegerType, token.BinaryIntegerType, token.InfinityType, token.NanType:
+			if !whole(t.Value) {
+				wrong(t, t.Value)
+			}
+		default:
+		}
+		if second > 0 {
+			out.add("line %d: a second document starts here, and would be left out. Keep one manifest in a file", second)
+			return out
+		}
+		content = true
+	}
+
+	// What is not written as a number, but stands where one belongs, and what is empty.
+	f, err := parser.ParseBytes(data, 0)
+	if err != nil {
+		return out
+	}
+	anchors := map[string]ast.Node{}
+	var walk func(ast.Node)
+	walk = func(n ast.Node) {
+		switch n := n.(type) {
+		case *ast.AnchorNode:
+			walk(n.Value)
+			anchors[n.Name.String()] = n.Value
+		case *ast.TagNode:
+			walk(n.Value)
+		case *ast.MappingNode:
+			for _, v := range n.Values {
+				walk(v)
+			}
+		case *ast.SequenceNode:
+			for _, v := range n.Values {
+				if _, empty := v.(*ast.NullNode); empty {
+					out.add("line %d: a value in this list is empty. Write text in quotes", v.GetToken().Position.Line)
+				}
+				walk(v)
+			}
+		case *ast.MappingValueNode:
+			walk(n.Value)
+			switch n.Key.(type) {
+			case *ast.MappingKeyNode, *ast.TagNode, *ast.AnchorNode, *ast.AliasNode: // its token is the mark, not the name
+				out.add("line %d: write the name of a field as plain text, without ?, a tag, an anchor or an alias", n.Key.GetToken().Position.Line)
+				return
+			}
+			if !wholeNumbers[n.Key.GetToken().Value] {
+				return
+			}
+			at := n.Key.GetToken()
+			switch v := single(n.Value, anchors).(type) {
+			case *ast.StringNode:
+				if !whole(v.Value) {
+					wrong(at, v.Value)
+				}
+			case *ast.LiteralNode:
+				wrong(at, v.Value.Value)
+			case *ast.NullNode, nil:
+				out.add("line %d: %s is empty. Write a number, or leave the line out", at.Position.Line, at.Value)
+			}
+		}
+	}
+	for _, d := range f.Docs {
+		walk(d.Body)
+	}
+	return out
+}
+
+// single is the value behind anchors, tags and aliases.
+func single(n ast.Node, anchors map[string]ast.Node) ast.Node {
+	for range maxNesting {
+		switch v := n.(type) {
+		case *ast.AnchorNode:
+			n = v.Value
+		case *ast.TagNode:
+			n = v.Value
+		case *ast.AliasNode:
+			n = anchors[v.Value.String()]
+		default:
+			return n
+		}
+	}
+	return nil
 }
 
 // hasLongLine reports whether showing the lines around a mistake would be slow and of no use.

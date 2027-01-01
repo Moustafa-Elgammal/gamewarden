@@ -20,6 +20,10 @@ Each such change has an entry in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Fixed
 
+- YAML that would be read as another value is refused, with its line: `cooldown_seconds: 1.9` became 1, `017` became 15, and
+  a second document was left out. **Write whole numbers in digits only, and text that looks like a number in quotes.**
+  A file that a gateway starts with already keeps working, with `breaks newer rules` in the log. See
+  [MANIFEST.md](docs/MANIFEST.md#numbers-in-yaml).
 - On a small screen, the portal's message that something worked no longer covers buttons.
 
 ## [0.7.0] - 2027-01-01
