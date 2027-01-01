@@ -311,6 +311,43 @@ func TestCancelWhileSendingKeepsTheSocket(t *testing.T) {
 	}
 }
 
+// A game that does not read its calls holds up nobody else's, also when they come from another replica.
+func TestASlowClientHoldsUpNobodyElse(t *testing.T) {
+	r := newRig(t, 2, WithCallTimeout(3*time.Second))
+	_ = r.dial(0, "slow") // never reads
+	bob := r.dial(0, "bob")
+	big := map[string]any{"text": strings.Repeat("x", 12<<20)} // more than the buffers of a connection hold
+	slow := make(chan error, 1)
+	go func() {
+		_, err := r.hubs[1].Call(context.Background(), "t1", "slow", "build", big, "")
+		slow <- err
+	}()
+	waitFor(t, func() bool { return r.hubs[0].inFlightFor("t1", "slow") == 1 })
+
+	done := make(chan error, 1)
+	go func() {
+		res, err := r.hubs[1].Call(context.Background(), "t1", "bob", "build", nil, "")
+		if err == nil && !res.OK {
+			err = errors.New(res.Code)
+		}
+		done <- err
+	}()
+	var c callFrame
+	readJSON(t, bob, &c)
+	writeJSON(t, bob, map[string]any{"type": "result", "id": c.ID, "ok": true})
+	if err := <-done; err != nil {
+		t.Fatalf("bob: %v", err)
+	}
+	select {
+	case err := <-slow:
+		t.Fatalf("the slow call ended first: %v", err)
+	default:
+	}
+	if err := <-slow; err == nil {
+		t.Fatal("a call that nobody read was answered")
+	}
+}
+
 func TestUnknownAndForeignResultsAreDropped(t *testing.T) {
 	r := newRig(t, 1)
 	alice := r.dial(0, "alice")
